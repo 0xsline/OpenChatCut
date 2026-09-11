@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Icon } from '../components/icons';
 import type { TimelineState } from '../editor/types';
 import { useT } from '../i18n/locale';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { EXPORT_TABS } from './useExportDialogModel';
 import type { ExportTab } from './useExportWorkflow';
 
@@ -28,6 +29,7 @@ function ExportDialogHeader({ base, state, onClose }: Omit<ExportDialogShellProp
 }
 
 export function ExportDialogShell({ base, state, onClose, children }: ExportDialogShellProps) {
+  useEscapeKey(onClose);
   return (
     <div className="cc-export-overlay" onClick={onClose}>
       <div
