@@ -106,9 +106,14 @@ export function keptSegments(
   const segs: KeptSegment[] = [];
   let pos = offsetFrames;
   let si = 0;
+  // A capped pause keeps part of its silence before the next word (lead-in),
+  // not all of it after the previous one: ASR word starts are often a little
+  // late, and jumping straight to one clips the word's first sound.
+  let leadIn = 0;
   while (si < seq.length) {
     const wi = seq[si]!;
-    let srcStart = msToFrame(words[wi]!.start, fps);
+    let srcStart = msToFrame(words[wi]!.start, fps) - leadIn;
+    leadIn = 0;
     let srcEnd = msToFrame(words[wi]!.end, fps);
     let sj = si;
     let curWi = wi; // last source word merged into this run
@@ -125,7 +130,9 @@ export function keptSegments(
       if (gap < 0) break; // overlap / reverse → new segment
       const cap = gapCapFrames(opts, nextWi, fps);
       if (cap != null && gap > cap) {
-        srcEnd += cap; // keep only the allowed trailing silence
+        // Keep only the allowed silence, split around the cut (the total is unchanged).
+        leadIn = Math.ceil(cap / 2);
+        srcEnd += cap - leadIn;
         capped = true;
         break;
       }
