@@ -20,6 +20,7 @@ import { clipFadeFactor, clipOpacityAt } from './clipFade';
 import { volumeAtFrame } from './keyframes';
 import { sourceFrameAt } from './sourceLimit';
 import { offthreadTrimBefore, offthreadVideoTransparent, useRuntimeVideoDecoder } from './serverVideoDecoder';
+import { continuousAudioPlayerRuns } from './transitionAudio';
 import type { AspectFit, TimelineItem, TransitionItem } from './types';
 import { isAudioTransition } from './types';
 import { clampVisualBorderRadius, objectFitInsideVisualFrame, visibleVisualFrameRect } from './visualFrameGeometry';
@@ -163,6 +164,23 @@ export function AudioClip({ item, fps, muted, gainAt, transitions, premountFor, 
 }
 
 export function ContinuousVideoAudio({ items, muted, gainAt, premountFor, browserRenderer }: {
+  items: TimelineItem[];
+  muted: boolean;
+  gainAt: (frame: number) => number;
+  premountFor: number;
+  browserRenderer: boolean;
+}) {
+  return (
+    <>
+      {continuousAudioPlayerRuns(items).map((run) => (
+        <ContinuousAudioRun key={run[0]!.id} items={run} muted={muted} gainAt={gainAt}
+          premountFor={premountFor} browserRenderer={browserRenderer} />
+      ))}
+    </>
+  );
+}
+
+function ContinuousAudioRun({ items, muted, gainAt, premountFor, browserRenderer }: {
   items: TimelineItem[];
   muted: boolean;
   gainAt: (frame: number) => number;
