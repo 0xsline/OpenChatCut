@@ -39,6 +39,45 @@ export function firstTranscribedOnTrack(s: TimelineState, trackAliasOrId: string
 
 const transcribedItems = (s: TimelineState) => s.items.filter((it) => hasOperationalTranscript(it));
 
+/** Every transcribed item on a track (alias V1/A1 or id), in timeline order. */
+function transcribedOnTrack(s: TimelineState, trackAliasOrId: string): TimelineItem[] {
+  const tid = resolveTrackId(s, trackAliasOrId) ?? trackAliasOrId;
+  return s.items
+    .filter((it) => it.track === tid && hasOperationalTranscript(it))
+    .sort((a, b) => a.startFrame - b.startFrame);
+}
+
+const isTrackSelector = (sel: Record<string, unknown>) =>
+  !str(sel.itemId) && !str(sel.id) && !str(sel.assetId) && !!(str(sel.trackId) || str(sel.track));
+const LANE_FIELDS = ['variant', 'variantKind', 'languageCode', 'label', 'priority', 'trackOrder', 'slotId'] as const;
+const hasLaneFields = (sel: Record<string, unknown>) => LANE_FIELDS.some((key) => sel[key] !== undefined);
+const MULTI_CLIP_TRACK = 'covers several clips: caption it on its own ({sources:[{trackId}]}), '
+  + 'or pick its clips by itemId (each clip is its own lane, so lane options apply per clip)';
+
+/**
+ * A track selector means every transcribed clip on it. It used to resolve to the FIRST
+ * clip only, so "caption V1" silently skipped every later video. A lane renders one clip,
+ * and a lane's last caption lingers into the next clip unless that lane's own next caption
+ * replaces it, so a multi-clip track is never split into per-clip lanes (two rows would
+ * stack at every cut): on its own it becomes one merged caption stream (`sources`, like
+ * the Library panel's "caption these clips"); mixed with lanes it is refused.
+ */
+function trackClips(sel: Record<string, unknown>, s: TimelineState): TimelineItem[] {
+  return isTrackSelector(sel) ? transcribedOnTrack(s, str(sel.trackId) || str(sel.track)) : [];
+}
+
+function mergedTrackPatch(c: CaptionsData, ids: string[], s: TimelineState): { patch: Partial<CaptionsData>; result: Result } {
+  const patch: Partial<CaptionsData> = { sourceItemId: ids[0]!, sources: ids, sourceEntries: undefined, sourceMode: 'item' };
+  return {
+    patch,
+    result: {
+      ok: true, sourceMode: 'item', sources: ids,
+      wordCount: resolveCaptionWords({ ...c, ...patch }, s.items, s.fps).length,
+      note: 'track source: every transcribed clip on the track, merged into one caption stream.',
+    },
+  };
+}
+
 /** One selector → a rich CaptionSourceEntry (variant/label/priority/slotId ride along). */
 function selectorToEntry(sel: Record<string, unknown>, s: TimelineState): CaptionSourceEntry | { error: string } {
   const itemId = selectorToItemId(sel, s);
@@ -109,6 +148,14 @@ export function sourceSet(json: Record<string, unknown>, c: CaptionsData, ctx: A
   const rawSources = json.sources;
   if (!Array.isArray(rawSources) || rawSources.length === 0) return { error: 'source_set needs {mode:"timeline"}, a non-empty {sources:[...]}, or {sourceScope:null}' };
   const entries: CaptionSourceEntry[] = [];
+  const multiClip = rawSources.find((sel) => sel && typeof sel === 'object'
+    && trackClips(sel as Record<string, unknown>, s).length > 1) as Record<string, unknown> | undefined;
+  if (multiClip) {
+    if (rawSources.length > 1 || hasLaneFields(multiClip)) return { error: `track ${str(multiClip.trackId) || str(multiClip.track)} ${MULTI_CLIP_TRACK}` };
+    const { patch, result } = mergedTrackPatch(c, trackClips(multiClip, s).map((it) => it.id), s);
+    ctx.commands.updateCaptions(patch);
+    return result;
+  }
   for (const sel of rawSources) {
     const e = sel && typeof sel === 'object' ? selectorToEntry(sel as Record<string, unknown>, s) : { error: `bad source: ${JSON.stringify(sel)}` };
     if ('error' in e) return e;
@@ -127,6 +174,15 @@ export function sourceSet(json: Record<string, unknown>, c: CaptionsData, ctx: A
 /** source_add — append one source ({source:{...}}) to the existing scope. */
 export function sourceAdd(json: Record<string, unknown>, c: CaptionsData, ctx: AgentContext, s: TimelineState): Result {
   const sel = json.source && typeof json.source === 'object' ? (json.source as Record<string, unknown>) : json;
+  const clips = trackClips(sel, s);
+  if (clips.length > 1) {
+    if (c.sourceEntries?.length || hasLaneFields(sel)) return { error: `source_add: track ${str(sel.trackId) || str(sel.track)} ${MULTI_CLIP_TRACK}` };
+    const current = c.sources?.length ? c.sources : c.sourceItemId ? [c.sourceItemId] : [];
+    const ids = [...current, ...clips.map((it) => it.id).filter((id) => !current.includes(id))];
+    const { patch, result } = mergedTrackPatch(c, ids, s);
+    ctx.commands.updateCaptions(patch);
+    return result;
+  }
   const e = selectorToEntry(sel, s);
   if ('error' in e) return { error: `source_add: ${e.error}` };
   const cur = ensureEntries(c, s);
