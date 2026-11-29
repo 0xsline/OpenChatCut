@@ -3,7 +3,7 @@ import type { Plugin } from 'vite';
 
 import { generateAiVoice, isAiVoiceProvider } from './voice-ai-sdk.ts';
 import { saveVoiceAudio, saveVoiceSubtitle } from './voice-media.ts';
-import { doubaoVoice, elevenLabsVoice, fishAudioVoice, inworldVoice, minimaxVoice, speechifyVoice } from './voice-providers.ts';
+import { doubaoVoice, elevenLabsVoice, fishAudioVoice, inworldVoice, minimaxVoice, speechifyVoice, vieneuVoice } from './voice-providers.ts';
 import type { VoiceOptions, VoiceProvider, VoiceRequest } from './voice-types.ts';
 import { validateVoiceRequest } from './voice-validation.ts';
 
@@ -33,6 +33,7 @@ function audioDescriptor(provider: VoiceProvider, outputFormat: string, audioFor
     return { codec, sampleRate: Number(rate) };
   }
   if (provider === 'minimax') return { codec: audioFormat, sampleRate };
+  if (provider === 'vieneu') return { codec: 'wav', sampleRate: 48_000 };
   return { codec: 'mp3', sampleRate: 24_000 };
 }
 
@@ -43,7 +44,10 @@ export function voiceGenerationPlugin(options: VoiceOptions): Plugin {
       server.middlewares.use('/generate/voice', async (req, res) => {
         if (req.method !== 'POST') { sendJson(res, 405, { error: 'method not allowed — use POST' }); return; }
         try {
-          const input = validateVoiceRequest(await readJson(req));
+          const requestBody = await readJson(req);
+          const input = validateVoiceRequest(requestBody.provider === 'vieneu' && !String(requestBody.voiceId ?? '').trim()
+            ? { ...requestBody, voiceId: options.vieneuVoice || 'Hải Đăng' }
+            : requestBody);
           if (isAiVoiceProvider(input.provider)) {
             const audio = await generateAiVoice(options, input);
             const saved = await saveVoiceAudio(audio.bytes, audio.codec, audio.sampleRate);
@@ -60,11 +64,12 @@ export function voiceGenerationPlugin(options: VoiceOptions): Plugin {
           else if (input.provider === 'doubao') bytes = await doubaoVoice(options, input);
           else if (input.provider === 'inworld') bytes = await inworldVoice(options, input);
           else if (input.provider === 'fishaudio') bytes = await fishAudioVoice(options, input);
+          else if (input.provider === 'vieneu') bytes = await vieneuVoice(options, input);
           else bytes = await speechifyVoice(options, input);
           const audio = audioDescriptor(input.provider, input.outputFormat, input.audioFormat, input.sampleRate);
           const saved = await saveVoiceAudio(bytes, audio.codec, audio.sampleRate);
           const subtitlePath = subtitleUrl ? await saveVoiceSubtitle(subtitleUrl) : undefined;
-          sendJson(res, 200, { ...saved, subtitlePath });
+          sendJson(res, 200, { ...saved, subtitlePath, ...(input.provider === 'vieneu' ? { voiceId: input.voiceId } : {}) });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           server.config.logger.error(`[generate:voice] ${message}`);

@@ -11,7 +11,8 @@ export type VoiceProvider =
   | 'openai'
   | 'gemini'
   | 'mistral'
-  | 'cartesia';
+  | 'cartesia'
+  | 'vieneu';
 
 export interface SubmitVoiceArgs {
   provider: VoiceProvider;
@@ -57,6 +58,7 @@ export interface SubmitVoiceArgs {
   voiceModify?: { pitch?: number; intensity?: number; timbre?: number; effect?: 'spacious_echo' | 'auditorium_echo' | 'lofi_telephone' | 'robotic' };
   subtitleEnable?: boolean;
   subtitleType?: 'sentence' | 'word' | 'word_streaming';
+  apiKey?: string;
   name?: string;
 }
 
@@ -65,6 +67,7 @@ interface VoiceResponse {
   subtitlePath?: string;
   durationSeconds?: number;
   error?: string;
+  voiceId?: string;
 }
 
 const newId = () => crypto.randomUUID?.() ?? `generated_${Date.now()}_${Math.random().toString(36).slice(2)}`;
@@ -90,11 +93,15 @@ export async function submitVoice(args: SubmitVoiceArgs, state: TimelineState): 
   const text = args.text.trim();
   const voiceId = args.voiceId.trim();
   if (!text) throw new Error('text is required');
-  if (!voiceId && !args.timbreWeights?.length) throw new Error('voiceId is required unless MiniMax timbreWeights are provided');
+  if (!voiceId && args.provider !== 'vieneu' && !args.timbreWeights?.length) throw new Error('voiceId is required unless MiniMax timbreWeights are provided');
+  const vieneuApiKey = args.provider === 'vieneu'
+    ? (localStorage.getItem('cc.local-secret.VIENEU_TTS_API_KEY') ?? '').trim()
+    : '';
+  if (args.provider === 'vieneu' && !vieneuApiKey) throw new Error('Hãy tạo key ở API của tôi → VieNeu rồi nhập trong Cài đặt → Giọng đọc / TTS.');
   const response = await fetch('/generate/voice', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...args, text, voiceId }),
+    body: JSON.stringify({ ...args, ...(args.provider === 'vieneu' ? { apiKey: vieneuApiKey } : {}), text, voiceId }),
   });
   const result = await response.json().catch(() => ({})) as VoiceResponse;
   if (!response.ok) throw new Error(result.error ?? `voice generation failed (${response.status})`);
@@ -105,7 +112,7 @@ export async function submitVoice(args: SubmitVoiceArgs, state: TimelineState): 
   const props = result.subtitlePath ? { minimaxSubtitlePath: result.subtitlePath, minimaxSubtitleType: args.subtitleType ?? 'sentence' } : undefined;
   return {
     id: newId(),
-    name: args.name?.trim() || `Voice · ${voiceId}`,
+    name: args.name?.trim() || `Voice · ${result.voiceId || voiceId || 'VieNeu'}`,
     kind: 'audio',
     src: result.path,
     durationInFrames,

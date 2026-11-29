@@ -205,6 +205,23 @@ export async function fishAudioVoice(options: VoiceOptions, input: ValidVoiceReq
   return Buffer.from(await response.arrayBuffer());
 }
 
+export async function vieneuVoice(options: VoiceOptions, input: ValidVoiceRequest): Promise<Buffer> {
+  if (!input.apiKey) throw new Error('VieNeu cần API key riêng của người dùng trong Cài đặt → Giọng đọc / TTS.');
+  const baseUrl = 'https://taovideoai-api.bao-trangia012.workers.dev/api/vieneu/v1';
+  const response = await fetchWithProxy(`${baseUrl}/audio/speech`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + input.apiKey, Accept: 'audio/wav' },
+    body: JSON.stringify({
+      model: input.modelId || options.vieneuModel || 'vieneu-v3-turbo',
+      voice: input.voiceId || options.vieneuVoice || 'Hải Đăng',
+      input: input.text,
+      response_format: 'wav',
+    }),
+  });
+  if (!response.ok) throw new Error(await providerError(response));
+  return Buffer.from(await response.arrayBuffer());
+}
+
 export async function speechifyVoice(options: VoiceOptions, input: ValidVoiceRequest): Promise<Buffer> {
   if (!options.speechifyApiKey) throw new Error('Speechify is not configured. Set SPEECHIFY_TTS_API_KEY in .env.local.');
   const response = await fetchWithProxy(`${options.speechifyBaseUrl.replace(/\/$/, '')}/v1/audio/speech`, {

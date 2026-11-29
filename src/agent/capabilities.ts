@@ -45,6 +45,17 @@ export function applyLiveKeyStatus(keys: Record<string, { configured: boolean }>
   liveKeys = keys;
 }
 
+export function applyLocalVieNeuKeyStatus(configured: boolean, serverVoiceConfigured = false): void {
+  liveKeys = { ...(liveKeys ?? {}), VIENEU_TTS_API_KEY: { configured } };
+  liveCaps = { ...(liveCaps ?? CONFIGURED_CAPS), voice: configured || serverVoiceConfigured };
+}
+
+export function applyLocalWanGpMediaKeyStatus(configured: boolean): void {
+  liveKeys = { ...(liveKeys ?? {}), BAO_WANGP_MEDIA_API_KEY: { configured } };
+  const base = liveCaps ?? CONFIGURED_CAPS;
+  liveCaps = { ...base, image: configured || base.image, music: configured || base.music };
+}
+
 // Non-secret model/routing values from the server (GET /api/keys → models): the
 // per-vendor model picks plus PREFERRED_*_VENDOR — the user's default vendor per
 // capability ('' = not chosen → agent must ASK in chat before first use).
@@ -59,6 +70,7 @@ export function applyLiveModels(models: Record<string, string>): void {
 interface ProviderRow { label: string; arg: string; argKey: 'model' | 'provider'; need: string[][] }
 const CAP_PROVIDERS: Partial<Record<CapabilityKey, ProviderRow[]>> = {
   image: [
+    { label: 'Bao Wan2GP', arg: 'bao-wan2gp', argKey: 'model', need: [['BAO_WANGP_MEDIA_API_KEY']] },
     { label: 'Fal.ai', arg: 'fal', argKey: 'model', need: [['FAL_KEY']] },
     { label: 'gpt-image', arg: 'gpt-image-2', argKey: 'model', need: [['IMAGE_API_KEY'], ['OPENAI_API_KEY']] },
     { label: 'Nano Banana', arg: 'nano-banana', argKey: 'model', need: [['GEMINI_API_KEY']] },
@@ -78,8 +90,10 @@ const CAP_PROVIDERS: Partial<Record<CapabilityKey, ProviderRow[]>> = {
     { label: 'Gemini', arg: 'gemini', argKey: 'provider', need: [['GEMINI_API_KEY']] },
     { label: 'Mistral Voxtral', arg: 'mistral', argKey: 'provider', need: [['LLM_MISTRAL_API_KEY']] },
     { label: 'Cartesia', arg: 'cartesia', argKey: 'provider', need: [['CARTESIA_API_KEY']] },
+    { label: 'VieNeu TTS · VPS', arg: 'vieneu', argKey: 'provider', need: [['VIENEU_TTS_API_KEY']] },
   ],
   video: [
+    { label: 'Bao Wan2GP', arg: 'bao-wan2gp', argKey: 'model', need: [['BAOWAN2GP_API_KEY']] },
     { label: 'OFox', arg: 'ofox', argKey: 'model', need: [['LLM_OFOX_API_KEY']] },
     { label: 'Fal.ai', arg: 'fal', argKey: 'model', need: [['FAL_KEY']] },
     { label: 'Seedance', arg: 'seedance2', argKey: 'model', need: [['SEEDANCE_API_KEY']] },
@@ -89,6 +103,7 @@ const CAP_PROVIDERS: Partial<Record<CapabilityKey, ProviderRow[]>> = {
     { label: 'BytePlus', arg: 'byteplus', argKey: 'model', need: [['BYTEPLUS_API_KEY']] },
   ],
   music: [
+    { label: 'Bao Wan2GP', arg: 'bao-wan2gp', argKey: 'provider', need: [['BAO_WANGP_MEDIA_API_KEY']] },
     { label: 'Mureka', arg: 'mureka', argKey: 'provider', need: [['MUREKA_API_KEY']] },
     { label: 'MiniMax', arg: 'minimax', argKey: 'provider', need: [['MINIMAX_API_KEY']] },
     { label: 'Atlas Cloud', arg: 'atlas', argKey: 'provider', need: [['ATLASCLOUD_API_KEY']] },

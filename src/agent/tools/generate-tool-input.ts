@@ -29,6 +29,8 @@ export function buildSubmitImageArgs(args: GenerateArgs): SubmitImageArgs {
     model, falModel: str(args.falModel), prompt: String(args.prompt ?? ''), name: String(args.name ?? ''), aspectRatio,
     referenceAssetIds: references, count: num(args.count),
   };
+  if (model === 'bao-wan2gp') return { ...shared, wanGpModelType: str(args.wanGpModelType),
+    wanGpSettings: args.wanGpSettings && typeof args.wanGpSettings === 'object' ? args.wanGpSettings as Record<string, unknown> : undefined };
   if (model === 'fal') {
     for (const key of ['width', 'height', 'quality', 'maskAssetId', 'background', 'moderation', 'inputFidelity', 'outputFormat', 'outputCompression', 'seed', 'promptOptimizer']) {
       if (args[key] !== undefined) throw new Error(`${key} is not supported by the Fal image integration`);
@@ -97,7 +99,7 @@ function minimaxVoice(args: GenerateArgs): SubmitVoiceArgs {
   };
 }
 
-type MinimalVoiceProvider = 'inworld' | 'fishaudio' | 'speechify';
+type MinimalVoiceProvider = 'inworld' | 'fishaudio' | 'speechify' | 'vieneu';
 const minimalVoice = (provider: MinimalVoiceProvider) => (args: GenerateArgs): SubmitVoiceArgs => ({
   ...voiceBase(args, provider), modelId: str(args.modelId),
 });
@@ -126,6 +128,7 @@ const VOICE_STRATEGIES = {
   inworld: minimalVoice('inworld'),
   fishaudio: minimalVoice('fishaudio'),
   speechify: minimalVoice('speechify'),
+  vieneu: minimalVoice('vieneu'),
   openai: (args) => genericVoice(args, 'openai'),
   gemini: (args) => genericVoice(args, 'gemini'),
   mistral: (args) => genericVoice(args, 'mistral'),
@@ -191,6 +194,8 @@ const soniloMusic = (args: GenerateArgs): SubmitMusicArgs => ({
 
 const MUSIC_STRATEGIES = { mureka: murekaMusic, minimax: minimaxMusic, atlas: atlasMusic, sonilo: soniloMusic } as const;
 export function buildSubmitMusicArgs(args: GenerateArgs): SubmitMusicArgs {
+  if (args.provider === 'bao-wan2gp') return { provider: 'bao-wan2gp', prompt: str(args.prompt), name: str(args.name),
+    wanGpModelType: str(args.wanGpModelType), wanGpSettings: args.wanGpSettings && typeof args.wanGpSettings === 'object' ? args.wanGpSettings as Record<string, unknown> : undefined };
   const provider = args.provider === 'minimax' || args.provider === 'atlas' || args.provider === 'sonilo' ? args.provider : 'mureka';
   return MUSIC_STRATEGIES[provider](args);
 }

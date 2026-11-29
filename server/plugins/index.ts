@@ -31,6 +31,7 @@ import { isolateVoicePlugin } from "./isolate-voice.ts";
 import { normalizeMediaPlugin } from "./normalize-media.ts";
 import { probeMediaPlugin } from "./probe-media.ts";
 import { imageGenerationPlugin } from "./image.ts";
+import { baoWan2gpMediaPlugin } from './bao-wan2gp-media.ts';
 import { voiceGenerationPlugin } from "./voice.ts";
 import { aiVoiceOptions, transcriptionOptions } from "./media-provider-config.ts";
 import { soundGenerationPlugin } from "./sound.ts";
@@ -108,6 +109,7 @@ export function serverPlugins(options: { projectStoreHttp?: boolean } = {}): Plu
     isolateVoicePlugin(),
     normalizeMediaPlugin(),
     probeMediaPlugin(),
+    baoWan2gpMediaPlugin(),
     imageGenerationPlugin({
       get baseUrl() {
         return getKey("IMAGE_BASE_URL") || "https://api.openai.com";
@@ -221,6 +223,18 @@ export function serverPlugins(options: { projectStoreHttp?: boolean } = {}): Plu
       get speechifyModel() {
         return getKey("SPEECHIFY_TTS_MODEL") || "simba-multilingual";
       },
+      get vieneuBaseUrl() {
+        return getKey("VIENEU_TTS_BASE_URL") || "https://taovideoai-api.bao-trangia012.workers.dev/api/vieneu/v1";
+      },
+      get vieneuApiKey() {
+        return getKey("VIENEU_TTS_API_KEY");
+      },
+      get vieneuModel() {
+        return getKey("VIENEU_TTS_MODEL") || "vieneu-v3-turbo";
+      },
+      get vieneuVoice() {
+        return getKey("VIENEU_TTS_VOICE") || "Hải Đăng";
+      },
       ai: aiVoiceOptions(),
     }),
     soundGenerationPlugin({
@@ -330,6 +344,9 @@ export function serverPlugins(options: { projectStoreHttp?: boolean } = {}): Plu
       get ofoxVideoModel() {
         return getKey("OFOX_VIDEO_MODEL") || "bytedance/seedance-2.0-fast";
       },
+      get baoWan2gpBaseUrl() { return getKey("BAOWAN2GP_BASE_URL") || "https://taovideoai-api.bao-trangia012.workers.dev"; },
+      get baoWan2gpApiKey() { return getKey("BAOWAN2GP_API_KEY"); },
+      get baoWan2gpModelType() { return getKey("BAOWAN2GP_MODEL_TYPE") || "ltx2_25_22B_distilled"; },
       get byteplusModel() {
         return getKey("BYTEPLUS_VIDEO_MODEL") || "seedance-1-5-pro-251215";
       },

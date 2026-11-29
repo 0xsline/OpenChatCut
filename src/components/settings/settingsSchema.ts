@@ -20,6 +20,7 @@ import {
   modelText,
   routeSelect,
   secret,
+  localSecret,
   text,
   type KeyStatusResponse,
   type SelectOption,
@@ -113,6 +114,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
           { value: 'wavespeed', label: 'WaveSpeed' },
           { value: 'byteplus', label: 'BytePlus · Seedream' },
           { value: 'grok-imagine', label: 'xAI Grok Imagine' },
+          { value: 'bao-wan2gp', label: 'Bao Wan2GP' },
         ]),
         vendors: [
           { key: 'image/openai', vendor: 'openai', title: 'OpenAI', fields: [
@@ -139,6 +141,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
               modelText('XAI_IMAGE_MODEL', '生图模型', 'grok-imagine-image-2.0',
                 '测试连接后可直接选择接口返回的模型，也可以手动填写模型 ID。', true),
             ] },
+          { key: 'image/bao-wan2gp', vendor: 'baowan2gp', title: 'Bao Wan2GP · ảnh',
+            note: 'Tạo API key tại Bao Studio → API của tôi rồi dán vào đây. Key được lưu riêng trên trình duyệt này; không ghi vào cấu hình chung OpenChatCut.',
+            fields: [localSecret('BAO_WANGP_MEDIA_API_KEY', 'API key WanGP', 'Tạo key trong API của tôi · key này dùng cho ảnh và nhạc WanGP.') ] },
         ] },
       VOICE_SETTINGS_GROUP,
       { key: 'video', title: '生视频', hint: 'submit_video · 文 / 图生视频，任一厂商即可。',
@@ -150,6 +155,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
           { value: 'byteplus', label: 'BytePlus · Seedance' },
           { value: 'grok-imagine-video', label: 'xAI Grok Imagine' },
           { value: 'ofox', label: 'OFox · 多模型' },
+          { value: 'bao-wan2gp', label: 'Bao Wan2GP · LTX 2.5 Dev' },
         ]),
         vendors: [
           falPage('video'),
@@ -173,6 +179,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
               modelText('XAI_VIDEO_MODEL', '视频模型', 'grok-imagine-video-1.5',
                 '测试连接后可直接选择接口返回的模型，也可以手动填写模型 ID。', true),
             ] },
+          { key: 'video/bao-wan2gp', vendor: 'baowan2gp', title: 'Bao Wan2GP · LTX 2.5 Dev',
+            note: 'Bao Studio API key riêng của tài khoản bạn. Video được đưa vào hàng đợi Wan2GP; giá API tính theo số frame/độ phân giải, mở Pod ngay sẽ tính phí GPU.',
+            fields: [secret('BAOWAN2GP_API_KEY', 'API Key'), text('BAOWAN2GP_BASE_URL', 'Base URL', 'Mặc định https://taovideoai-api.bao-trangia012.workers.dev'), modelText('BAOWAN2GP_MODEL_TYPE', 'Model type', 'ltx2_25_22B_distilled')] },
           { key: 'video/ofox', vendor: 'ofox', title: 'OFox · 多模型网关',
             note: '使用 LLM_OFOX_API_KEY（在 Agent 供应商里配置 OFox）生成视频。一个 Key 覆盖 Seedance、Wan 等视频模型；支持文生视频、首帧/首尾帧图生视频与图片参考（最多 9 张）；时长/分辨率按模型由 API 校验，2–30 秒。',
             fields: [
@@ -186,6 +195,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
           { value: 'minimax', label: 'MiniMax' },
           { value: 'atlas', label: 'Atlas Cloud' },
           { value: 'sonilo', label: 'Sonilo' },
+          { value: 'bao-wan2gp', label: 'Bao Wan2GP' },
         ]),
         vendors: [
           { key: 'music/mureka', vendor: 'mureka', title: 'Mureka', fields: [
@@ -208,6 +218,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
               secret('SONILO_API_KEY', 'API Key'),
               text('SONILO_BASE_URL', 'Base URL', '默认 https://api.sonilo.com'),
             ] },
+          { key: 'music/bao-wan2gp', vendor: 'baowan2gp', title: 'Bao Wan2GP · nhạc',
+            note: 'Dùng cùng API key WanGP khách tạo tại Bao Studio → API của tôi. Key lưu riêng trong trình duyệt này, không chia sẻ qua tài khoản khác.',
+            fields: [localSecret('BAO_WANGP_MEDIA_API_KEY', 'API key WanGP', 'Cùng key với mục ảnh; chỉ cần nhập một lần trên trình duyệt này.') ] },
         ] },
     ],
   },
@@ -326,13 +339,20 @@ export function omitKey(obj: StagedValues, name: string): StagedValues {
 }
 
 /** '' is explicitly cleared and sent as is; non-null values ​​are sent after trimming; pure blank input is regarded as unchanged (to prevent misclearing).*/
-export function buildPatch(values: StagedValues): Record<string, string> {
+export function buildPatch(values: StagedValues, fields?: readonly SettingsField[]): Record<string, string> {
+  const localOnly = new Set((fields ?? []).filter((field) => field.kind === 'local-secret').map((field) => field.name));
   const patch: Record<string, string> = {};
   for (const [name, raw] of Object.entries(values)) {
+    if (localOnly.has(name)) continue;
     if (raw === '') patch[name] = '';
     else if (raw.trim() !== '') patch[name] = raw.trim();
   }
   return patch;
+}
+
+export function readLocalSecret(name: string): string {
+  try { return typeof localStorage === 'undefined' ? '' : localStorage.getItem('cc.local-secret.' + name) ?? ''; }
+  catch { return ''; }
 }
 
 export function savedMessage(): string {
@@ -369,14 +389,20 @@ export function vendorConfigured(
   if (page.connection === 'xai-oauth') {
     return Boolean(status?.keys?.LLM_XAI_OAUTH_API_KEY?.configured);
   }
+  const secrets = page.fields.filter((field) => field.kind === 'secret' || field.kind === 'local-secret');
+  if (secrets.some((field) => field.kind === 'local-secret')) {
+    return secrets.every((field) => field.kind === 'local-secret'
+      ? Boolean(readLocalSecret(field.name))
+      : Boolean(status?.keys?.[field.name]?.configured));
+  }
   if (!status) return false;
   if (isLocalLlmProvider(page.vendor)) {
     const names = llmProviderConfigNames(page.vendor);
     return Boolean(status.models[names.model]?.trim());
   }
-  const secrets = page.fields.filter((f) => f.kind === 'secret');
-  if (secrets.length === 0) return page.fields.some((f) => Boolean(status.keys[f.name]?.configured));
-  return secrets.every((f) => Boolean(status.keys[f.name]?.configured));
+  const configuredSecrets = page.fields.filter((field) => field.kind === 'secret');
+  if (configuredSecrets.length === 0) return page.fields.some((field) => Boolean(status.keys[field.name]?.configured));
+  return configuredSecrets.every((field) => Boolean(status.keys[field.name]?.configured));
 }
 /** Determination of configured capability group: LLM and proxy are page-backed; others use server capability flags. */
 export function groupConfigured(

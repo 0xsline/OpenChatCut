@@ -1175,9 +1175,19 @@
               "wavespeed",
               "byteplus",
               "grok-imagine",
-              "fal"
+              "fal",
+              "bao-wan2gp"
             ],
-            "description": "gpt-image-2 is the default; nano-banana is best for reference-heavy work; image-01 is MiniMax (at most 9 outputs; one subject reference when R2 is configured); wavespeed is WaveSpeed AI (fast generic image models, no references); byteplus is BytePlus ModelArk Seedream (no references yet); grok-imagine is xAI Grok Imagine (text-to-image only, no references, at most 4 outputs, 1K/2K)."
+            "description": "gpt-image-2 is the default; nano-banana is best for reference-heavy work; image-01 is MiniMax (at most 9 outputs; one subject reference when R2 is configured); wavespeed is WaveSpeed AI (fast generic image models, no references); byteplus is BytePlus ModelArk Seedream (no references yet); grok-imagine is xAI Grok Imagine (text-to-image only, no references, at most 4 outputs, 1K/2K); bao-wan2gp uses your Bao API key pasted in Settings → Image → Bao Wan2GP and creates a billable WanGP image job."
+          },
+          "wanGpModelType": {
+            "type": "string",
+            "description": "Bao Wan2GP only. Optional model_type from your WanGP catalog; omit to use the first enabled image model."
+          },
+          "wanGpSettings": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Bao Wan2GP only. Optional model-specific settings; omit to use the runtime schema defaults."
           },
           "falModel": {
             "type": "string",
@@ -1335,7 +1345,7 @@
     },
     {
       "name": "submit_voice",
-      "description": "Generate one TTS audio asset with ElevenLabs, Doubao, MiniMax, Inworld, Fish Audio, Speechify, OpenAI, Gemini, Mistral, or Cartesia. Creates a media-pool asset only; it does not place or replace timeline items. Confirm a configured provider and concrete provider-specific voice; MiniMax timbreWeights may mix voices with an empty voiceId.",
+      "description": "Generate one TTS audio asset with ElevenLabs, Doubao, MiniMax, Inworld, Fish Audio, Speechify, OpenAI, Gemini, Mistral, Cartesia, or VieNeu TTS on Bao Studio VPS. Creates a media-pool asset only; it does not place or replace timeline items. Confirm a configured provider and concrete provider-specific voice; MiniMax timbreWeights may mix voices with an empty voiceId.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -1351,7 +1361,8 @@
               "openai",
               "gemini",
               "mistral",
-              "cartesia"
+              "cartesia",
+              "vieneu"
             ],
             "description": "Required opt-in provider. Use only a provider listed as configured in capabilities. Voice IDs and catalogs are never interchangeable."
           },
@@ -1362,11 +1373,11 @@
           },
           "voiceId": {
             "type": "string",
-            "description": "Concrete provider-specific voice ID confirmed by the user. Required except MiniMax timbreWeights mixing, where it must be empty. Do not invent a preset or reuse an ID from another provider."
+            "description": "Concrete provider-specific voice ID confirmed by the user. Required except MiniMax timbreWeights mixing, where it must be empty. For VieNeu, omit it to use the default voice from Settings. Do not invent a preset or reuse an ID from another provider."
           },
           "modelId": {
             "type": "string",
-            "description": "ElevenLabs, Inworld, Fish Audio, Speechify, OpenAI, Gemini, Mistral, or Cartesia only. Omit to use the configured model."
+            "description": "ElevenLabs, Inworld, Fish Audio, Speechify, OpenAI, Gemini, Mistral, Cartesia, or VieNeu only. Omit to use the configured model."
           },
           "stability": {
             "type": "number",
@@ -1751,9 +1762,19 @@
               "mureka",
               "minimax",
               "atlas",
-              "sonilo"
+              "sonilo",
+              "bao-wan2gp"
             ],
             "description": "Defaults to mureka."
+          },
+          "wanGpModelType": {
+            "type": "string",
+            "description": "Bao Wan2GP only. Optional model_type; omitted selects the first enabled audio model in the your API catalog."
+          },
+          "wanGpSettings": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Bao Wan2GP only. Optional model-specific settings; omit to use the runtime schema defaults."
           },
           "mode": {
             "type": "string",
@@ -1927,7 +1948,7 @@
     },
     {
       "name": "submit_video",
-      "description": "Submit a Fal catalog, Seedance 2.0, Kling, MiniMax Hailuo, BytePlus Seedance, xAI Grok Imagine, or OFox video generation job and create one video asset in the project media pool. Does not place the video on the timeline. Keep image, video, and audio references in their matching arrays.",
+      "description": "Submit a Bao Wan2GP, Fal catalog, Seedance 2.0, Kling, MiniMax Hailuo, BytePlus Seedance, xAI Grok Imagine, or OFox video generation job and create one video asset in the project media pool. Does not place the video on the timeline. Keep image, video, and audio references in their matching arrays.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -1940,9 +1961,14 @@
               "byteplus",
               "grok-imagine-video",
               "ofox",
-              "fal"
+              "fal",
+              "bao-wan2gp"
             ],
-            "description": "hailuo is MiniMax: 6 or 10s; firstFrame optional; lastFrame allowed with firstFrame; no multi-ref or multi-shot. 1080p is 6s only. byteplus is BytePlus ModelArk Seedance — same request shape/limits as seedance2. grok-imagine-video is xAI Grok Imagine: text-to-video only, 1–15s, audio track included, no references/frames. ofox is the OFox multi-model gateway (Seedance/Wan and more behind one key): 2–30s with per-model limits enforced by the API; supports firstFrame (and optional lastFrame), or up to 9 refImages (frames and refImages are mutually exclusive); no refVideos/refAudios yet."
+            "description": "bao-wan2gp is Bao Studio Wan2GP queue (LTX-2.5 Dev), text-to-video 16:9 at 720p/1080p. It holds the quoted API charge until completion; dispatchNow=true requires explicit user approval for immediate Pod startup and GPU billing. hailuo is MiniMax: 6 or 10s; firstFrame optional; lastFrame allowed with firstFrame; no multi-ref or multi-shot. 1080p is 6s only. byteplus is BytePlus ModelArk Seedance — same request shape/limits as seedance2. grok-imagine-video is xAI Grok Imagine: text-to-video only, 1–15s, audio track included, no references/frames. ofox is the OFox multi-model gateway (Seedance/Wan and more behind one key): 2–30s with per-model limits enforced by the API; supports firstFrame (and optional lastFrame), or up to 9 refImages (frames and refImages are mutually exclusive); no refVideos/refAudios yet."
+          },
+          "dispatchNow": {
+            "type": "boolean",
+            "description": "Bao Wan2GP only. Set true only after explicit user approval to start a GPU Pod immediately; otherwise the job waits in the Wan2GP batch queue."
           },
           "falModel": {
             "type": "string",

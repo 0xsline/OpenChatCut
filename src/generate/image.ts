@@ -1,7 +1,9 @@
 import type { MediaAsset, TimelineState } from '../editor/types';
 
 export interface SubmitImageArgs {
-  model?: 'gpt-image-2' | 'nano-banana' | 'image-01' | 'wavespeed' | 'byteplus' | 'grok-imagine' | 'fal';
+  model?: 'gpt-image-2' | 'nano-banana' | 'image-01' | 'wavespeed' | 'byteplus' | 'grok-imagine' | 'fal' | 'bao-wan2gp';
+  wanGpModelType?: string;
+  wanGpSettings?: Record<string, unknown>;
   /** Explicit curated Fal model ID; omitted uses the saved Fal default. */
   falModel?: string;
   prompt: string;
@@ -34,6 +36,7 @@ export interface SubmitImageArgs {
 
 interface ImageResponse {
   paths?: string[];
+  path?: string;
   width?: number;
   height?: number;
   error?: string;
@@ -46,6 +49,21 @@ export async function submitImage(args: SubmitImageArgs, state: TimelineState): 
   const name = args.name.trim();
   if (!prompt) throw new Error('prompt is required');
   if (!name) throw new Error('name is required');
+  if (args.model === 'bao-wan2gp') {
+    if (args.referenceAssetIds?.length || args.maskAssetId) throw new Error('Bao Wan2GP image generation currently accepts text prompts only.');
+    const apiKey = (localStorage.getItem('cc.local-secret.BAO_WANGP_MEDIA_API_KEY') ?? '').trim();
+    if (!apiKey) throw new Error('Hãy tạo key trong Bao Studio → API của tôi → WanGP, rồi dán vào OpenChatCut → Cài đặt → Ảnh → Bao Wan2GP.');
+    const response = await fetch('/generate/bao-wan2gp/image', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ apiKey, modelType: args.wanGpModelType, settings: args.wanGpSettings, prompt, name }),
+    });
+    const result = await response.json().catch(() => ({})) as ImageResponse & { estimateUsd?: number; modelType?: string };
+    if (!response.ok) throw new Error(result.error ?? `WanGP image generation failed (${response.status})`);
+    if (!result.path) throw new Error('WanGP image generation returned no asset');
+    return [{ id: newId(), name, kind: 'image', src: result.path,
+      durationInFrames: Math.round(state.fps * 3), width: result.width, height: result.height,
+      props: { generationProvider: 'bao-wan2gp', modelType: result.modelType, estimateUsd: result.estimateUsd } } as MediaAsset];
+  }
   const referencePaths = (args.referenceAssetIds ?? []).map((id) => {
     const asset = (state.assets ?? []).find((candidate) => candidate.id === id);
     if (!asset) throw new Error(`reference asset not found: ${id}`);

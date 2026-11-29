@@ -128,12 +128,15 @@ function validateAiProvider(input: VoiceRequest, provider: 'openai' | 'gemini' |
 export function validateVoiceRequest(input: VoiceRequest): ValidVoiceRequest {
   const provider = input.provider;
   if (provider !== 'elevenlabs' && provider !== 'doubao' && provider !== 'minimax'
-    && provider !== 'inworld' && provider !== 'fishaudio' && provider !== 'speechify' && !isAiProvider(provider)) {
+    && provider !== 'inworld' && provider !== 'fishaudio' && provider !== 'speechify' && provider !== 'vieneu' && !isAiProvider(provider)) {
     throw new Error('unsupported voice provider');
   }
+  const apiKey = String(input.apiKey ?? '').trim();
+  if (provider === 'vieneu' && !/^bao_wgp_[a-f0-9]{64}$/i.test(apiKey)) throw new Error('VieNeu cần API key hợp lệ từ API của tôi.');
+  if (provider !== 'vieneu' && apiKey) throw new Error('apiKey chỉ được gửi khi provider=vieneu');
   const text = String(input.text ?? '').trim();
   const requestedVoiceId = String(input.voiceId ?? '').trim();
-  const voiceId = requestedVoiceId || (provider === 'minimax' && !input.timbreWeights?.length ? 'female-yujie' : '');
+  const voiceId = requestedVoiceId || (provider === 'minimax' && !input.timbreWeights?.length ? 'female-yujie' : provider === 'vieneu' ? 'Hải Đăng' : '');
   if (!text) throw new Error('text is required');
   if (!voiceId && !(provider === 'minimax' && input.timbreWeights?.length)) throw new Error('voiceId is required');
   if (provider === 'elevenlabs') validateEleven(input);
@@ -142,14 +145,14 @@ export function validateVoiceRequest(input: VoiceRequest): ValidVoiceRequest {
   else if (isAiProvider(provider)) validateAiProvider(input, provider);
   else {
     if (provider === 'inworld' && text.length > 2_000) throw new Error('Inworld TTS text must be at most 2000 characters');
-    validateMinimalProvider(input, provider === 'inworld' ? 'Inworld' : provider === 'fishaudio' ? 'Fish Audio' : 'Speechify');
+    validateMinimalProvider(input, provider === 'inworld' ? 'Inworld' : provider === 'fishaudio' ? 'Fish Audio' : provider === 'vieneu' ? 'VieNeu' : 'Speechify');
   }
   if (isAiProvider(provider)) {
     return { ...input, provider, text, voiceId, outputFormat: input.outputFormat ?? (provider === 'gemini' ? 'wav' : 'mp3'),
       sampleRate: 24_000, audioFormat: 'mp3', channel: 1 };
   }
-  return { ...input, provider, text, voiceId, outputFormat: input.outputFormat ?? 'mp3_44100_128',
-    sampleRate: input.sampleRate ?? 32_000,
+  return { ...input, ...(provider === 'vieneu' ? { apiKey } : {}), provider, text, voiceId, outputFormat: input.outputFormat ?? (provider === 'vieneu' ? 'wav' : 'mp3_44100_128'),
+    sampleRate: input.sampleRate ?? (provider === 'vieneu' ? 48_000 : 32_000),
     bitrate: input.bitrate ?? ((input.audioFormat ?? 'mp3') === 'mp3' ? 128_000 : undefined),
     audioFormat: input.audioFormat ?? 'mp3', channel: input.channel ?? 1 };
 }

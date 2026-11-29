@@ -23,6 +23,7 @@ import {
 import { generateGrokVideo } from './grok-video-provider.ts';
 import { hailuoRequestBody } from './minimax-video.ts';
 import { generateOfoxVideo } from './ofox-video-provider.ts';
+import { generateBaoWan2gpVideo, baoWan2gpOutputFetch } from './bao-wan2gp-video-provider.ts';
 import { saveVideoResults } from './video-result-save.ts';
 import {
   seedanceApiResolution, validateVideoRequest, validateSavedVideoRequest, videoSeconds,
@@ -55,6 +56,9 @@ interface VideoOptions {
   ofoxBaseUrl: string;
   ofoxApiKey: string;
   ofoxVideoModel: string;
+  baoWan2gpBaseUrl: string;
+  baoWan2gpApiKey: string;
+  baoWan2gpModelType: string;
 }
 
 async function readJson(req: IncomingMessage): Promise<VideoRequest> {
@@ -344,6 +348,8 @@ async function runVideoOperation(
   if (!checkpoint.complete) {
     if (providerTaskId?.startsWith('fal:') || (!providerTaskId && input.model === 'fal')) {
       urls = requireGenerationResultUrls([await generateFalVideo(input, registerProviderTask, providerTaskId)], expectedResultCount);
+    } else if (input.model === 'bao-wan2gp') {
+      urls = requireGenerationResultUrls([await generateBaoWan2gpVideo(input, options, operationId, registerProviderTask, providerTaskId)], expectedResultCount);
     } else if (input.model === 'seedance2' || input.model === 'byteplus') {
       const generated = await generateSeedance(input, seedanceConfig(input.model, options), registerProviderTask, providerTaskId);
       if (input.returnLastFrame && !generated.lastFrameUrl) {
@@ -365,7 +371,9 @@ async function runVideoOperation(
     }
   }
   urls = requireGenerationResultUrls(urls, expectedResultCount);
-  const resultFetch = input.model === 'grok-imagine-video' || input.model === 'ofox' ? fetchWithProxy : undefined;
+  const resultFetch = input.model === 'bao-wan2gp'
+    ? (url: string | URL, init: { signal: AbortSignal }) => baoWan2gpOutputFetch(String(url), options, init.signal)
+    : input.model === 'grok-imagine-video' || input.model === 'ofox' ? fetchWithProxy : undefined;
   const download = () => saveVideoResults(
     operationId,
     name,
@@ -377,7 +385,7 @@ async function runVideoOperation(
   return download();
 }
 export function videoGenerationPlugin(options: VideoOptions): Plugin {
-  for (const provider of ['seedance2', 'kling', 'hailuo', 'byteplus', 'grok-imagine-video', 'ofox', 'fal'] as const) {
+  for (const provider of ['seedance2', 'kling', 'hailuo', 'byteplus', 'grok-imagine-video', 'ofox', 'fal', 'bao-wan2gp'] as const) {
     registerGenerationJobResumer('submit_video', provider, async (
       snapshot: GenerationJobSnapshot,
       _update,

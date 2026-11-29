@@ -199,13 +199,19 @@ function submissionOperationId(args: GenerateArgs): string {
 
 const submitMusicHandler: Handler = async (args, ctx) => {
   const input = buildSubmitMusicArgs(args);
+  if (input.provider === 'bao-wan2gp') {
+    const asset = await submitMusic(input, ctx.getState()) as MediaAsset;
+    addAsset(ctx, asset);
+    return { ok: true, provider: input.provider, assetId: asset.id, name: asset.name, src: asset.src,
+      estimateUsd: asset.props?.estimateUsd, addedTo: 'media-pool' };
+  }
   const operationId = submissionOperationId(args);
   const submitArgs: Record<string, unknown> = { ...input };
   const label = input.name || input.prompt?.slice(0, 80) || input.mode || 'music';
   await registerSubmissionIntent(ctx, operationId, 'submit_music', label, submitArgs, input.provider, input.provider);
   let submission: MusicGenerationSubmission;
   try {
-    submission = await submitMusic({ ...input, operationId }, ctx.getState());
+    submission = await submitMusic({ ...input, operationId }, ctx.getState()) as MusicGenerationSubmission;
   } catch (error) {
     const retryClass = await recordSubmissionFailure(ctx, operationId, error);
     if (retryClass === 'provider-retryable') {

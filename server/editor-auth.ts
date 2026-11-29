@@ -70,6 +70,11 @@ function requestEditorOrigin(req: IncomingMessage): string | null {
   const configured = process.env.OPENCHATCUT_EDITOR_URL?.trim();
   const expected = configuredEditorOrigin();
   if (configured && !expected) return null;
+  // In production the editor UI can be embedded by a separate Bao Studio
+  // shell. The reverse proxy's Host is the editor service host, while the
+  // browser Origin is the configured parent shell origin. Validate the exact
+  // configured origin below instead of requiring Host and Origin to match.
+  if (expected) return expected;
   const protocol = expected
     ? new URL(expected).protocol
     : req.socket instanceof TLSSocket ? 'https:' : 'http:';
@@ -86,10 +91,20 @@ export function trustedEditorRequest(req: IncomingMessage, requireOrigin: boolea
   if (!isLoopbackAddress(req.socket.remoteAddress)) return false;
   const expected = requestEditorOrigin(req);
   if (!expected) return false;
+  const fetchSite = headerValue(req, 'sec-fetch-site');
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'same-site' && fetchSite !== 'none') return false;
   const origin = headerValue(req, 'origin');
   if (!origin) return !requireOrigin;
   try {
-    return new URL(origin).origin === origin && origin === expected;
+    const parsed = new URL(origin);
+    if (parsed.origin !== origin) return false;
+    if (origin === expected) return true;
+    // Same-origin iframe requests use the editor host, not the shell origin.
+    const host = headerValue(req, 'host');
+    const expectedProtocol = new URL(expected).protocol;
+    return fetchSite === 'same-origin' && host !== null
+      && parsed.host.toLowerCase() === host.toLowerCase()
+      && parsed.protocol === expectedProtocol;
   } catch {
     return false;
   }

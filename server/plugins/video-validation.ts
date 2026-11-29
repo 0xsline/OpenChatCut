@@ -5,9 +5,11 @@ export type KlingVideoReferType = 'feature' | 'base';
 
 export interface VideoRequest {
   operationId?: string;
-  model?: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'fal';
+  model?: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'fal' | 'bao-wan2gp';
   /** Explicit curated Fal model ID; omitted uses the saved Fal default. */
   falModel?: string;
+  /** Explicitly request immediate Wan2GP Pod startup; starts GPU billing. */
+  dispatchNow?: boolean;
   prompt?: string;
   name?: string;
   durationSeconds?: number | string;
@@ -37,7 +39,7 @@ export interface VideoRequest {
 }
 
 export interface ValidVideoRequest extends Omit<VideoRequest, 'model' | 'prompt' | 'durationSeconds' | 'ratio' | 'refImagePaths' | 'refVideoPaths' | 'refAudioPaths'> {
-  model: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'fal';
+  model: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'fal' | 'bao-wan2gp';
   /** Explicit curated Fal model ID; omitted uses the saved Fal default. */
   falModel?: string;
   prompt: string;
@@ -237,6 +239,17 @@ function validateOfox(input: ValidVideoRequest): ValidVideoRequest {
 }
 
 export function validateVideoRequest(input: VideoRequest): ValidVideoRequest {
+  if (input.model === 'bao-wan2gp') {
+    const normalized = common(input, 'bao-wan2gp');
+    if (!normalized.prompt || normalized.prompt.length > 12000) throw new Error('Bao Wan2GP prompt is required and must be at most 12,000 characters');
+    if (normalized.durationSeconds < 1 || normalized.durationSeconds > 30) throw new Error('Bao Wan2GP durationSeconds must be between 1 and 30');
+    if (normalized.resolution && !['720p', '1080p'].includes(normalized.resolution)) throw new Error('Bao Wan2GP supports 720p or 1080p only');
+    if (normalized.ratio !== '16:9') throw new Error('Bao Wan2GP API currently supports 16:9 only');
+    if (normalized.firstFramePath || normalized.lastFramePath || normalized.refImagePaths.length || normalized.refVideoPaths.length || normalized.refAudioPaths.length) throw new Error('Bao Wan2GP API currently supports text-to-video only');
+    if (normalized.mode || normalized.shotType || normalized.multiPrompts?.length || normalized.refVideoMode || normalized.promptOptimizer !== undefined || normalized.fastPretreatment !== undefined || normalized.generateAudio !== undefined || normalized.seed !== undefined || normalized.cameraFixed !== undefined || normalized.watermark !== undefined || normalized.returnLastFrame !== undefined || normalized.executionExpiresAfter !== undefined || normalized.priority !== undefined) throw new Error('Bao Wan2GP does not support these advanced video options yet');
+    if (normalized.dispatchNow !== undefined && typeof normalized.dispatchNow !== 'boolean') throw new Error('dispatchNow must be a boolean');
+    return normalized;
+  }
   if (input.model === 'fal') {
     if (!input.falModel?.trim()) throw new Error('Choose a Fal video model in Settings or specify falModel');
     for (const key of ['mode', 'refVideoMode', 'promptOptimizer', 'fastPretreatment', 'seed', 'cameraFixed', 'watermark', 'returnLastFrame', 'executionExpiresAfter', 'priority', 'multiPrompts', 'shotType'] as const) {

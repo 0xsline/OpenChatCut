@@ -1,7 +1,7 @@
 import type { IconName } from '../icons';
 import type { VendorId } from './vendorIcons';
 
-export type FieldKind = 'secret' | 'text' | 'select' | 'toggle' | 'directory';
+export type FieldKind = 'secret' | 'local-secret' | 'text' | 'select' | 'toggle' | 'directory';
 
 export interface SelectOption { readonly value: string; readonly label: string; }
 
@@ -61,6 +61,7 @@ export interface KeyStatusResponse {
   restartRequired?: boolean;
 }
 export const secret = (name: string, label: string): SettingsField => ({ name, label, kind: 'secret' });
+export const localSecret = (name: string, label: string, note?: string): SettingsField => ({ name, label, kind: 'local-secret', note });
 export const text = (
   name: string,
   label: string,

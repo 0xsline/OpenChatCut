@@ -3,7 +3,7 @@ import { theme } from '../../theme';
 import { t, useT } from '../../i18n/locale';
 import { Icon } from '../icons';
 import { VendorIcon } from './vendorIcons';
-import { applyLiveCaps, applyLiveKeyStatus, applyLiveModels } from '../../agent/capabilities';
+import { applyLiveCaps, applyLiveKeyStatus, applyLiveModels, applyLocalVieNeuKeyStatus, applyLocalWanGpMediaKeyStatus } from '../../agent/capabilities';
 import { applyAgentModelStatus } from '../../agent/model-selection';
 import {
   TRANSCRIPTION_DIARIZATION_KEY,
@@ -35,12 +35,12 @@ import {
 } from '../../ui/upstreamUpdateAction';
 import {
   SETTINGS_CATEGORIES, buildPatch, categoryGroupStats, findGroup, groupConfigured,
-  modelValue, omitKey, savedMessage, vendorConfigured,
+  modelValue, omitKey, readLocalSecret, savedMessage, vendorConfigured,
   type KeyStatusResponse, type SettingsCategory, type SettingsField, type SettingsGroup,
   type SettingsVendorPage, type StagedValues as Values,
 } from './settingsSchema';
 import {
-  bodyRow, btnGhost, btnPrimary, catRow, chevronBox, code, dot, foot, footMsg,
+  bodyRow, btnGhost, btnPrimary, catRow, chevronBox, dot, foot, footMsg,
   head, iconBtn, licenseLink, navLabel, navRowStyle, overlay, panel, revealLabel,
   routeBox, sidebar, sidebarNote, treeScroll, vendorCol,
 } from './SettingsDialog.styles';
@@ -106,25 +106,35 @@ function syncLocalAsrModel(saved: string | undefined): void {
   }
 }
 
-function useSaveKeys(values: Values, onSaved: (next: KeyStatusResponse) => void): {
+function useSaveKeys(values: Values, fields: readonly SettingsField[], onSaved: (next: KeyStatusResponse | null, localVieNeuConfigured?: boolean) => void): {
   save: () => Promise<void>; saving: boolean; msg: string | null; error: string | null;
 } {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const save = async (): Promise<void> => {
-    const patch = buildPatch(values);
-    if (Object.keys(patch).length === 0) { setMsg(t('没有改动')); return; }
+    const patch = buildPatch(values, fields);
+    const localSecrets = fields.filter((field) => field.kind === 'local-secret' && Object.hasOwn(values, field.name));
+    if (Object.keys(patch).length === 0 && localSecrets.length === 0) { setMsg(t('没有改动')); return; }
     setSaving(true); setError(null); setMsg(null);
     try {
-      const res = await fetch('/api/keys', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
-      });
-      const body = await res.json().catch(() => ({})) as Partial<KeyStatusResponse> & { error?: string };
-      if (!res.ok) throw new Error(body.error || t('保存失败 ({n})', { n: res.status }));
-      onSaved(body as KeyStatusResponse);
-      // A storage-folder change is copied immediately but only used on the next
-      // launch, so saying "saved" alone would look like nothing happened.
+      let body: Partial<KeyStatusResponse> & { error?: string } = {};
+      if (Object.keys(patch).length) {
+        const res = await fetch('/api/keys', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
+        });
+        body = await res.json().catch(() => ({})) as Partial<KeyStatusResponse> & { error?: string };
+        if (!res.ok) throw new Error(body.error || t('保存失败 ({n})', { n: res.status }));
+      }
+      for (const field of localSecrets) {
+        const value = values[field.name] ?? '';
+        const storageKey = 'cc.local-secret.' + field.name;
+        if (!value.trim()) localStorage.removeItem(storageKey);
+        else localStorage.setItem(storageKey, value.trim());
+      }
+      const next = Object.keys(patch).length ? body as KeyStatusResponse : null;
+      onSaved(next, localSecrets.length ? Boolean(readLocalSecret('VIENEU_TTS_API_KEY')) : undefined);
+      if (localSecrets.some((field) => field.name === 'BAO_WANGP_MEDIA_API_KEY')) applyLocalWanGpMediaKeyStatus(Boolean(readLocalSecret('BAO_WANGP_MEDIA_API_KEY')));
       setMsg(body.restartRequired ? t('已保存 · 重启应用后新的工程存储目录才会生效') : savedMessage());
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -209,6 +219,8 @@ function seedSelection(initialVendor?: string): { group: SettingsGroup; vendor: 
 function applySavedToAgent(next: KeyStatusResponse): void {
   applyLiveCaps(next.caps);
   applyLiveKeyStatus(next.keys);
+  applyLocalVieNeuKeyStatus(Boolean(readLocalSecret('VIENEU_TTS_API_KEY')), Boolean(next.caps?.voice));
+  applyLocalWanGpMediaKeyStatus(Boolean(readLocalSecret('BAO_WANGP_MEDIA_API_KEY')));
   if (next.models) applyLiveModels(next.models);
   if (next.models) applyAgentModelStatus(next.keys, next.models);
 }
@@ -287,12 +299,16 @@ export function SettingsDialog({ onClose, initialVendor }: { onClose: () => void
     syncTranscriptionPreferences(status.models);
     syncLocalAsrModel(status.models.LOCAL_ASR_MODEL);
   }, [status]);
-  const { save, saving, msg, error } = useSaveKeys(values, (next) => {
-    setStatus(next);
+  const { save, saving, msg, error } = useSaveKeys(values, page.fields, (next, localVieNeuConfigured) => {
+    if (next) setStatus(next);
     // Desktop: the main process owns the zoom factor; re-apply after the
     // saved UI_SCALE changed so the change is visible immediately.
     void window.openChatCutDesktop?.windowAction('apply-ui-scale');
-    applySavedToAgent(next);
+    if (next) applySavedToAgent(next);
+    if (localVieNeuConfigured !== undefined) {
+      applyLocalVieNeuKeyStatus(localVieNeuConfigured, Boolean(next?.caps?.voice ?? status?.caps?.voice));
+      applyLocalWanGpMediaKeyStatus(Boolean(readLocalSecret('BAO_WANGP_MEDIA_API_KEY')));
+    }
     // The status effect synchronizes all transcription runtime preferences.
     setValues({});
   });
@@ -372,7 +388,7 @@ function CapabilityTree({
         ))}
       </div>
       <p style={sidebarNote}>
-        {t('密钥仅存本机')} <code style={code}>.env.local</code>{t('（已 gitignore），经服务端注入，')}<b>{t('不进浏览器。')}</b>
+        {t('常规服务密钥保存在应用服务器 .env.local（已 gitignore）；VieNeu 客户 key 只留在此浏览器，生成语音时才发送。')}
       </p>
     </nav>
   );

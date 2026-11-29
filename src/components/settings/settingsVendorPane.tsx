@@ -24,7 +24,7 @@ import { LocalModelPackPane } from './LocalModelPackPane';
 import { SemanticModelPackPane } from './SemanticModelPackPane';
 import { SettingsNoteAction } from './SettingsNoteAction.tsx';
 import {
-  fieldPlaceholder, isModelField, modelValue, selectOptionLabel, selectOptions, vendorConfigured,
+  fieldPlaceholder, isModelField, modelValue, readLocalSecret, selectOptionLabel, selectOptions, vendorConfigured,
   type KeyStatusResponse, type SelectOption, type SettingsField, type SettingsVendorPage,
   type StagedValues as Values,
 } from './settingsSchema';
@@ -112,7 +112,7 @@ export function VendorPane({ page, hint, ctx }: {
             onChange={(value) => ctx.onStage(CAPABILITY_OVERRIDE_FIELD, value)} />
         )}
       </section>
-      {page.vendor !== 'fal' && <TestConnectionRow page={page} ctx={ctx} />}
+      {page.vendor !== 'fal' && !page.fields.some((field) => field.kind === 'local-secret') && <TestConnectionRow page={page} ctx={ctx} />}
     </div>
   );
 }
@@ -295,7 +295,7 @@ export function FieldRow({ field, ctx }: { field: SettingsField; ctx: FieldCtx }
   // value: undefined = no temporary changes; '' = temporary cache clear / return to default; the rest = temporary new values.
   const value = ctx.values[field.name];
   const st = status?.keys[field.name];
-  const configured = Boolean(st?.configured);
+  const configured = field.kind === 'local-secret' ? Boolean(readLocalSecret(field.name)) : Boolean(st?.configured);
   const stagedClear = value === '' && field.kind !== 'toggle';
   // Model / routing field echoes the current value of the server; secret / base url will never be backfilled.
   const shown = value ?? (isModelField(field) ? modelValue(status, field.name) : '');
@@ -320,7 +320,7 @@ export function FieldRow({ field, ctx }: { field: SettingsField; ctx: FieldCtx }
       <span style={fieldHead}>
         <span style={{ display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 }}>
           {t(field.label)}
-          {configured && <span style={sourceTag}>{st?.source === 'env' ? '.env.local' : t('本次设置')}</span>}
+          {configured && <span style={sourceTag}>{field.kind === 'local-secret' ? t('本浏览器') : st?.source === 'env' ? '.env.local' : t('本次设置')}</span>}
         </span>
         {clearable && (
           <button type="button" onClick={(e) => { e.preventDefault(); onToggleClear(field); }}
@@ -427,7 +427,7 @@ function TextInput({ field, shown, reveal, configured, stagedClear, onStage }: T
   return (
     <>
       <input
-        type={field.kind === 'secret' && !reveal ? 'password' : 'text'}
+        type={(field.kind === 'secret' || field.kind === 'local-secret') && !reveal ? 'password' : 'text'}
         autoComplete="off" spellCheck={false} list={listId}
         value={displayValue}
         onChange={(e) => onStage(field, e.target.value)}

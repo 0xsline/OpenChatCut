@@ -1,7 +1,7 @@
 ---
 name: video-gen
 description: |
-  AI video generation via Fal.ai, Seedance 2.0, Kling, MiniMax Hailuo, xAI Grok Imagine, and OFox. Use when the user wants to generate a video clip — text-to-video, image-to-video, first/last-frame transitions, reference-guided generation, multi-shot, or generatively editing / extending an existing clip.
+  AI video generation via Bao Wan2GP (LTX-2.5 Dev), Fal.ai, Seedance 2.0, Kling, MiniMax Hailuo, xAI Grok Imagine, and OFox. Use when the user wants to generate a video clip — text-to-video, image-to-video, first/last-frame transitions, reference-guided generation, multi-shot, or generatively editing / extending an existing clip.
 user-invocable: true
 ---
 
@@ -31,7 +31,8 @@ Any time the user wants to generate a video clip — text-to-video, image-to-vid
 Respect **configured vendors** from the capabilities prompt (only call a model whose key is on).
 
 1. **User named a vendor** ("用海螺", "MiniMax", "Kling", "Seedance") → that `model`, if configured.
-2. If Fal.ai is selected or requested, use `model: "fal"` and the requested `falModel` or saved Fal default from capabilities. Ask if no Fal model is selected. Read the Fal catalog constraints in the tool schema; the native-provider limits below do not apply.
+2. If Bao Wan2GP is selected or requested, use model=bao-wan2gp. It supports text-to-video only, 16:9, and 720p/1080p. Set dispatchNow=true only if the user explicitly approves immediate GPU Pod startup and hourly billing; otherwise it waits in the batch queue.
+3. If Fal.ai is selected or requested, use `model: "fal"` and the requested `falModel` or saved Fal default from capabilities. Ask if no Fal model is selected. Read the Fal catalog constraints in the tool schema; the native-provider limits below do not apply.
 3. Else **default `seedance2`** when Seedance is configured.
 4. Else if only Kling is on → `kling`. Else if only MiniMax is on → `hailuo`. Else if only xAI is on → `grok-imagine-video`. Else if only OFox is on → `ofox`.
 5. Switch away from default when:

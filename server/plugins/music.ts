@@ -19,6 +19,7 @@ import { generateSoniloMusic, soniloMusicResult } from './music-sonilo.ts';
 import type { MusicOptions, MusicRequest, ValidMusicRequest } from './music-types.ts';
 import { validateMusicRequest } from './music-validation.ts';
 import { fetchGeneratedResult } from './result-download.ts';
+import { generateWanGpMusic } from './bao-wan2gp-media.ts';
 
 export { isMinimaxCoverModel, pickMurekaAudioUrl, validateMusicRequest };
 
@@ -141,6 +142,19 @@ export function musicGenerationPlugin(options: MusicOptions): Plugin {
         if (req.method !== 'POST') { sendJson(res, 405, { error: 'method not allowed — use POST' }); return; }
         try {
           const raw = await readJson(req);
+          if (raw.provider === 'bao-wan2gp') {
+            const wanRaw = raw as unknown as Record<string, unknown>;
+            const result = await generateWanGpMusic({
+              apiKey: wanRaw.apiKey,
+              modelType: wanRaw.wanGpModelType,
+              outputType: 'audio',
+              prompt: String(wanRaw.prompt ?? ''),
+              settings: wanRaw.wanGpSettings,
+            });
+            // Customer API keys stay in this request's memory only; this route does not create a durable generation job.
+            sendJson(res, 200, result);
+            return;
+          }
           const input = validateMusicRequest(raw);
           if (input.provider === 'minimax' && !options.minimaxApiKey) {
             throw new Error('MiniMax is not configured. Set MINIMAX_API_KEY in .env.local or 设置面板.');

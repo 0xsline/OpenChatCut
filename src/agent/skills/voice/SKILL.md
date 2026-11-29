@@ -42,8 +42,9 @@ Use `submit_voice` to create a TTS audio asset. The current MCP tool contract is
 
 - `provider` is required. Configured choices may be `doubao`, `elevenlabs`,
   `minimax`, `inworld`, `fishaudio`, `speechify`, `openai`, `gemini`,
-  `mistral`, or `cartesia`. All providers are opt-in; use only providers shown
-  as configured in the capabilities prompt.
+  `mistral`, `cartesia`, or `vieneu`. All providers are opt-in; use only providers shown
+  as configured in the capabilities prompt. VieNeu uses the model and default voice
+  from Settings; the customer API key remains in this browser and is sent only for TTS.
 - `voiceId` is required, concrete, and provider-specific. The only exception is
   deliberate MiniMax `timbreWeights` mixing, where `voiceId` must be empty. Do
   not mix catalogs.
@@ -396,11 +397,12 @@ The curated catalog contains separate Doubao, ElevenLabs, and MiniMax IDs.
 `vivi` / `dayi` are only Doubao; `mark` / `amelia` / `james` are only
 ElevenLabs; `female-yujie` is only MiniMax. Inworld, Fish Audio, Speechify,
 OpenAI, Gemini, Mistral, and Cartesia require a concrete provider-specific ID
-confirmed by the user and have no bundled OpenChatCut samples.
+confirmed by the user and have no bundled OpenChatCut samples. VieNeu uses its configured
+default voice (initially Hải Đăng) and model `vieneu-v3-turbo`.
 
 Provider choice:
 
-- Honor an explicit configured provider first.
+- Honor an explicit configured provider first. If VieNeu is the saved default, use `provider: "vieneu"`; omit `voiceId` to use the saved VieNeu voice from Settings.
 - For Chinese narration, prefer a matching curated Doubao voice (or MiniMax
   when configured/requested). Use another provider only after the user chooses
   it and confirms its voice ID.

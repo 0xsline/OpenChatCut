@@ -3,6 +3,7 @@ import {
   modelText,
   routeSelect,
   secret,
+  localSecret,
   text,
   type SettingsField,
   type SettingsGroup,
@@ -109,6 +110,7 @@ export const VOICE_SETTINGS_GROUP: SettingsGroup = {
     { value: 'gemini', label: 'Google Gemini' },
     { value: 'mistral', label: 'Mistral Voxtral' },
     { value: 'cartesia', label: 'Cartesia' },
+    { value: 'vieneu', label: 'VieNeu TTS · VPS riêng' },
   ]),
   vendors: [
     {
@@ -184,6 +186,16 @@ export const VOICE_SETTINGS_GROUP: SettingsGroup = {
       key: 'voice/cartesia', vendor: 'cartesia', title: 'Cartesia', fields: [
         secret('CARTESIA_API_KEY', 'API Key'),
         modelText('CARTESIA_TTS_MODEL', '配音模型', 'sonic-3'),
+      ],
+    },
+    {
+      key: 'voice/vieneu', vendor: 'vieneu', title: 'VieNeu TTS · VPS riêng',
+      note: 'Tạo key ở Bao Studio → API của tôi → VieNeu. Key được lưu riêng trong trình duyệt này, không ghi vào cấu hình chung trên VPS; chỉ gửi khi tạo giọng đọc.',
+      fields: [
+        localSecret('VIENEU_TTS_API_KEY', 'VieNeu API Key', 'Dán key vừa tạo trong API của tôi. Key chỉ nằm trong trình duyệt hiện tại.'),
+
+        modelText('VIENEU_TTS_MODEL', 'Model', 'vieneu-v3-turbo'),
+        text('VIENEU_TTS_VOICE', 'Giọng mặc định', 'Hải Đăng'),
       ],
     },
   ],
