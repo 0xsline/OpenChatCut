@@ -1,3 +1,4 @@
+import type { AgentLocalTextRequest, AgentLocalTextResult } from '../shared/agent-local-text';
 export {};
 import type {
   ProjectStoreRequest,
@@ -79,6 +80,7 @@ declare global {
       ): Promise<void>;
       stopImportDirectoryWatch(watchId: string): Promise<void>;
       importAgentPaths(request: AgentPathImportRequest): Promise<AgentPathImportResult>;
+      readLocalTextFile(request: AgentLocalTextRequest): Promise<AgentLocalTextResult>;
       subscribeImportDirectory(listener: (event: DirectoryImportEvent) => void): () => void;
       windowAction(action: 'close' | 'minimize' | 'toggle-maximize' | 'apply-ui-scale'): Promise<void>;
       zoomStep(step: number | 'reset'): Promise<void>;

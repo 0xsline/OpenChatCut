@@ -90,6 +90,13 @@ export async function executeOfflineTool(
     ]);
     return browseLocalMediaResult(name, args, { browseLocalMedia });
   }
+  if (name === 'read_local_text_file') {
+    const [{ readLocalTextFileResult }, { readLocalTextFile }] = await Promise.all([
+      import('../../src/agent/tools/local-text-tools.js'),
+      import('../agent-local-text.js'),
+    ]);
+    return readLocalTextFileResult(args, { readLocalTextFile });
+  }
   if (name === 'export_jianying_draft') {
     const { executeOfflineJianyingExport } = await import('./offline-jianying-export.js');
     return executeOfflineJianyingExport(name, args, ctx);

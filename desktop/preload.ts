@@ -53,6 +53,7 @@ import {
 } from '../shared/directory-import.ts';
 import { isTranscriptWindowPayload, TRANSCRIPT_WINDOW_CHANNELS, type TranscriptWindowPayload } from '../shared/transcript-window.ts';
 import { AGENT_LOCAL_MEDIA_CHANNEL, type AgentLocalMediaRequest, type AgentLocalMediaResult } from '../shared/agent-local-media.ts';
+import { AGENT_LOCAL_TEXT_CHANNEL, type AgentLocalTextRequest, type AgentLocalTextResult } from '../shared/agent-local-text.ts';
 
 export interface DesktopExportDirectoryGrant {
   readonly grantId: string;
@@ -105,6 +106,7 @@ export interface OpenChatCutDesktopApi {
   stopImportDirectoryWatch(watchId: string): Promise<void>;
   importAgentPaths(request: AgentPathImportRequest): Promise<AgentPathImportResult>;
   browseLocalMedia(request: AgentLocalMediaRequest): Promise<AgentLocalMediaResult>;
+  readLocalTextFile(request: AgentLocalTextRequest): Promise<AgentLocalTextResult>;
   subscribeImportDirectory(listener: (event: DirectoryImportEvent) => void): () => void;
   windowAction(action: 'close' | 'minimize' | 'toggle-maximize' | 'apply-ui-scale'): Promise<void>;
   zoomStep(step: number | 'reset'): Promise<void>;
@@ -161,6 +163,8 @@ const api: OpenChatCutDesktopApi = {
     ipcRenderer.invoke(AGENT_PATH_IMPORT_CHANNEL, request) as Promise<AgentPathImportResult>,
   browseLocalMedia: (request) =>
     ipcRenderer.invoke(AGENT_LOCAL_MEDIA_CHANNEL, request) as Promise<AgentLocalMediaResult>,
+  readLocalTextFile: (request) =>
+    ipcRenderer.invoke(AGENT_LOCAL_TEXT_CHANNEL, request) as Promise<AgentLocalTextResult>,
   acknowledgeImportDirectoryFile: (watchId, importId, disposition) =>
     ipcRenderer.invoke(
       DIRECTORY_IMPORT_CHANNELS.acknowledge, watchId, importId, disposition,
