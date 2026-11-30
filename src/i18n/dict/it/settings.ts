@@ -1,3 +1,5 @@
+import { itSettingsStorage } from './settingsStorage';
+
 const overrides: Record<string, string> = {
   '选择 Fal.ai 作为默认厂商，然后选择模型。聊天中指定的模型优先于此默认值。': 'Seleziona Fal.ai come fornitore predefinito, quindi scegli un modello. Un modello richiesto esplicitamente in chat ha la precedenza su questa impostazione.',
 
@@ -477,6 +479,7 @@ const overrides: Record<string, string> = {
   '该模型已于 {date} 停用': 'Questo modello è stato disattivato il {date}',
   '该模型将于 {date} 停用': 'Questo modello verrà disattivato il {date}',
   '建议改用 {model}': 'Usa {model} invece',
+  ...itSettingsStorage,
 };
 
 export default overrides;

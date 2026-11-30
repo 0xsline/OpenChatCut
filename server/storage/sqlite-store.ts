@@ -34,8 +34,8 @@ function openDatabase(): DatabaseSync {
   const path = storePath();
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path);
-  db.exec('PRAGMA busy_timeout = 5000;');
   try {
+    db.exec('PRAGMA busy_timeout = 5000;');
     const existingKvTable = db.prepare(`
       SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'kv'
     `).get() as { name?: string } | undefined;
@@ -51,7 +51,7 @@ function openDatabase(): DatabaseSync {
     database = db;
     return db;
   } catch (error) {
-    db.close();
+    try { db.close(); } catch { /* preserve the initialization error */ }
     throw error;
   }
 }
@@ -98,15 +98,24 @@ export function registerSqliteStoreConnectionCloser(closer: () => void): void {
   connectionClosers.add(closer);
 }
 
-/** Close every connection and reset process state (verifier/profile isolation). */
-export function resetSqliteStoreForTests(): void {
-  database?.close();
-  database = null;
-  databaseHadKvTableAtOpen = false;
+/** Desktop shutdown: release search/vector handles before the main WAL connection. */
+export function closeSqliteProjectStore(): void {
+  ready = false;
+  const errors: unknown[] = [];
+  for (const close of connectionClosers) {
+    try { close(); } catch (error) { errors.push(error); }
+  }
+  try {
+    database?.close();
+    database = null;
+    databaseHadKvTableAtOpen = false;
+  } catch (error) { errors.push(error); } // retain the handle so shutdown can retry
   initialization = undefined;
   ready = false;
-  for (const close of connectionClosers) close();
+  if (errors.length) throw new AggregateError(errors, 'Unable to close all SQLite project-store connections');
 }
+
+export const resetSqliteStoreForTests = closeSqliteProjectStore;
 
 const encode = (value: unknown): string => JSON.stringify(value);
 const decode = (raw: string): unknown => JSON.parse(raw);

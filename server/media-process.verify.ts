@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { ffmpegThreadArgs, ffmpegThreadCount, withWindowsHide } from './media-process.ts';
+import { ffmpegThreadArgs, ffmpegThreadCount, pauseMediaProcessesForRestart, spawnMediaProcess, withWindowsHide } from './media-process.ts';
+import { once } from 'node:events';
 
 const previous = process.env.OPENCHATCUT_FFMPEG_THREADS;
 try {
@@ -23,4 +24,11 @@ assert.deepEqual(
   { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true },
 );
 
-console.log('media process thread limit verification passed');
+const child = spawnMediaProcess(process.execPath, ['-e', 'setTimeout(() => {}, 100)'], { stdio: 'ignore' });
+assert.throws(() => pauseMediaProcessesForRestart(), /仍在运行/);
+await once(child, 'close');
+const resume = pauseMediaProcessesForRestart();
+assert.throws(() => spawnMediaProcess(process.execPath, ['--version'], { stdio: 'ignore' }), /已暂停/);
+resume();
+await once(spawnMediaProcess(process.execPath, ['--version'], { stdio: 'ignore' }), 'close');
+console.log('media process thread limit, restart admission and windows-hide verification passed');
