@@ -18,6 +18,8 @@ import {
   throwIfNormalizationAborted,
 } from './media-normalization-admission.ts';
 import { ffmpegThreadArgs, spawnMediaProcess } from './media-process.ts';
+import type { NormalizationInfo } from './media-normalization-info.ts';
+export type { NormalizationInfo } from './media-normalization-info.ts';
 export {
   createNormalizeAdmission,
   normalizationAbortError,
@@ -276,6 +278,32 @@ export interface NormalizeStreamPlan {
   transcodeAudio: boolean;
 }
 
+export function normalizationInfo(
+  meta: ProbeMeta,
+  reason: string | null,
+  streams: NormalizeStreamPlan,
+  targetBitrate: number,
+): NormalizationInfo {
+  const mode = !reason ? 'source' : streams.transcodeVideo
+    ? (streams.transcodeAudio ? 'video-audio-transcode' : 'video-transcode')
+    : (streams.transcodeAudio ? 'audio-transcode' : 'remux');
+  // Copying video still writes an entire container. Keep the full source size
+  // as a conservative bound when the source audio bitrate is unknown.
+  const duration = Math.max(0, meta.duration);
+  const videoBytes = streams.transcodeVideo && duration > 0
+    ? targetBitrate * duration / 8 : meta.size;
+  const audioBytes = !meta.hasAudio ? 0 : streams.transcodeAudio
+    ? 160_000 * duration / 8 : (streams.transcodeVideo ? meta.size : 0);
+  return {
+    required: reason !== null,
+    reason: reason ?? 'source accepted',
+    mode,
+    sourceBytes: meta.size,
+    estimatedAdditionalBytes: reason ? Math.ceil((videoBytes + audioBytes) * 1.05) + 1024 ** 2 : 0,
+    reused: false,
+  };
+}
+
 export function resolveStreamPlan(
   meta: Pick<ProbeMeta, 'videoCodec' | 'audioCodec' | 'hasAudio'>,
   optimizeOutput: boolean,
@@ -313,11 +341,12 @@ export function normalizeReason(
   forceCfr: boolean,
   optimize: boolean,
 ): string | null {
-  if (forceCfr || meta.variableFrameRate) {
+  if (meta.variableFrameRate) {
     const avg = meta.avgFrameRate?.toFixed(3) ?? 'unknown';
     const nominal = meta.nominalFrameRate?.toFixed(3) ?? 'unknown';
     return `variable frame rate detected (avg ${avg}, nominal ${nominal})`;
   }
+  if (forceCfr) return 'constant frame rate conversion requested';
   if (!compatibleVideoCodec(meta.videoCodec)) {
     return `video codec ${meta.videoCodec || 'unknown'} is not browser-aligned`;
   }
@@ -435,24 +464,21 @@ export async function encodeNormalized(
   signal?: AbortSignal,
 ): Promise<void> {
   const ffmpeg = ffmpegBin();
-  // Resolve the encoder before building decode args: NVIDIA NVENC requires
-  // `-hwaccel cuda`, not the platform-default d3d11va, or encode fails with
-  // "CreateInputBuffer failed" once the 64x64 probe bug is fixed.
-  const preferred = await resolveH264Encoder(ffmpeg);
-  throwIfNormalizationAborted(signal);
   const audioArgs = !meta.hasAudio ? [] : streamPlan.transcodeAudio
     ? ['-c:a', 'aac', '-b:a', VIDEO_AUDIO_BITRATE]
     : ['-c:a', 'copy'];
   const outputArgs = ['-avoid_negative_ts', 'make_zero', '-movflags', '+faststart', outputPath];
   if (!streamPlan.transcodeVideo) {
-    const decodeArgs = await resolveHwDecodeArgs(ffmpeg, preferred);
     throwIfNormalizationAborted(signal);
     await run(ffmpeg, [
-      ...normalizeInputArgs(decodeArgs, inputPath, meta.hasAudio),
+      ...normalizeInputArgs([], inputPath, meta.hasAudio),
       '-c:v', 'copy', ...audioArgs, ...outputArgs,
     ], FFMPEG_TIMEOUT_MS, signal);
     return;
   }
+  // Only video transcoding needs an encoder or hardware decoder probe.
+  const preferred = await resolveH264Encoder(ffmpeg);
+  throwIfNormalizationAborted(signal);
   await encodeTranscodedVideo(
     ffmpeg,
     { inputPath, hasAudio: meta.hasAudio },

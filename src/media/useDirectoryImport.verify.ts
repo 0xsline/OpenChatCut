@@ -436,3 +436,72 @@ function deferred<T>() {
   assert.equal(errors.length, 1);
   await runtime.stop();
 }
+
+{
+  const pending = deferred<null>();
+  const entered = deferred<void>();
+  const log: string[] = [];
+  const busy: boolean[] = [];
+  const api: DirectoryImportDesktopApi = {
+    startImportDirectoryWatch: async () => { entered.resolve(); return pending.promise; },
+    cancelImportDirectoryWatchStart: async (projectId) => { log.push(`cancel:${projectId}`); pending.resolve(null); },
+    activateImportDirectoryWatch: async () => undefined,
+    acknowledgeImportDirectoryFile: async () => undefined,
+    stopImportDirectoryWatch: async () => undefined,
+    subscribeImportDirectory: () => () => undefined,
+  };
+  const progress: unknown[] = [];
+  const runtime = new DirectoryImportRuntime({
+    api, getProjectId: () => 'pending-project', getFps: () => 30, getAssets: () => [],
+    ingest: () => { throw new Error('cancelled import must not ingest'); },
+    onWatchChange: () => undefined, onBusyChange: (value) => busy.push(value),
+    onProgressChange: (value) => progress.push(value), onError: (error) => { throw error; },
+  });
+  const starting = runtime.start();
+  await entered.promise;
+  runtime.handleProgress({ watchId: 'pending-watch', projectId: 'pending-project', phase: 'scanning',
+    scannedEntries: 128, mediaFiles: 100, completedFiles: 0, totalFiles: 0, failedFiles: 0 });
+  assert.equal((progress.at(-1) as { scannedEntries: number }).scannedEntries, 128);
+  await runtime.stop();
+  assert.equal(await starting, null);
+  assert.deepEqual(log, ['cancel:pending-project']);
+  assert.equal(busy.at(-1), false);
+  assert.equal(runtime.activeWatch, null);
+}
+console.log('useDirectoryImport.verify: pending progress and cancellation passed');
+
+{
+  const calls: string[] = [];
+  const watches: unknown[] = [];
+  const busy: boolean[] = [];
+  let sequence = 0;
+  const api: DirectoryImportDesktopApi = {
+    startImportDirectoryWatch: async () => ({ watchId: `restart-watch-${++sequence}`,
+      projectId: 'restart-project', directoryName: 'folder', files: [] }),
+    activateImportDirectoryWatch: async () => undefined,
+    acknowledgeImportDirectoryFile: async () => { calls.push('ack'); },
+    stopImportDirectoryWatch: async () => { calls.push('stop'); },
+    subscribeImportDirectory: () => () => undefined,
+  };
+  const runtime = new DirectoryImportRuntime({
+    api, getProjectId: () => 'restart-project', getFps: () => 30, getAssets: () => [],
+    ingest: () => { throw new Error('stopped watch must not ingest'); },
+    onWatchChange: (watch) => watches.push(watch), onBusyChange: (value) => busy.push(value),
+    onError: (error) => { throw error; },
+  });
+  await runtime.start();
+  runtime.handleProgress({ watchId: 'restart-watch-1', projectId: 'restart-project', phase: 'stopped',
+    scannedEntries: 0, mediaFiles: 0, completedFiles: 0, totalFiles: 0, failedFiles: 0 });
+  assert.equal(runtime.activeWatch, null);
+  assert.equal(watches.at(-1), null);
+  assert.equal(busy.at(-1), false);
+  assert.deepEqual(calls, [], 'shutdown notification must not invoke a revoked grant');
+  const currentWatch = () => runtime.activeWatch;
+  await runtime.start();
+  assert.equal(currentWatch()?.watchId, 'restart-watch-2', 'renderer can start a fresh watch after reset');
+  runtime.handleProgress({ watchId: 'restart-watch-1', projectId: 'restart-project', phase: 'stopped',
+    scannedEntries: 0, mediaFiles: 0, completedFiles: 0, totalFiles: 0, failedFiles: 0 });
+  assert.equal(currentWatch()?.watchId, 'restart-watch-2', 'late old stop status cannot clear the new watch');
+  await runtime.stop();
+}
+console.log('useDirectoryImport.verify: restart stopped status clears UI and allows a fresh watch');

@@ -26,7 +26,7 @@ import { PoolTranscriptViewer } from './TranscriptViewerDialog';
 import { useTranscriptViewer } from './useTranscriptViewer';
 import { toggleMediaView } from './mediaView';
 import { resolveMediaPoolShortcut } from './mediaPoolShortcutScope';
-import { useMediaPoolFileImport } from './useMediaPoolFileImport';
+import { useMediaPoolFileImport, type ImportMedia } from './useMediaPoolFileImport';
 import type { UseDirectoryImportState } from './useDirectoryImport';
 interface MediaPoolPanelProps {
   semanticScopeId: string;
@@ -36,15 +36,7 @@ interface MediaPoolPanelProps {
   usedAssetIds: ReadonlySet<string>;
   offlineAssetIds: ReadonlySet<string>;
   onAssetLoadError: (asset: MediaAsset) => void;
-  onImport: (
-    file: File,
-    onProgress?: (ratio: number) => void,
-    lifecycle?: {
-      onPlaceholder?: (asset: MediaAsset) => void;
-      onAssetUpdated?: (asset: MediaAsset) => void;
-      onFailure?: (asset: MediaAsset | null, error: unknown) => void;
-    },
-  ) => Promise<MediaAsset>;
+  onImport: ImportMedia;
   onImportMobile: (record: MobileUploadRecord) => Promise<void>;
   directoryImport: UseDirectoryImportState;
   directoryImportError: string | null;
@@ -81,7 +73,7 @@ export function MediaPoolPanel({
   const [error, setError] = useState<string | null>(null);
   const fileImport = useMediaPoolFileImport({ onImport, onMoveAssets, onCreateFolder, setError, t });
   const {
-    inputRef, busy, setBusy, uploadRatio, canPickDirectory,
+    inputRef, busy, setBusy, uploadRatio, scanProgress, normalizationStatus, cancelImport, canPickDirectory,
     pickFiles, pickDirectory, handleDrop,
   } = fileImport;
   const { available: canWatchDirectory, busy: watchBusy, activeWatch, start: startWatch, stop: stopWatch } = directoryImport;
@@ -361,7 +353,7 @@ export function MediaPoolPanel({
         view={view}
         menu={menu}
         busy={busy || watchBusy}
-        uploadRatio={uploadRatio}
+        normalizationStatus={normalizationStatus} uploadRatio={uploadRatio} scanProgress={scanProgress} onCancelImport={cancelImport} watchProgress={directoryImport.progress}
         canAddSolid={!!onAddSolid}
         semanticOpenRequest={semanticOpenRequest}
         onQueryChange={setQuery}
