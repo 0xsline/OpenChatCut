@@ -131,9 +131,25 @@ export function LibraryPanel({ semanticScopeId, templates, onAddTemplate, onAddA
   const t = useT();
   const [baoStudioToken, setBaoStudioToken] = useState('');
   useEffect(() => {
-    const receive = (event: MessageEvent) => { if (event.source === window.parent && event.origin === BAO_STUDIO_ORIGIN && event.data?.type === 'bao-studio-token' && typeof event.data.token === 'string') setBaoStudioToken(event.data.token); };
-    window.addEventListener('message', receive); return () => window.removeEventListener('message', receive);
-  }, []);
+    const receive = (event: MessageEvent) => {
+      if (event.source === window.parent && event.origin === BAO_STUDIO_ORIGIN && event.data?.type === 'bao-studio-token' && typeof event.data.token === 'string') {
+        setBaoStudioToken(event.data.token);
+      }
+    };
+    window.addEventListener('message', receive);
+    let attempts = 0;
+    const requestSession = () => {
+      if (baoStudioToken || attempts >= 12) return;
+      attempts += 1;
+      window.parent.postMessage({ type: 'bao-studio-token-request' }, BAO_STUDIO_ORIGIN);
+    };
+    requestSession();
+    const retry = window.setInterval(requestSession, 500);
+    return () => {
+      window.clearInterval(retry);
+      window.removeEventListener('message', receive);
+    };
+  }, [baoStudioToken]);
   const selKind = selectedItem?.kind ?? null;
   const isVisual = selKind != null && selKind !== 'audio';
   const [mainTab, setMainTab] = useState<(typeof MAIN_TABS)[number]>('我的素材');
