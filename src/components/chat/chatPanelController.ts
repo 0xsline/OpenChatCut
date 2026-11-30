@@ -249,9 +249,18 @@ function useMessageActions(
     const references = composer.selectedRefsRef.current;
     composer.invalidateAttachmentDraft();
     const tokens = references.map((reference) => refPromptToken(reference)).join(' ');
+    const workflowRaw = window.localStorage.getItem('bao.openmontage.selection');
+    let workflow = null;
+    try { workflow = workflowRaw ? JSON.parse(workflowRaw) : null; } catch { workflow = null; }
+    const workflowContext = workflow?.pipeline && workflow?.style
+      ? `\n\n[OpenMontage workflow selection: pipeline=${workflow.pipeline}; visual_style=${workflow.style}. Follow this selected pipeline manifest and style for this request.]`
+      : '';
+    const ideaText = composer.input.trim();
+    if (workflowContext && ideaText) window.dispatchEvent(new CustomEvent('bao-openmontage-chat-idea', { detail: { text: ideaText } }));
+    const baseText = `${composer.input}${workflowContext}`;
     const sendText = references.length
-      ? `${composer.input}${composer.input.endsWith(' ') ? '' : ' '}${tokens}`
-      : composer.input;
+      ? `${baseText}${baseText.endsWith(' ') ? '' : ' '}${tokens}`
+      : baseText;
     void agent.send(sendText, { askOnly: composer.mode === 'ask', references });
     composer.setInput('');
     composer.commitSelectedRefs([]);

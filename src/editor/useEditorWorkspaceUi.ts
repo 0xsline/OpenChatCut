@@ -71,6 +71,15 @@ export function useEditorWorkspaceDialogs({
 
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [settingsRoute, setSettingsRoute] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    const openSettings = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      setSettingsRoute(detail?.section === 'providers' ? 'providers' : undefined);
+      setShowSettings(true);
+    };
+    window.addEventListener('openchatcut:open-settings', openSettings);
+    return () => window.removeEventListener('openchatcut:open-settings', openSettings);
+  }, []);
   const shortcutApiRef = useRef<TimelineShortcutApi | null>(null);
   const getPlayhead = useCallback(() => playerRef.current?.getCurrentFrame() ?? 0, [playerRef]);
 
