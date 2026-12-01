@@ -61,10 +61,16 @@ export async function detectDeviceProfile(): Promise<DeviceProfile> {
  *  NOTE: onnxruntime-web's webgpu EP produces hallucinated output for these
  *  quantized whisper models on both software renderers and real Metal (verified
  *  M5/Chrome); wasm is the reliable default. */
-export function chooseAsrConfig(
-  profile: DeviceProfile,
+/**
+ * The tier the runtime will load: an explicit `cc.asrModel` wins; otherwise the
+ * memory tier when it is installed, the best installed tier, then the memory
+ * tier. Shared by `chooseAsrConfig` and readiness so the banner and the run
+ * cannot disagree (#240).
+ */
+export function selectedAsrTier(
   models?: readonly LocalAsrModelStatus[] | null,
-): AsrConfig {
+  memoryGB: number = deviceMemoryGB(),
+): AsrModelTier {
   let preferred: string = '';
   try {
     preferred = globalThis.localStorage?.getItem('cc.asrModel') ?? '';
@@ -74,9 +80,16 @@ export function chooseAsrConfig(
   const explicit = isAsrModelTier(preferred) && preferred !== '' ? preferred : null;
   // Nothing installed: keep the memory tier so the run can say which engine
   // files are missing; the caller reports "download a model" first.
-  const tier: AsrModelTier = (explicit
-    ?? autoAsrTier(profile.deviceMemoryGB, models)
-    ?? memoryPreferredAsrTier(profile.deviceMemoryGB)) as AsrModelTier;
+  return (explicit
+    ?? autoAsrTier(memoryGB, models)
+    ?? memoryPreferredAsrTier(memoryGB)) as AsrModelTier;
+}
+
+export function chooseAsrConfig(
+  profile: DeviceProfile,
+  models?: readonly LocalAsrModelStatus[] | null,
+): AsrConfig {
+  const tier = selectedAsrTier(models, profile.deviceMemoryGB);
   const model = asrModelEntry(tier);
   if (!model) throw new Error(`Unsupported local ASR model tier: ${tier}`);
   // WebGPU is an explicit opt-in (settings → 本地模型 → WebGPU 加速) and only
