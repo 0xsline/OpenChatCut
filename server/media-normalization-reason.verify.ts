@@ -20,7 +20,8 @@ assert.match(
   /variable frame rate/,
   'large VFR sources must retain the CFR compatibility path',
 );
-assert.match(normalizeReason(largeVfr, 10_000_000, true, false) ?? '', /variable frame rate/);
+assert.match(normalizeReason(largeVfr, 10_000_000, true, false) ?? '', /constant frame rate conversion requested/,
+  'forcing CFR reports the explicit conversion reason');
 
 const pcmMaster: ProbeMeta = {
   ...largeVfr, width: 3840, height: 2160, audioCodec: 'pcm_s24le',

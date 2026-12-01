@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFile, rename, stat, unlink } from 'node:fs/promises';
+import { rename, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ViteDevServer } from 'vite';
@@ -8,43 +8,36 @@ import { uploadDir } from '../media-dir.ts';
 import {
   createExportFailure,
   exportFailureFrom,
-  ExportFailureError,
   isExportFailure,
 } from '../../src/export/exportFailure.ts';
 import type { ExportPlan, ExportRequest } from './export-plan.ts';
 import { acceptExportSubmission, type AcceptedExportSubmission } from './export-submission.ts';
 import {
-  acquireExportPermit,
-  assertNonEmptyExportBytes,
   cancelActiveExportJob,
-  exportJobFilename,
+  cleanupRetainedExportOutputs,
   exportOutputSize,
-  forgetExportJobController,
   promoteExportResult,
   retimeFps,
-  trackExportJobController,
   withExportPermit,
 } from './export-runtime.ts';
+import { startExportJob } from './export-job-submission.ts';
 import {
-  createGenerationJob,
   deleteGenerationJob,
   getGenerationJobSnapshot,
 } from './generation-jobs.ts';
 import {
   bindRequestAbort,
-  contentDisposition,
-  exportOperationId,
   readJsonBody,
   sendError,
   sendExportFailure,
   sendJson,
   sendSequenceGraphFailure,
+  streamExportFile,
 } from './export-http.ts';
 import {
   cleanupExportOutputs,
   exportCapabilities,
   h264RenderOptions,
-  renderExportPlan,
   renderTimeline,
 } from './export-rendering.ts';
 
@@ -104,115 +97,26 @@ export function registerExportJobRoute(server: ViteDevServer): void {
     const requestAbort = bindRequestAbort(req, res);
     const controller = requestAbort.controller;
 
-    let acceptedSubmission: AcceptedExportSubmission | undefined;
-    let queued = false;
     try {
       const body = (await readJsonBody(req)) as ExportRequest | null;
       controller.signal.throwIfAborted();
-      acceptedSubmission = await acceptExportSubmission(body, { signal: controller.signal });
-      const { plan } = acceptedSubmission;
-      const operationId = exportOperationId(body);
-      const cleanupRenderMedia = acceptedSubmission.cleanup;
-      const uuid = randomUUID();
-      const outDir = uploadDir();
-      const filename = exportJobFilename(uuid, plan.media.ext);
-      const filepath = join(outDir, filename);
-      const publicPath = `/media/uploads/${filename}`;
-      controller.signal.throwIfAborted();
-      const jobParams: Record<string, unknown> = {
-        kind: 'export',
-        format: plan.format,
-        codec: plan.media.codec,
-        name: plan.filename,
-        frameRange: plan.frameRange ?? null,
-        totalFrames: plan.totalFrames,
-      };
-      const { jobId } = await createGenerationJob(
-        jobParams,
-        async (_jobId, update) => {
-          try {
-            const encoding = await renderExportPlan(plan, filepath, update, controller.signal);
-            const { size } = await stat(filepath);
-            assertNonEmptyExportBytes(size);
-            controller.signal.throwIfAborted();
-            const sourceFps = plan.state.fps;
-            const outputSize = plan.format === 'video' ? exportOutputSize(plan.state, plan.scale) : undefined;
-            return {
-              assetId: uuid,
-              kind: plan.format,
-              name: plan.filename,
-              path: publicPath,
-              durationSeconds: plan.durationSeconds,
-              sizeBytes: size,
-              codec: plan.media.codec,
-              ...encoding,
-              ...(outputSize ? { ...outputSize, fps: plan.retimeFps ?? sourceFps } : {}),
-              sourceStartSeconds: (plan.frameRange?.[0] ?? 0) / sourceFps,
-            };
-          } catch (error) {
-            const existing = exportFailureFrom(error);
-            const failure = existing ?? createExportFailure({
-              stage: 'encode',
-              code: 'export_output_unreadable',
-              retryable: true,
-              cleanupStatus: await cleanupExportOutputs([filepath]),
-              targetPath: filepath,
-              message: error instanceof Error ? error.message : String(error),
-            });
-            jobParams.exportFailure = failure;
-            // Without this the only record of a server render failure is the
-            // HTTP response. When the client then falls back to the browser and
-            // that fails too, the browser's error is what surfaces and the
-            // server's real cause is lost — which made an unexportable project
-            // look like a browser codec problem. A cancel is the user's doing,
-            // not a failure, so it stays out of the error log.
-            if (failure.stage !== 'cancel' && !controller.signal.aborted) {
-              server.config.logger.error(
-                `[export] render failed (${failure.stage}/${failure.code}): ${failure.message}`,
-              );
-            }
-            throw new ExportFailureError(failure);
-          } finally {
-            await cleanupRenderMedia();
-          }
+      const jobId = await startExportJob(body, {
+        controller,
+        onRenderFailure: (failure) => {
+          server.config.logger.error(
+            `[export] render failed (${failure.stage}/${failure.code}): ${failure.message}`,
+          );
         },
-        {
-          ...(operationId ? { operationId } : {}),
-          acquire: async () => {
-            try {
-              return await acquireExportPermit(controller.signal);
-            } catch (error) {
-              await cleanupRenderMedia();
-              const failure = createExportFailure({
-                stage: controller.signal.aborted ? 'cancel' : 'queue',
-                code: controller.signal.aborted ? 'export_cancelled' : 'export_queue_failed',
-                retryable: !controller.signal.aborted,
-                cleanupStatus: 'not-required',
-                targetPath: filepath,
-                message: error instanceof Error ? error.message : String(error),
-              });
-              jobParams.exportFailure = failure;
-              throw new ExportFailureError(failure);
-            }
-          },
-          cleanupPolicy: 'server-export',
-          onSettled: (jobId) => {
-            forgetExportJobController(jobId);
-            void cleanupRenderMedia().catch((error) => {
-              server.config.logger.warn(
-                `[export] failed to clean materialized media: ${error instanceof Error ? error.message : String(error)}`,
-              );
-            });
-          },
+        onMediaCleanupError: (error) => {
+          server.config.logger.warn(
+            `[export] failed to clean materialized media: ${error instanceof Error ? error.message : String(error)}`,
+          );
         },
-      );
-      queued = true;
-      trackExportJobController(jobId, controller);
+      });
       controller.signal.throwIfAborted();
       requestAbort.dispose();
       sendJson(res, 200, { renderId: jobId });
     } catch (error) {
-      if (acceptedSubmission && !queued) await acceptedSubmission.cleanup().catch(() => undefined);
       if (controller.signal.aborted) return;
       if (sendSequenceGraphFailure(res, error)) return;
       const failure = exportFailureFrom(error);
@@ -225,6 +129,11 @@ export function registerExportJobRoute(server: ViteDevServer): void {
 }
 
 export function registerExportRoute(server: ViteDevServer): void {
+  // Outputs retained from a failed download (see the catch below) are addressed
+  // by nobody, so bound how long they can sit in tmpdir.
+  void cleanupRetainedExportOutputs().then((removed) => {
+    if (removed > 0) server.config.logger.warn(`[export] removed ${removed} retained export output(s) from a previous run`);
+  }).catch(() => undefined);
   server.middlewares.use('/export', async (req, res) => {
     if (req.method === 'GET' && isExportCapabilitiesPath(req.url)) {
       try {
@@ -243,6 +152,8 @@ export function registerExportRoute(server: ViteDevServer): void {
     let outputLocation: string | null = null;
     let retimedOutput: string | null = null;
     let acceptedSubmission: AcceptedExportSubmission | undefined;
+    let rendered = false;
+    let keepRenderedOutput = false;
     try {
       const body = await readJsonBody(req) as ExportRequest | null;
       requestAbort.controller.signal.throwIfAborted();
@@ -300,22 +211,42 @@ export function registerExportRoute(server: ViteDevServer): void {
       }, requestAbort.controller.signal);
       requestAbort.controller.signal.throwIfAborted();
 
-      const buffer = await readFile(finalOutput, { signal: requestAbort.controller.signal });
-      requestAbort.controller.signal.throwIfAborted();
-      res.statusCode = 200;
-      res.setHeader('Content-Type', media.mime);
-      res.setHeader('Content-Length', String(buffer.length));
-      res.setHeader('Content-Disposition', contentDisposition(filename));
-      res.end(buffer);
+      rendered = true;
+      // Stream, never buffer: `readFile` refuses files ≥2 GiB after the render
+      // has already finished, which cost the user the whole export.
+      await streamExportFile(res, finalOutput, {
+        mime: media.mime,
+        filename,
+        signal: requestAbort.controller.signal,
+      });
     } catch (error) {
-      const cleanupStatus = await cleanupExportOutputs([outputLocation, retimedOutput]);
-      outputLocation = null;
-      retimedOutput = null;
-      if (requestAbort.controller.signal.aborted) return;
+      const aborted = requestAbort.controller.signal.aborted;
+      // `res.destroy()` in the streaming helper fires the same close listener as
+      // a client disconnect, so the signal alone cannot tell them apart. Only a
+      // real client abort discards the output; any other download failure keeps
+      // the finished render.
+      const clientAborted = typeof error === 'object' && error !== null
+        && 'clientAborted' in error && error.clientAborted === true;
+      // A render that completed is worth keeping when only the download failed:
+      // the render is the expensive part, the transfer is repeatable. A client
+      // abort is the user's own doing, so that output is discarded as before.
+      keepRenderedOutput = rendered && !clientAborted;
+      const cleanupStatus = keepRenderedOutput
+        ? 'not-required' as const
+        : await cleanupExportOutputs([outputLocation, retimedOutput]);
+      if (keepRenderedOutput && outputLocation) {
+        server.config.logger.warn(
+          `[export] render completed but the download failed; kept ${outputLocation} for recovery`,
+        );
+      } else {
+        outputLocation = null;
+        retimedOutput = null;
+      }
+      if (aborted) return;
       const existing = exportFailureFrom(error);
       const failure = existing ?? createExportFailure({
-        stage: 'render',
-        code: 'export_render_failed',
+        stage: keepRenderedOutput ? 'destination' : 'render',
+        code: keepRenderedOutput ? 'export_download_failed' : 'export_render_failed',
         retryable: true,
         cleanupStatus,
         targetPath: null,
@@ -324,8 +255,10 @@ export function registerExportRoute(server: ViteDevServer): void {
       if (!res.headersSent) sendExportFailure(res, error instanceof RangeError ? 400 : 500, failure);
       else res.end();
     } finally {
-      if (outputLocation) await unlink(outputLocation).catch(() => {});
-      if (retimedOutput) await unlink(retimedOutput).catch(() => {});
+      if (!keepRenderedOutput) {
+        if (outputLocation) await unlink(outputLocation).catch(() => {});
+        if (retimedOutput) await unlink(retimedOutput).catch(() => {});
+      }
       await acceptedSubmission?.cleanup();
       requestAbort.dispose();
     }
