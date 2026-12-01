@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { fork, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import os, { tmpdir } from 'node:os';
 import { syncBuiltinESMExports } from 'node:module';
@@ -78,7 +78,7 @@ async function serve(): Promise<void> {
 
 export async function exerciseRecoveryRestart(pendingOutcome = false): Promise<void> {
   const backend = 'codex';
-  const profile = await mkdtemp(join(tmpdir(), `openchatcut-${backend}-restart-`));
+  const profile = await realpath(await mkdtemp(join(tmpdir(), `openchatcut-${backend}-restart-`)));
   const cliFor = (phase: string) => join(profile, `test-${backend}-${phase}.${process.platform === 'win32' ? 'cmd' : 'cjs'}`);
   let child: ChildProcess | undefined;
   let origin = '';

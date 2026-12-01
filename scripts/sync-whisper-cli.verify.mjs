@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import {
   adoptable,
   archiveProblem,
+  fetchArchive,
   findExecutable,
   flattenExecutableDir,
   helpProbeProblem,
@@ -113,6 +114,59 @@ try {
   }
 } finally {
   await rm(scratch, { recursive: true, force: true });
+}
+
+// A release download retries HTTP 618 once through a fresh redirect, while
+// retaining the pinned size and digest checks and failing other HTTP errors.
+{
+  const originalFetch = globalThis.fetch;
+  const url = 'https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.2/test.tar.gz';
+  const bytes = new Uint8Array([1, 2, 3]);
+  const calls = [];
+  let responses;
+  const expiredResponse = () => {
+    // Response constructors only accept standard status codes.
+    const response = new Response('expired release redirect', { status: 503 });
+    Object.defineProperty(response, 'status', { value: 618 });
+    return response;
+  };
+  globalThis.fetch = async (input, init) => {
+    calls.push({ url: String(input), init });
+    assert.ok(responses.length, 'download retries must be bounded');
+    return responses.shift();
+  };
+  try {
+    responses = [new Response(bytes)];
+    assert.deepEqual(await fetchArchive(url), bytes);
+    assert.deepEqual(calls, [{ url, init: undefined }]);
+
+    calls.length = 0;
+    const expired = expiredResponse();
+    responses = [expired, new Response(bytes)];
+    const downloaded = await fetchArchive(url);
+    assert.equal(calls.length, 2);
+    assert.equal(expired.bodyUsed, true, 'discard the failed response before retrying');
+    const retryUrl = new URL(calls[1].url);
+    assert.match(retryUrl.searchParams.get('openchatcut-retry'), /^\d+$/);
+    retryUrl.searchParams.delete('openchatcut-retry');
+    assert.equal(retryUrl.href, url, 'retry the same release asset');
+    assert.equal(calls[1].init.cache, 'no-store');
+    const spec = { archiveBytes: bytes.length, archiveSha256: createHash('sha256').update(bytes).digest('hex') };
+    assert.equal(archiveProblem(downloaded, spec), null);
+    assert.match(archiveProblem(downloaded, { ...spec, archiveSha256: '0'.repeat(64) }), /does not match/);
+
+    calls.length = 0;
+    responses = [expiredResponse(), expiredResponse()];
+    await assert.rejects(() => fetchArchive(url), /download failed 618/);
+    assert.equal(calls.length, 2, 'stop after one retry');
+
+    calls.length = 0;
+    responses = [new Response('', { status: 404 })];
+    await assert.rejects(() => fetchArchive(url), /download failed 404/);
+    assert.equal(calls.length, 1, 'a missing release asset fails immediately');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 }
 
 // ── the pinned release digests must stay complete across a VERSION bump ──────

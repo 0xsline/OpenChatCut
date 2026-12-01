@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { fork, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFile, chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, chmod, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -36,7 +36,7 @@ function answer(res: ServerResponse, call?: { id: string; name: string; args: ob
 }
 
 export async function exerciseContinuation(backend: Backend, unknownClaim = false): Promise<void> {
-  const profile = await mkdtemp(join(tmpdir(), `openchatcut-continuation-${backend}-`));
+  const profile = await realpath(await mkdtemp(join(tmpdir(), `openchatcut-continuation-${backend}-`)));
   const runId = crypto.randomUUID();
   const continuationId = crypto.randomUUID();
   const projectId = 'continuation-project';
