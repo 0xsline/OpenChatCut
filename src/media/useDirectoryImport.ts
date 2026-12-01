@@ -4,17 +4,21 @@ import type {
   DirectoryImportDisposition,
   DirectoryImportEvent,
   DirectoryWatchStartResult,
+  DirectoryWatchProgressEvent,
 } from '../../shared/directory-import';
 import { normalizeSha256Hash } from '../../shared/content-hash';
 import type { MediaAsset } from '../editor/types';
 import type { t as translate } from '../i18n/locale';
 import { directoryFileToAsset } from './directoryImportAsset';
+import { mediaCompatibilityErrorMessage } from './mediaImportConflict';
 
 export interface DirectoryImportDesktopApi {
   startImportDirectoryWatch(
     projectId: string,
     existingContentHashes: readonly string[],
   ): Promise<DirectoryWatchStartResult | null>;
+  cancelImportDirectoryWatchStart?(projectId: string): Promise<void>;
+  subscribeImportDirectoryProgress?(listener: (event: DirectoryWatchProgressEvent) => void): () => void;
   activateImportDirectoryWatch(watchId: string): Promise<void>;
   acknowledgeImportDirectoryFile(
     watchId: string,
@@ -47,6 +51,7 @@ export interface DirectoryImportRuntimeOptions {
   convert?: typeof directoryFileToAsset;
   onWatchChange: (watch: ActiveDirectoryWatch | null) => void;
   onBusyChange: (busy: boolean) => void;
+  onProgressChange?: (progress: DirectoryWatchProgressEvent | null) => void;
   onError: (reason: unknown) => void;
 }
 
@@ -67,6 +72,7 @@ export class DirectoryImportRuntime {
   #session: RuntimeSession | null = null;
   readonly #pendingAccepted = new Map<string, { watchId: string; file: DirectoryImportedFile }>();
   #startVersion = 0;
+  #pendingProjectId: string | null = null;
 
   constructor(options: DirectoryImportRuntimeOptions) {
     this.#options = options;
@@ -81,6 +87,7 @@ export class DirectoryImportRuntime {
     await this.stop();
     const version = ++this.#startVersion;
     const projectId = this.#options.getProjectId();
+    this.#pendingProjectId = projectId;
     this.#options.onBusyChange(true);
     try {
       const hashes = currentContentHashes(this.#options.getAssets());
@@ -98,11 +105,38 @@ export class DirectoryImportRuntime {
       if (this.#isCurrent(session)) await this.#options.api.activateImportDirectoryWatch(session.watchId);
       return this.#isCurrent(session) ? this.activeWatch : null;
     } catch (reason) {
+      if (version !== this.#startVersion) return null;
       this.#options.onError(reason);
       await this.stop();
       return null;
     } finally {
+      if (version === this.#startVersion) {
+        this.#pendingProjectId = null;
+        this.#options.onProgressChange?.(null);
+        this.#options.onBusyChange(false);
+      }
+    }
+  }
+
+  handleProgress(event: DirectoryWatchProgressEvent): void {
+    if (event.projectId !== this.#options.getProjectId()) return;
+    if (this.#session ? event.watchId !== this.#session.watchId : event.projectId !== this.#pendingProjectId) return;
+    if (event.phase === 'stopped') {
+      this.#startVersion += 1;
+      this.#pendingProjectId = null;
+      if (this.#session) this.#session.cancelled = true;
+      this.#session = null;
+      this.#options.onProgressChange?.(null);
+      this.#options.onWatchChange(null);
       this.#options.onBusyChange(false);
+      return;
+    }
+    this.#options.onProgressChange?.(event);
+    if (event.phase === 'error') {
+      this.#options.onError(new Error(event.error ?? 'Directory watch stopped; import was incomplete'));
+      void this.stop();
+    } else if (event.phase === 'ready' && event.failedFiles) {
+      this.#options.onError(new Error(`${event.failedFiles} files could not be imported; check source permissions and retry.`));
     }
   }
 
@@ -122,6 +156,13 @@ export class DirectoryImportRuntime {
 
   async stop(): Promise<void> {
     this.#startVersion += 1;
+    const pendingProjectId = this.#pendingProjectId;
+    this.#pendingProjectId = null;
+    this.#options.onProgressChange?.(null);
+    if (pendingProjectId) {
+      try { await this.#options.api.cancelImportDirectoryWatchStart?.(pendingProjectId); }
+      catch (reason) { this.#options.onError(reason); }
+    }
     const session = this.#session;
     this.#session = null;
     this.#options.onWatchChange(null);
@@ -141,6 +182,7 @@ export class DirectoryImportRuntime {
   }
 
   #createSession(result: DirectoryWatchStartResult, hashes: readonly string[]): RuntimeSession {
+    this.#pendingProjectId = null;
     const session: RuntimeSession = {
       watchId: result.watchId,
       projectId: result.projectId,
@@ -298,8 +340,10 @@ export function bindDirectoryImportRuntime(
   runtime: DirectoryImportRuntime,
 ): () => Promise<void> {
   const unsubscribe = api.subscribeImportDirectory((event) => runtime.handleEvent(event));
+  const unsubscribeProgress = api.subscribeImportDirectoryProgress?.((event) => runtime.handleProgress(event));
   return async () => {
     unsubscribe();
+    unsubscribeProgress?.();
     await runtime.stop();
   };
 }
@@ -317,6 +361,7 @@ export interface UseDirectoryImportState {
   available: boolean;
   busy: boolean;
   activeWatch: ActiveDirectoryWatch | null;
+  progress?: DirectoryWatchProgressEvent | null;
   start: () => Promise<void>;
   stop: () => Promise<void>;
 }
@@ -334,6 +379,7 @@ export function useDirectoryImport(options: UseDirectoryImportOptions): UseDirec
   const optionsRef = useRef(options); optionsRef.current = options;
   const api = directoryApiOf(window.openChatCutDesktop);
   const runtimeRef = useRef<DirectoryImportRuntime | null>(null);
+  const [progress, setProgress] = useState<DirectoryWatchProgressEvent | null>(null);
   const [busy, setBusy] = useState(false); const [activeWatch, setActiveWatch] = useState<ActiveDirectoryWatch | null>(null);
 
   useEffect(() => {
@@ -350,11 +396,13 @@ export function useDirectoryImport(options: UseDirectoryImportOptions): UseDirec
       getAssets: () => optionsRef.current.assets,
       ingest: (asset, durationFps) => optionsRef.current.ingest(asset, durationFps),
       onWatchChange: (watch) => { if (live) setActiveWatch(watch); },
+      onProgressChange: (next) => { if (live) setProgress(next); },
       onBusyChange: (next) => { if (live) setBusy(next); },
       onError: (reason) => {
         if (!live) return;
         optionsRef.current.onError(optionsRef.current.t('监听文件夹导入失败：{error}', {
-          error: reason instanceof Error ? reason.message : String(reason),
+          error: mediaCompatibilityErrorMessage(reason, optionsRef.current.t)
+            ?? (reason instanceof Error ? reason.message : String(reason)),
         }));
       },
     });
@@ -378,5 +426,5 @@ export function useDirectoryImport(options: UseDirectoryImportOptions): UseDirec
   const stop = useCallback(async () => {
     await runtimeRef.current?.stop();
   }, []);
-  return { available: api !== null, busy, activeWatch, start, stop };
+  return { available: api !== null, busy, activeWatch, progress, start, stop };
 }

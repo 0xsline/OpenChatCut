@@ -20,17 +20,7 @@ export interface DirectoryWatchHandle {
   poll?(): void;
 }
 
-export class DirectoryScanLimitError extends Error {
-  readonly kind: 'files' | 'depth';
-  readonly limit: number;
-
-  constructor(kind: 'files' | 'depth', limit: number) {
-    super(`directory scan exceeded the ${kind} limit (${limit})`);
-    this.name = 'DirectoryScanLimitError';
-    this.kind = kind;
-    this.limit = limit;
-  }
-}
+export { DirectoryScanLimitError } from '../shared/directory-scan.ts';
 
 export function createDirectoryWatchHandle(
   path: string,

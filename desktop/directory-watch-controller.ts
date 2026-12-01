@@ -4,6 +4,7 @@ import {
   type DirectoryImportEvent,
   type DirectoryWatchStartResult,
 } from '../shared/directory-import.ts';
+import { publicDirectoryWatchError } from './directory-watch-errors.ts';
 import { isPathInside } from '../server/directory-watch-import.ts';
 import type { DirectoryWatchSessionOptions } from '../server/directory-watch.ts';
 
@@ -46,6 +47,10 @@ export class DirectoryWatchController {
   private readonly watchesByOwner = new Map<number, Set<string>>();
   private readonly generationsByOwner = new Map<number, Map<string, number>>();
   private readonly boundOwners = new Set<number>();
+  private readonly stops = new WeakMap<DirectoryWatchSessionContract, Promise<void>>();
+  private stopAllPromise: Promise<void> | null = null;
+  private stopped = false;
+  private nextGeneration = 0;
 
   constructor(dependencies: DirectoryWatchControllerDependencies) {
     this.dependencies = dependencies;
@@ -95,6 +100,12 @@ export class DirectoryWatchController {
     }
   }
 
+  async cancelStart(owner: DirectoryWatchSender, projectId: string): Promise<void> {
+    this.assertOwnerAvailable(owner);
+    this.invalidateProject(owner, projectId);
+    await this.stopProjectWatches(owner, projectId);
+  }
+
   async activate(owner: DirectoryWatchSender, watchId: string): Promise<void> {
     const watch = this.ownedWatch(owner, watchId);
     await watch.session.activate();
@@ -117,6 +128,47 @@ export class DirectoryWatchController {
     const watch = this.ownedWatch(owner, watchId);
     this.invalidateProject(owner, watch.projectId);
     await this.removeAndStop(watchId, watch.session);
+  }
+
+  /** Close this controller before a storage restart. A pending
+   * native picker may finish later, but its result can no longer create a watch. */
+  stopAll(): Promise<void> {
+    if (this.stopAllPromise) return this.stopAllPromise;
+    this.stopped = true;
+    this.generationsByOwner.clear();
+    const sessions = new Map([...this.retiredWatches, ...this.watches]);
+    this.stopAllPromise = (async () => {
+      const failures: unknown[] = [];
+      for (const [watchId, watch] of sessions) {
+        if (!watch.owner.isDestroyed()) {
+          try {
+            watch.owner.send(DIRECTORY_IMPORT_CHANNELS.progress, {
+              watchId, projectId: watch.projectId, phase: 'stopped', scannedEntries: 0,
+              mediaFiles: 0, completedFiles: 0, totalFiles: 0, failedFiles: 0,
+            });
+          } catch { /* Renderer teardown must not prevent session cleanup. */ }
+        }
+        try { await this.removeAndStop(watchId, watch.session); }
+        catch (error) { failures.push(error); }
+      }
+      this.watches.clear();
+      this.retiredWatches.clear();
+      this.watchesByOwner.clear();
+      this.boundOwners.clear();
+      if (failures.length) throw new AggregateError(failures, 'failed to close all directory watches');
+    })();
+    return this.stopAllPromise;
+  }
+
+  /** Reopen after a failed/cancelled restart, never restoring old grants or pickers.
+   * stopAll's caller remains responsible for reporting any cleanup failure. */
+  async resetAfterCancelledRestart(): Promise<void> {
+    const stopping = this.stopAllPromise;
+    if (!stopping) return;
+    await stopping.catch(() => undefined);
+    if (this.stopAllPromise !== stopping) return;
+    this.stopAllPromise = null;
+    this.stopped = false;
   }
 
   async stopOwned(owner: DirectoryWatchSender): Promise<void> {
@@ -154,10 +206,26 @@ export class DirectoryWatchController {
       pinnedUploadDirectory: uploadDirectory,
       existingContentHashes,
       onImported: (event) => this.publish(owner, event),
+      onProgress: (progress) => {
+        const watch = this.watches.get(watchId);
+        if (!watch || watch.owner !== owner || owner.isDestroyed()
+          || progress.watchId !== watchId || progress.projectId !== projectId
+          || !this.isCurrent(owner, projectId, watch.generation)) return;
+        owner.send(DIRECTORY_IMPORT_CHANNELS.progress, progress);
+      },
       onFileError: (error) => this.dependencies.reportError(error),
       onFatalError: (error) => {
-        this.retireWatch(watchId);
-        this.dependencies.reportError(error);
+        try {
+          if (!owner.isDestroyed() && this.watches.get(watchId)?.owner === owner) {
+            owner.send(DIRECTORY_IMPORT_CHANNELS.progress, {
+              watchId, projectId, phase: 'error', scannedEntries: 0, mediaFiles: 0,
+              completedFiles: 0, totalFiles: 0, failedFiles: 0, error: publicDirectoryWatchError(error),
+            });
+          }
+        } finally {
+          this.retireWatch(watchId);
+          this.dependencies.reportError(error);
+        }
       },
     });
   }
@@ -240,7 +308,12 @@ export class DirectoryWatchController {
   ): Promise<void> {
     const watch = this.watches.get(watchId);
     if (watch?.session === expectedSession) this.retireWatch(watchId);
-    await expectedSession.stop();
+    let stopping = this.stops.get(expectedSession);
+    if (!stopping) {
+      stopping = Promise.resolve().then(() => expectedSession.stop());
+      this.stops.set(expectedSession, stopping);
+    }
+    await stopping;
   }
 
   private retireWatch(watchId: string): void {
@@ -261,7 +334,7 @@ export class DirectoryWatchController {
 
   private invalidateProject(owner: DirectoryWatchSender, projectId: string): number {
     const generations = this.generationsByOwner.get(owner.id) ?? new Map<string, number>();
-    const generation = (generations.get(projectId) ?? 0) + 1;
+    const generation = ++this.nextGeneration;
     generations.set(projectId, generation);
     this.generationsByOwner.set(owner.id, generations);
     return generation;
@@ -272,11 +345,12 @@ export class DirectoryWatchController {
     projectId: string,
     generation: number,
   ): boolean {
-    return !owner.isDestroyed()
+    return !this.stopped && !owner.isDestroyed()
       && this.generationsByOwner.get(owner.id)?.get(projectId) === generation;
   }
 
   private assertOwnerAvailable(owner: DirectoryWatchSender): void {
+    if (this.stopped) throw new Error('directory watch controller is stopped');
     if (owner.isDestroyed()) throw new Error('directory watch owner is unavailable');
   }
 }

@@ -44,12 +44,14 @@ import {
   AGENT_PATH_IMPORT_CHANNEL,
   DIRECTORY_IMPORT_CHANNELS,
   isDirectoryImportEvent,
+  isDirectoryWatchProgressEvent,
   isDirectoryWatchStartResult,
   type DirectoryImportDisposition,
   type DirectoryImportEvent,
   type AgentPathImportRequest,
   type AgentPathImportResult,
   type DirectoryWatchStartResult,
+  type DirectoryWatchProgressEvent,
 } from '../shared/directory-import.ts';
 import { isTranscriptWindowPayload, TRANSCRIPT_WINDOW_CHANNELS, type TranscriptWindowPayload } from '../shared/transcript-window.ts';
 import { AGENT_LOCAL_MEDIA_CHANNEL, type AgentLocalMediaRequest, type AgentLocalMediaResult } from '../shared/agent-local-media.ts';
@@ -103,6 +105,8 @@ export interface OpenChatCutDesktopApi {
     disposition: DirectoryImportDisposition,
   ): Promise<void>;
   stopImportDirectoryWatch(watchId: string): Promise<void>;
+  cancelImportDirectoryWatchStart(projectId: string): Promise<void>;
+  subscribeImportDirectoryProgress(listener: (event: DirectoryWatchProgressEvent) => void): () => void;
   importAgentPaths(request: AgentPathImportRequest): Promise<AgentPathImportResult>;
   browseLocalMedia(request: AgentLocalMediaRequest): Promise<AgentLocalMediaResult>;
   subscribeImportDirectory(listener: (event: DirectoryImportEvent) => void): () => void;
@@ -167,6 +171,15 @@ const api: OpenChatCutDesktopApi = {
     ) as Promise<void>,
   stopImportDirectoryWatch: (watchId) =>
     ipcRenderer.invoke(DIRECTORY_IMPORT_CHANNELS.stop, watchId) as Promise<void>,
+  cancelImportDirectoryWatchStart: (projectId) =>
+    ipcRenderer.invoke(DIRECTORY_IMPORT_CHANNELS.cancelStart, projectId) as Promise<void>,
+  subscribeImportDirectoryProgress: (listener) => {
+    const handleProgress = (_event: IpcRendererEvent, value: unknown): void => {
+      if (isDirectoryWatchProgressEvent(value)) listener(value);
+    };
+    ipcRenderer.on(DIRECTORY_IMPORT_CHANNELS.progress, handleProgress);
+    return () => { ipcRenderer.removeListener(DIRECTORY_IMPORT_CHANNELS.progress, handleProgress); };
+  },
   subscribeImportDirectory: (listener) => {
     const handleImported = (_event: IpcRendererEvent, value: unknown): void => {
       if (isDirectoryImportEvent(value)) listener(value);

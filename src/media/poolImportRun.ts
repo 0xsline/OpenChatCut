@@ -20,6 +20,7 @@ export type StartAssetTranscription = (
   replaceExisting?: boolean,
 ) => void;
 export type ImportLifecycle = {
+  onNormalization?: ImportMediaHooks['onNormalization'];
   onPlaceholder?: (asset: MediaAsset) => void;
   onAssetUpdated?: (asset: MediaAsset) => void;
   onFailure?: (asset: MediaAsset | null, error: unknown) => void;
@@ -44,6 +45,7 @@ export interface PoolImportRun {
 export function poolImportHooks(run: PoolImportRun, onProgress?: (ratio: number) => void): ImportMediaHooks {
   return {
     onProgress,
+    onNormalization: (status) => run.lifecycle?.onNormalization?.(status),
     ...createImportContentIdentityHooks({
       getAssets: () => run.stateRef.current.assets ?? [],
       onCanonical: (canonical, duplicateId) => {

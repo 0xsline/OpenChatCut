@@ -63,6 +63,11 @@ export function installDirectoryWatchIpc(trustedOrigin: string): DirectoryWatchC
       () => controller.start(event.sender, projectId, normalizedHashes),
     );
   });
+  ipcMain.handle(DIRECTORY_IMPORT_CHANNELS.cancelStart, async (event, projectId: unknown) => {
+    assertTrustedDesktopSenderUrl(event.senderFrame?.url ?? '', trustedOrigin);
+    if (!isDirectoryImportProjectId(projectId)) throw new Error('invalid directory watch cancellation');
+    await invokeDirectoryWatch('stop', () => controller.cancelStart(event.sender, projectId));
+  });
   ipcMain.handle(DIRECTORY_IMPORT_CHANNELS.activate, async (event, watchId: unknown) => {
     assertTrustedDesktopSenderUrl(event.senderFrame?.url ?? '', trustedOrigin);
     if (!isDirectoryImportOpaqueId(watchId)) throw new Error('invalid directory watch grant');
