@@ -166,12 +166,18 @@ export const LLM_PROVIDER_PRESETS = [
     defaultModel: 'gpt-5.4-mini',
   },
   {
+    id: 'opper',
+    label: 'Opper',
+    protocol: 'openai-compatible',
+    baseUrl: 'https://api.opper.ai/v3/compat',
+    defaultModel: 'claude-sonnet-4-6',
+  },
+  {
     id: 'runcrate',
     label: 'Runcrate',
     protocol: 'openai-compatible',
     baseUrl: 'https://api.runcrate.ai/v1',
-    defaultModel: 'deepseek-ai/DeepSeek-V4.1-Flash',
-  },
+    defaultModel: 'deepseek-ai/DeepSeek-V4.1-Flash',  },
   {
     id: 'ollama',
     label: 'Ollama (Local)',

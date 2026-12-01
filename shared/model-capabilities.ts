@@ -90,9 +90,8 @@ const catalogProviders = modelsDevCatalog.providers as unknown as Partial<
 
 /** Subscription and gateway models reuse their known upstream catalog entries. */
 function catalogProviderId(provider: LlmProvider, modelId?: string): LlmProvider {
-  // Gateways with namespaced/custom ids (Cheaper Inference, OpenDesign Go) are
-  // resolved to the upstream provider that actually owns the model.
-  if ((provider === 'cheaperinference' || provider === 'opendesign-go' || provider === 'api-route') && modelId) {
+  // Gateways with namespaced/custom ids resolve to the upstream provider that owns the model.
+  if ((provider === 'cheaperinference' || provider === 'opendesign-go' || provider === 'api-route' || provider === 'opper') && modelId) {
     const providers = [copilotProviderForModel(modelId), ...Object.keys(catalogProviders) as LlmProvider[]];
     // Exact ids win over snapshot prefixes, including non-Copilot model families.
     return providers.find((id) => catalogProviders[id]?.[modelId])
@@ -253,7 +252,7 @@ export function listVisionModels(
   provider: LlmProvider,
   configuredModel?: string,
 ): readonly string[] {
-  if (provider === 'cheaperinference' || provider === 'opendesign-go') {
+  if (provider === 'cheaperinference' || provider === 'opendesign-go' || provider === 'opper') {
     return configuredModel && resolveModelCapabilities({ backend: 'api', provider, modelId: configuredModel }).supportsImages.value
       ? [configuredModel] : [];
   }

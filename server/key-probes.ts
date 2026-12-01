@@ -29,6 +29,7 @@ import {
   minimaxPostCheck,
   networkMessage,
   parseModelCatalog,
+  parseOpperChatModelCatalog,
   parseTextModelCatalog,
   sanitizeProbeText,
   type ProbeResult,
@@ -244,14 +245,13 @@ const cheaperInferenceProbe: ProbeDef = {
   models: parseTextModelCatalog,
 };
 
+const opperProbe: ProbeDef = { ...llmProbe('opper'), models: parseOpperChatModelCatalog };
+
 // Read-only account endpoint; a fake key → 401. The same key also serves
 // /generate/sound (video-to-SFX), so one probe covers both capability pages.
-const soniloProbe: ProbeDef = {
-  needs: [['SONILO_API_KEY']],
-  run: (get) => fetch(`${base(get, 'SONILO_BASE_URL', 'https://api.sonilo.com')}/v1/account/services`, {
-    signal: t(), headers: bearer(get('SONILO_API_KEY')),
-  }),
-};
+const soniloProbe: ProbeDef = { needs: [['SONILO_API_KEY']],
+  run: (get) => fetch(`${base(get, 'SONILO_BASE_URL', 'https://api.sonilo.com')}/v1/account/services`,
+    { signal: t(), headers: bearer(get('SONILO_API_KEY')) }) };
 
 
 /** page key (same name as the vendor page key of settingsSchema) → detection definition.*/
@@ -262,6 +262,7 @@ export const PROBES: Record<string, ProbeDef> = {
   ])),
   'llm/requesty': requestyProbe,
   'llm/cheaperinference': cheaperInferenceProbe,
+  'llm/opper': opperProbe,
   'image/openai': {
     needs: [['IMAGE_API_KEY'], ['OPENAI_API_KEY']],
     run: (get) => fetch(`${base(get, 'IMAGE_BASE_URL', 'https://api.openai.com')}/v1/models`, {

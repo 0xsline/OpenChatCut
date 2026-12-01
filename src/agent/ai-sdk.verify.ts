@@ -52,8 +52,9 @@ assert.equal(normalizeLlmProvider('OrcaRouter'), 'orcarouter');
 assert.equal(normalizeLlmProvider('Requesty'), 'requesty');
 assert.equal(normalizeLlmProvider('API-ROUTE'), 'api-route');
 assert.equal(normalizeLlmProvider('CheaperInference'), 'cheaperinference');
-assert.equal(normalizeLlmProvider('Runcrate'), 'runcrate');assert.equal(normalizeLlmProvider('unexpected'), 'anthropic');
-assert.equal(defaultModelForProvider('anthropic'), 'claude-fable-5');
+assert.equal(normalizeLlmProvider('Opper'), 'opper');
+assert.equal(normalizeLlmProvider('unexpected'), 'anthropic');
+assert.equal(normalizeLlmProvider('Runcrate'), 'runcrate');assert.equal(normalizeLlmProvider('unexpected'), 'anthropic');assert.equal(defaultModelForProvider('anthropic'), 'claude-fable-5');
 assert.equal(defaultModelForProvider('openai'), 'gpt-5');
 assert.equal(defaultModelForProvider('kimi'), 'kimi-k3');
 assert.equal(defaultModelForProvider('qwen'), 'qwen-plus');
@@ -64,8 +65,9 @@ assert.equal(defaultModelForProvider('orcarouter'), 'orcarouter/auto');
 assert.equal(defaultModelForProvider('requesty'), 'claude-sonnet-5');
 assert.equal(defaultModelForProvider('api-route'), 'gpt-5.5');
 assert.equal(defaultModelForProvider('cheaperinference'), 'gpt-5.4-mini');
-assert.equal(defaultModelForProvider('runcrate'), 'deepseek-ai/DeepSeek-V4.1-Flash');assert.equal(providerApiPath('anthropic'), '/messages');
-assert.equal(providerApiPath('openai'), '/responses');
+assert.equal(defaultModelForProvider('opper'), 'claude-sonnet-4-6');
+assert.equal(providerApiPath('anthropic'), '/messages');
+assert.equal(defaultModelForProvider('runcrate'), 'deepseek-ai/DeepSeek-V4.1-Flash');assert.equal(providerApiPath('anthropic'), '/messages');assert.equal(providerApiPath('openai'), '/responses');
 assert.equal(providerApiPath('openai', 'chat'), '/chat/completions');
 assert.equal(providerApiPath('xai-oauth', 'chat'), '/responses');
 assert.equal(providerApiPath('kimi'), '/chat/completions');
@@ -76,8 +78,9 @@ assert.equal(providerApiPath('orcarouter'), '/chat/completions');
 assert.equal(providerApiPath('requesty'), '/chat/completions');
 assert.equal(providerApiPath('api-route'), '/chat/completions');
 assert.equal(providerApiPath('cheaperinference'), '/chat/completions');
-assert.equal(providerApiPath('runcrate'), '/chat/completions');
-const strippedVisualMessages = withoutModelImages([{
+assert.equal(providerApiPath('opper'), '/chat/completions');
+
+assert.equal(providerApiPath('runcrate'), '/chat/completions');const strippedVisualMessages = withoutModelImages([{
   role: 'user',
   content: [
     { type: 'text', text: 'inspect this' },
@@ -105,8 +108,9 @@ assert.equal((await getLanguageModel('orcarouter', 'orcarouter/auto')).provider,
 assert.equal((await getLanguageModel('requesty', 'openai/gpt-4o-mini')).provider, 'requesty.chat');
 assert.equal((await getLanguageModel('api-route', 'gpt-5.5')).provider, 'api-route.chat');
 assert.equal((await getLanguageModel('cheaperinference', 'gpt-5.4-mini')).provider, 'cheaperinference.chat');
-assert.equal((await getLanguageModel('runcrate', 'deepseek-ai/DeepSeek-V4.1-Flash')).provider, 'runcrate.chat');assert.deepEqual(getLanguageModelProviderOptions('openai'), { openai: { store: false } });
-assert.equal(getLanguageModelProviderOptions('openai', 'chat'), undefined);
+assert.equal((await getLanguageModel('opper', 'claude-sonnet-4-6')).provider, 'opper.chat');
+assert.deepEqual(getLanguageModelProviderOptions('openai'), { openai: { store: false } });
+assert.equal((await getLanguageModel('runcrate', 'deepseek-ai/DeepSeek-V4.1-Flash')).provider, 'runcrate.chat');assert.deepEqual(getLanguageModelProviderOptions('openai'), { openai: { store: false } });assert.equal(getLanguageModelProviderOptions('openai', 'chat'), undefined);
 assert.deepEqual(getLanguageModelProviderOptions('minimax'), {
   minimax: { reasoning_split: true },
 });
