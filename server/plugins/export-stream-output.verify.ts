@@ -33,7 +33,13 @@ assert.doesNotMatch(
 );
 // Cleanup must stay for failed renders, and must not run for a completed one.
 assert.match(route, /if \(!keepRenderedOutput\) \{\n {8}if \(outputLocation\)/, 'failed renders must still be deleted');
-assert.match(route, /keepRenderedOutput = rendered && !aborted;/, 'a finished render must survive a failed transfer');
+assert.match(route, /keepRenderedOutput = rendered && !clientAborted;/, 'a finished render must survive a failed transfer');
+const helper = await readFile(new URL('./export-http.ts', import.meta.url), 'utf8');
+assert.match(
+  helper,
+  /const clientAborted = download\.signal\?\.aborted === true;/,
+  'the streaming helper must capture a real client abort before destroying the response',
+);
 
 const directory = await mkdtemp(join(tmpdir(), 'occ-export-stream-'));
 let server: Server | undefined;

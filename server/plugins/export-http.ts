@@ -141,11 +141,11 @@ export async function streamExportFile(
   try {
     await pipeline(stream, res, download.signal ? { signal: download.signal } : {});
   } catch (error) {
-    // The headers are already on the wire, so this can no longer become a JSON
-    // error body. Destroying the response makes the truncated transfer visible
-    // to the client (Content-Length was announced) instead of a hung socket.
+    // Capture the client's own abort before res.destroy() fires the close
+    // listener; the route needs to know whether to keep a finished render.
+    const clientAborted = download.signal?.aborted === true;
     res.destroy();
-    throw error;
+    throw Object.assign(error instanceof Error ? error : new Error(String(error)), { clientAborted });
   } finally {
     stream.destroy();
   }
