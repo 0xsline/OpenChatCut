@@ -110,7 +110,7 @@ export interface OpenChatCutDesktopApi {
   importAgentPaths(request: AgentPathImportRequest): Promise<AgentPathImportResult>;
   browseLocalMedia(request: AgentLocalMediaRequest): Promise<AgentLocalMediaResult>;
   subscribeImportDirectory(listener: (event: DirectoryImportEvent) => void): () => void;
-  windowAction(action: 'close' | 'minimize' | 'toggle-maximize' | 'apply-ui-scale'): Promise<void>;
+  windowAction(action: 'close' | 'minimize' | 'toggle-maximize' | 'apply-ui-scale' | 'restart-storage'): Promise<void>;
   zoomStep(step: number | 'reset'): Promise<void>;
   subscribeUiScale(listener: (scale: number) => void): () => void;
   openTranscriptWindow(payload: TranscriptWindowPayload): Promise<void>;

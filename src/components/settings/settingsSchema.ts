@@ -280,7 +280,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
               + '工程只建立引用；浏览器运行时会上传托管副本。修改后重启应用生效。',
             fields: [
               directory('OPENCHATCUT_DATA_DIR', '默认工程位置', '应用默认数据目录',
-                '桌面端点击“选择目录”；也可手动输入绝对路径（可用 ~/ 开头）。清除后回到默认目录。'),
+                '桌面端选择目录后保存，确认迁移清单，再关闭工程库并重启迁移。清除后迁回默认目录。'),
+              directory('MEDIA_DIR', '媒体保存位置', '跟随默认工程位置',
+                '上传副本、兼容视频及生成素材保存在这里。引用原文件仍可能生成兼容文件；清除后跟随工程位置。'),
             ] },
           { key: 'storage/r2', vendor: 'r2', title: 'Cloudflare R2',
             note: '未配置时素材只存本机。配置后：每次上传同步写入 R2（桶保持私有，'

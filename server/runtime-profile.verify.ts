@@ -170,11 +170,11 @@ try {
     resolveRuntimeProfile({ [DATA_DIR_ENV]: chosen }, { homeDir: dataDirHome, cwd }).rootDir,
     chosen,
   );
-  // A damaged pointer degrades to the default root rather than blocking startup.
+  // A damaged authoritative pointer must not select a stale/default library.
   writeFileSync(dataDirPointerPath(dataDirHome), 'not json at all');
-  assert.equal(
-    resolveRuntimeProfile({}, { homeDir: dataDirHome, cwd }).rootDir,
-    join(dataDirHome, '.openchatcut'),
+  assert.throws(
+    () => resolveRuntimeProfile({}, { homeDir: dataDirHome, cwd }),
+    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'STORAGE_POINTER_INVALID',
   );
 
   // An isolated dev profile accepts an EXPLICIT data dir: that is a deliberate
