@@ -35,6 +35,13 @@ const overrides: Record<string, string> = {
   '增强工具': 'Strumenti avanzati',
   '沙箱执行': 'Esecuzione sandbox',
   '网页抓取': 'Acquisizione web',
+  '网页搜索提供商': 'Provider di ricerca web',
+  'Parallel 免 Key 即可搜索网页；Firecrawl 需要 API Key。停用后 web_search / web_browser 直接报错。留空等同 Firecrawl。':
+    'Parallel cerca sul web senza chiave; Firecrawl richiede la sua API key. Se disattivato, web_search / web_browser falliscono subito. Lasciato vuoto equivale a Firecrawl.',
+  '默认（Firecrawl，需 Key）': 'Predefinito (Firecrawl, richiede chiave)',
+  'Firecrawl（需 Key）': 'Firecrawl (richiede chiave)',
+  'Parallel（免 Key）': 'Parallel (nessuna chiave)',
+  '停用网页搜索': 'Disattiva ricerca web',
   '同一个 Key 也给「在线图库」兜底：官方图库没搜到的图片由 Firecrawl 补上，未配置 Pixabay 时也会补视频。它不是图库的 provider / platforms 值，搜图时不用填写。':
     'La stessa chiave integra anche le librerie stock: Firecrawl aggiunge le immagini che le piattaforme ufficiali non hanno restituito e fornisce video quando Pixabay non è configurato. Non è un valore provider/platforms per le librerie stock: non va indicato nelle ricerche.',
   '发布到社交平台': 'Pubblicazione social',
