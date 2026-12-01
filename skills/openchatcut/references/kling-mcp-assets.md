@@ -142,9 +142,8 @@ they do not establish that Kling's hosted backend is open source.
 4. Edit the project through OpenChatCut's MCP tools
    (`begin_edit_session` → draft edits → `review_edit_session`; see
    `skills/openchatcut/references/editing-workflow.md`).
-5. Export from the editor UI. A headless `export_video` MCP tool exists in
-   open PR #244 and is not yet part of upstream `main`; until it merges, finish
-   the render in the editor (or via the browser-bound render tools).
+5. Export with the headless `export_video` MCP tool (server-direct edit
+   sessions; see `references/editing-workflow.md`), or from the editor UI.
 
 ## Notes
 
