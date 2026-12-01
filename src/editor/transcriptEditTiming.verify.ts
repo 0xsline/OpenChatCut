@@ -146,4 +146,13 @@ const captionText = (it: TimelineItem): string =>
   assert.equal(byId(s, 'a').durationInFrames, 60, '1x of the trimmed 60-frame span — not the pre-trim 90');
 }
 
+{
+  // A fractional source span (90 frames at 1.05x = 94.5) must survive the next
+  // rate change: 0.25x of the true span is 378; rounding the span to 94 gave 376.
+  let s = stateOf([item({ id: 'a', durationInFrames: 90, playbackRate: 1.05 })]);
+  assert.equal(sourceSpanForSpeed(byId(s, 'a')), 94.5, 'the fractional span is exact');
+  s = reduce(s, { type: 'setSpeed', id: 'a', rate: 0.25 });
+  assert.equal(byId(s, 'a').durationInFrames, 378, '0.25x of the exact 94.5-frame span');
+}
+
 console.log('transcriptEditTiming.verify: OK');

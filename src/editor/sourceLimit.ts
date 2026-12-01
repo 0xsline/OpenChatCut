@@ -46,7 +46,10 @@ export function sourceSpanForSpeed(item: SourceTimingItem & Pick<TimelineItem, '
   if (item.speedSpan !== undefined
     && Number.isFinite(item.speedSpan)
     && Math.max(1, Math.round(item.speedSpan / rate)) === item.durationInFrames) return item.speedSpan;
-  return Math.round(timelineFramesToSourceFrames(item, item.durationInFrames));
+  // Fractional span on purpose: rounding here would feed a sub-frame error into
+  // every later rate change (90 × 1.05 = 94.5 → 0.25× must be 378, not 380).
+  // The caller rounds the new duration once.
+  return timelineFramesToSourceFrames(item, item.durationInFrames);
 }
 
 /** Clamped source-media window corresponding to an item-local timeline range. */
