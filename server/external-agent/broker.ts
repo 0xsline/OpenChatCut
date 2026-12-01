@@ -10,54 +10,26 @@ import {
   type EditorBinding,
   type ExternalCallTerminalOutcome,
   type ExternalToolSchema,
+  type QueuedCall,
+  type ExternalEditorCall,
+  type ExternalEditorCancellation,
 } from './broker-types.ts';
 import { waitForBrokerWake, wakeBrokerWaiters } from './broker-waiters.ts';
+import { MAX_TIMEOUT_MS, externalToolTimeoutMs, terminalMessage } from './broker-timeouts.ts';
 import { EditSessionOwnershipRegistry, type EditSessionOwnerLiveness } from './edit-session-ownership.ts';
 
 export { ExternalEditorCallError } from './broker-types.ts';
+export type { ExternalEditorCall, ExternalEditorCancellation } from './broker-types.ts';
 export type {
   EditorBinding,
   ExternalCallTerminalOutcome,
   ExternalToolSchema,
 } from './broker-types.ts';
 
-interface QueuedCall {
-  id: string;
-  ownerId: string;
-  binding: EditorBinding;
-  name: string;
-  arguments: Record<string, unknown>;
-  state: 'queued' | 'in_flight';
-  allowRevisionDrift: boolean;
-  deadline: number;
-  /** When the editor took the call off the queue. */
-  dispatchedAt?: number;
-  resolve: (value: unknown) => void;
-  reject: (error: ExternalEditorCallError) => void;
-  timer: ReturnType<typeof setTimeout>;
-}
-
-export interface ExternalEditorCall {
-  id: string;
-  name: string;
-  arguments: Record<string, unknown>;
-  binding: EditorBinding;
-}
-
-export interface ExternalEditorCancellation {
-  id: string;
-  outcome: Exclude<ExternalCallTerminalOutcome, 'applied'>;
-  message: string;
-  /** Legacy field accepted by older editors. New brokers preserve orphaned drafts for recovery. */
-  ownerGone?: string[];
-}
-
 /** Total time a single editor long-poll waits for an incoming call. */
 const EDITOR_POLL_BUDGET_MS = 25_000;
 /** Refresh the editor registration before the online lease can expire. */
 const EDITOR_POLL_REFRESH_MS = 8_000;
-const DEFAULT_TIMEOUT_MS = 180_000;
-const MAX_TIMEOUT_MS = 600_000;
 const queues = new Map<string, QueuedCall[]>();
 const pending = new Map<string, QueuedCall>();
 const waiters = new Map<string, Set<() => void>>();
@@ -100,16 +72,6 @@ function enqueueCancellation(
   wakeBrokerWaiters(cancellationWaiters, key);
 }
 
-function terminalMessage(value: unknown): string {
-  if (typeof value === 'string') return value;
-  try {
-    const encoded = JSON.stringify(value);
-    if (encoded !== undefined) return encoded;
-  } catch {
-    // Fall through to a representation that cannot strand the promise.
-  }
-  return String(value);
-}
 
 function finishCall(
   call: QueuedCall,
@@ -306,19 +268,6 @@ function requireCurrentBinding(
   );
 }
 
-/**
- * Per-tool budget for one editor call. Session-management calls are cheap, so
- * they fail fast instead of making an agent wait minutes to learn the editor is
- * busy; imports and renders get room to finish on large media.
- */
-export function externalToolTimeoutMs(name: string): number {
-  if (/^(begin|get|list|discard|recover)_edit_sessions?$/.test(name)) return 30_000;
-  if (/^import_|^download_media$|^push_asset$/.test(name)) return 300_000;
-  // Above the editor's own render-still budget (max 240s) so the editor reports
-  // its specific timeout instead of the broker cutting the call first.
-  if (/^view_.*_frames$/.test(name)) return 270_000;
-  return DEFAULT_TIMEOUT_MS;
-}
 
 function timeoutMessage(call: QueuedCall): string {
   if (call.state === 'in_flight') {

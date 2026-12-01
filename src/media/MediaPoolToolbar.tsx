@@ -1,3 +1,6 @@
+import type { MediaNormalizationStatus } from './upload';
+import type { DirectoryScanProgress } from '../../shared/directory-scan';
+import type { DirectoryWatchProgressEvent } from '../../shared/directory-import';
 import {
   useCallback,
   useLayoutEffect,
@@ -33,6 +36,10 @@ interface MediaPoolToolbarProps {
   menu: MediaToolbarMenu;
   busy: boolean;
   uploadRatio: number | null;
+  normalizationStatus?: MediaNormalizationStatus | null;
+  scanProgress?: DirectoryScanProgress | null;
+  watchProgress?: DirectoryWatchProgressEvent | null;
+  onCancelImport?: () => void;
   canAddSolid: boolean;
   semanticOpenRequest?: number;
   onQueryChange: (value: string) => void;
@@ -130,6 +137,7 @@ export function MediaPoolToolbar(props: MediaPoolToolbarProps) {
   const t = useT();
   const lifecycle = useToolbarMenuLifecycle(props.menu, props.onMenuChange);
   return (
+    <>
     <div className="cc-media-toolbar">
       <label className="cc-media-search">
         <Icon name="search" size={16} />
@@ -137,12 +145,21 @@ export function MediaPoolToolbar(props: MediaPoolToolbarProps) {
       </label>
       <SemanticSearchControls scopeId={props.scopeId} assets={props.assets} onResultsChange={props.onSemanticResults} openRequest={props.semanticOpenRequest} />
       <button className="cc-media-icon cc-tip" aria-label={t('上传素材')} data-tip={t('上传素材')} disabled={props.busy} onClick={props.onUpload}><Icon name="upload" size={19} /></button>
+      {props.busy && !props.watchBusy && props.onCancelImport && <button className="cc-media-icon cc-tip" aria-label={t('取消导入（已开始的文件将完成处理）')} data-tip={t('取消导入（已开始的文件将完成处理）')} onClick={props.onCancelImport}><Icon name="x" size={16} /></button>}
       {props.busy && props.uploadRatio != null && <span className="cc-media-upload-pct" title={t('上传中')}>{Math.round(props.uploadRatio * 100)}%</span>}
       <button className="cc-media-icon cc-tip" aria-label={t(mediaViewToggleLabel(props.view))} data-tip={t(mediaViewToggleLabel(props.view))} onClick={props.onViewChange}><Icon name={props.view === 'grid' ? 'list' : 'grid'} size={19} /></button>
       <SortMenu {...props} lifecycle={lifecycle} />
       <FilterMenu {...props} lifecycle={lifecycle} />
       <ActionsMenu {...props} lifecycle={lifecycle} />
     </div>
+    {(props.normalizationStatus || props.scanProgress || props.watchProgress) && <div className="cc-media-status" role="status">
+      {props.normalizationStatus && <span title={props.normalizationStatus.message}>{props.normalizationStatus.message}</span>}
+      {props.scanProgress && <span>{t('已扫描 {n} 个条目，发现 {m} 个媒体文件', { n: props.scanProgress.scannedEntries, m: props.scanProgress.mediaFiles })}</span>}
+      {props.watchProgress && <span>{props.watchProgress.phase === 'scanning'
+        ? t('已扫描 {n} 个条目，发现 {m} 个媒体文件', { n: props.watchProgress.scannedEntries, m: props.watchProgress.mediaFiles })
+        : t('已处理 {n}/{total} 个媒体文件', { n: props.watchProgress.completedFiles, total: props.watchProgress.totalFiles })}</span>}
+    </div>}
+    </>
   );
 }
 
@@ -209,7 +226,7 @@ function ActionsMenu(props: MenuProps) {
     {props.canAddSolid && <button onClick={() => run(props.onAddSolid, true)}><span className="cc-media-solid-icon">{t('色')}</span>{t('添加纯色')}</button>}
     <button onClick={() => runModal(props.onCreateFolder)}><Icon name="folderPlus" size={16} />{t('新建文件夹')}</button>
     <DirectoryImportActions
-      onPickFolder={props.onPickFolder}
+      onPickFolder={props.busy ? undefined : props.onPickFolder}
       onWatchFolder={props.onWatchFolder}
       onStopWatch={props.onStopWatch}
       watchingFolder={props.watchingFolder}

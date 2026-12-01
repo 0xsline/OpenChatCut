@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import type { FSWatcher } from 'node:fs';
-import { join } from 'node:path';
 import {
   createDirectoryWatchHandle,
   DirectoryScanLimitError,
   DirectoryWatchSession,
   scanImportDirectory,
+  DIRECTORY_SCAN_MAX_FILES,
+  DIRECTORY_SCAN_MAX_ENTRIES,
   type DirectoryWatchDependencies,
 } from '../server/directory-watch.ts';
 import type {
@@ -444,35 +445,71 @@ destination.tree.set(ROOT, [entry('ignored.mp4')]);
 destination.fireWatch();
 assert.equal(destination.events.length, 0, 'MEDIA_DIR changes must stop the watch before publication');
 
-const tooMany = Array.from({ length: 401 }, (_, index) => entry(`file-${index}.mp4`));
+const tooMany = Array.from({ length: DIRECTORY_SCAN_MAX_FILES + 1 }, (_, index) => entry(`file-${index}.mp4`));
 await assert.rejects(
   scanImportDirectory(ROOT, { readdir: async () => tooMany }),
   (error: unknown) => error instanceof DirectoryScanLimitError && error.kind === 'files',
-  'the 400-file bound must be reported rather than treated as a complete scan',
+  'the media-file bound must be reported rather than treated as a complete scan',
 );
 await assert.rejects(
   scanImportDirectory(ROOT, {
     readdir: async (path) => [entry(`level-${path.split('/').length}`, 'directory')],
   }),
   (error: unknown) => error instanceof DirectoryScanLimitError && error.kind === 'depth',
-  'the 12-level bound must be reported rather than treated as a complete scan',
+  'the depth bound must be reported rather than treated as a complete scan',
 );
 assert.deepEqual(
   await scanImportDirectory(ROOT, { readdir: async () => [entry('escape.mp4', 'symlink')] }),
   [],
   'directory symlink entries must never become import candidates',
 );
-const scanErrors: unknown[] = [];
-assert.deepEqual(
-  await scanImportDirectory(ROOT, {
+await assert.rejects(
+  scanImportDirectory(ROOT, {
     readdir: async (path) => {
       if (path === ROOT) return [entry('blocked', 'directory'), entry('survivor.mp4')];
       throw Object.assign(new Error('directory is inaccessible'), { code: 'EACCES' });
     },
-  }, () => false, (error) => { scanErrors.push(error); }),
-  [{ path: join(ROOT, 'survivor.mp4'), name: 'survivor.mp4' }],
-  'an inaccessible nested directory must not discard readable sibling files',
+  }),
+  /directory is inaccessible/,
+  'an inaccessible subtree must fail the scan before any candidates are imported',
 );
-assert.equal(scanErrors.length, 1, 'nested scan failures must be reported individually');
+const mixedEntries = Array.from({ length: 4171 }, (_, i) => entry(i < 1150 ? `notes-${i}.txt` : `clip-${i}.mp4`));
+const mediaOnly = await scanImportDirectory(ROOT, { readdir: async () => mixedEntries }, () => false, undefined, undefined, true);
+assert.equal(mediaOnly.length, 3021);
+assert.equal((await scanImportDirectory(ROOT, { readdir: async () => mixedEntries })).length, 4171,
+  'one-shot agent callers retain unsupported-file reporting');
+let cancelled = false;
+await assert.rejects(scanImportDirectory(ROOT, { readdir: async () => mixedEntries }, () => cancelled,
+  undefined, () => { cancelled = true; }), { name: 'DirectoryImportCancelledError' });
+await assert.rejects(scanImportDirectory(ROOT, {
+  readdir: async () => Array.from({ length: DIRECTORY_SCAN_MAX_ENTRIES + 1 }, (_, i) => entry(`notes-${i}.txt`)),
+}), (error) => error instanceof DirectoryScanLimitError && error.kind === 'entries');
+// Streaming enumeration must stop and close its iterator at the budget.
+let yielded = 0;
+let closed = false;
+await assert.rejects(scanImportDirectory(ROOT, {
+  readdir: async () => { throw new Error('must stream'); },
+  iterateEntries: async function* () {
+    try { for (;;) { yielded++; yield entry(`file-${yielded}.txt`); } }
+    finally { closed = true; }
+  },
+}), (error) => error instanceof DirectoryScanLimitError && error.kind === 'entries');
+assert.equal(yielded, DIRECTORY_SCAN_MAX_ENTRIES + 1);
+assert.equal(closed, true);
 
 process.stdout.write('directory-watch.verify: lifecycle, barriers, retries, and bounds passed\n');
+
+const largeWatch = createHarness();
+largeWatch.tree.set(ROOT, mixedEntries);
+const largeSession = sessionFor(largeWatch, 'large');
+const largeStart = await largeSession.start();
+assert.equal(largeStart.files.length, 3021, 'watch imports all media in the 4171-entry folder');
+assert.ok(largeStart.files.every((file) => file.name.endsWith('.mp4')));
+await largeSession.stop();
+const overLimit = createHarness();
+overLimit.tree.set(ROOT, tooMany);
+const overLimitSession = sessionFor(overLimit, 'over-limit');
+await assert.rejects(overLimitSession.start(), (error) => error instanceof DirectoryScanLimitError && error.kind === 'files');
+assert.equal(overLimit.events.length, 0, 'a failed scan cannot publish a partial import');
+assert.equal(overLimit.removed.length, 0, 'a failed scan cannot prepare media files');
+console.log('directory-watch.verify: 3021-media session and atomic over-limit start passed');

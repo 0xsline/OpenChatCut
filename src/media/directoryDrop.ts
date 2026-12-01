@@ -1,9 +1,14 @@
+import {
+  DIRECTORY_SCAN_MAX_DEPTH, DIRECTORY_SCAN_MAX_ENTRIES, DIRECTORY_SCAN_MAX_FILES,
+  DirectoryScanLimitError, type DirectoryScanOptions,
+} from '../../shared/directory-scan';
+import { kindOf } from './mediaProbe';
+export { DIRECTORY_SCAN_MAX_DEPTH, DIRECTORY_SCAN_MAX_ENTRIES, DIRECTORY_SCAN_MAX_FILES } from '../../shared/directory-scan';
+
 interface WindowWithDirectoryPicker {
   showDirectoryPicker?(options?: { mode?: 'read' | 'readwrite' }): Promise<FileSystemDirectoryHandle>;
 }
 
-export const DIRECTORY_SCAN_MAX_DEPTH = 12;
-export const DIRECTORY_SCAN_MAX_FILES = 400;
 
 export interface DirectoryScanResult {
   readonly files: File[];
@@ -19,14 +24,38 @@ interface DirectoryScanState {
   files: File[];
   folderPaths: string[][];
   directories: string[][];
-  visitedFiles: number;
+  scannedEntries: number;
+  mediaFiles: number;
+  options: DirectoryScanOptions;
   unsupportedFiles: number;
   limitReached: boolean;
   depthReached: boolean;
 }
 
-function newScanState(): DirectoryScanState {
-  return { files: [], folderPaths: [], directories: [], visitedFiles: 0, unsupportedFiles: 0, limitReached: false, depthReached: false };
+function newScanState(options: DirectoryScanOptions = {}): DirectoryScanState {
+  return { files: [], folderPaths: [], directories: [], scannedEntries: 0, mediaFiles: 0, options, unsupportedFiles: 0, limitReached: false, depthReached: false };
+}
+
+function assertActive(state: DirectoryScanState): void {
+  if (state.options.signal?.aborted) throw new DOMException('Directory scan cancelled', 'AbortError');
+}
+
+function reportProgress(state: DirectoryScanState): void {
+  assertActive(state);
+  state.options.onProgress?.({ scannedEntries: state.scannedEntries, mediaFiles: state.mediaFiles });
+  assertActive(state);
+}
+
+async function visitEntry(state: DirectoryScanState): Promise<void> {
+  assertActive(state);
+  if (++state.scannedEntries > DIRECTORY_SCAN_MAX_ENTRIES) {
+    throw new DirectoryScanLimitError('entries', DIRECTORY_SCAN_MAX_ENTRIES);
+  }
+  if (state.scannedEntries % 128 === 0) {
+    reportProgress(state);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    assertActive(state);
+  }
 }
 
 function resultOf(state: DirectoryScanState, scanned: boolean): DirectoryScanResult {
@@ -42,11 +71,12 @@ function resultOf(state: DirectoryScanState, scanned: boolean): DirectoryScanRes
 }
 
 function collectFile(file: File, state: DirectoryScanState, folderPath: readonly string[] = []): void {
-  if (state.visitedFiles >= DIRECTORY_SCAN_MAX_FILES) {
-    state.limitReached = true;
-    return;
+  assertActive(state);
+  // Project folders also accept documents and opaque files; only media consumes
+  // the media quota. Every file/directory still consumes the scan-entry budget.
+  if (kindOf(file) && ++state.mediaFiles > DIRECTORY_SCAN_MAX_FILES) {
+    throw new DirectoryScanLimitError('files', DIRECTORY_SCAN_MAX_FILES);
   }
-  state.visitedFiles += 1;
   state.files.push(file);
   state.folderPaths.push([...folderPath]);
 }
@@ -61,26 +91,23 @@ async function collectEntry(
   depth: number,
   folderPath: readonly string[] = [],
 ): Promise<void> {
+  if (depth > 0 || !entry.isDirectory) await visitEntry(state);
   if (entry.isFile) {
     collectFile(await fileFromEntry(entry as FileSystemFileEntry), state, folderPath);
     return;
   }
   if (!entry.isDirectory) return;
-  if (depth >= DIRECTORY_SCAN_MAX_DEPTH) {
-    state.depthReached = true;
-    return;
+  if (depth > DIRECTORY_SCAN_MAX_DEPTH) {
+    throw new DirectoryScanLimitError('depth', DIRECTORY_SCAN_MAX_DEPTH);
   }
   const childFolderPath = [...folderPath, entry.name];
   state.directories.push(childFolderPath);
   const reader = (entry as FileSystemDirectoryEntry).createReader();
   for (;;) {
     const entries = await new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject));
+    assertActive(state);
     if (!entries.length) return;
     for (const child of entries) {
-      if (state.visitedFiles >= DIRECTORY_SCAN_MAX_FILES) {
-        state.limitReached = true;
-        return;
-      }
       await collectEntry(child, state, depth + 1, childFolderPath);
     }
   }
@@ -97,7 +124,8 @@ export function hasDirectoryEntries(dataTransfer: DataTransfer): boolean {
   return false;
 }
 
-export async function collectDroppedFiles(dataTransfer: DataTransfer): Promise<DirectoryScanResult> {
+export async function collectDroppedFiles(dataTransfer: DataTransfer, options: DirectoryScanOptions = {}): Promise<DirectoryScanResult> {
+  if (options.signal?.aborted) throw new DOMException('Directory scan cancelled', 'AbortError');
   if (!hasDirectoryEntries(dataTransfer)) {
     return {
       files: Array.from(dataTransfer.files ?? []),
@@ -109,19 +137,18 @@ export async function collectDroppedFiles(dataTransfer: DataTransfer): Promise<D
       depthReached: false,
     };
   }
-  const state = newScanState();
+  const state = newScanState(options);
   for (const item of Array.from(dataTransfer.items ?? [])) {
-    if (state.visitedFiles >= DIRECTORY_SCAN_MAX_FILES) {
-      state.limitReached = true;
-      break;
-    }
+    assertActive(state);
+    if (state.directories.length >= DIRECTORY_SCAN_MAX_ENTRIES) throw new DirectoryScanLimitError('entries', DIRECTORY_SCAN_MAX_ENTRIES);
     const entry = item.webkitGetAsEntry?.();
     if (entry) await collectEntry(entry, state, 0);
     else {
       const file = item.getAsFile();
-      if (file) collectFile(file, state);
+      if (file) { await visitEntry(state); collectFile(file, state); }
     }
   }
+  reportProgress(state);
   return resultOf(state, true);
 }
 
@@ -131,28 +158,26 @@ async function collectHandle(
   depth: number,
   folderPath: readonly string[],
 ): Promise<void> {
-  if (depth >= DIRECTORY_SCAN_MAX_DEPTH) {
-    state.depthReached = true;
-    return;
+  if (depth > DIRECTORY_SCAN_MAX_DEPTH) {
+    throw new DirectoryScanLimitError('depth', DIRECTORY_SCAN_MAX_DEPTH);
   }
   state.directories.push([...folderPath]);
   for await (const [, child] of handle.entries()) {
-    if (state.visitedFiles >= DIRECTORY_SCAN_MAX_FILES) {
-      state.limitReached = true;
-      return;
-    }
+    await visitEntry(state);
     if (child.kind === 'file') collectFile(await child.getFile(), state, folderPath);
     else await collectHandle(child, state, depth + 1, [...folderPath, child.name]);
   }
 }
 
-export async function pickMediaFolder(): Promise<DirectoryScanResult> {
+export async function pickMediaFolder(options: DirectoryScanOptions = {}): Promise<DirectoryScanResult> {
   if (typeof window === 'undefined') return resultOf(newScanState(), false);
   const picker = (window as WindowWithDirectoryPicker).showDirectoryPicker;
   if (typeof picker !== 'function') return resultOf(newScanState(), false);
-  const state = newScanState();
+  const state = newScanState(options);
   const root = await picker.call(window, { mode: 'read' });
+  assertActive(state);
   await collectHandle(root, state, 0, [root.name]);
+  reportProgress(state);
   return resultOf(state, true);
 }
 

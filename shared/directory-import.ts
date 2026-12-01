@@ -1,3 +1,4 @@
+import { DIRECTORY_SCAN_MAX_ENTRIES, type DirectoryScanProgress } from './directory-scan.ts';
 export type DirectoryImportMediaKind = 'video' | 'image' | 'audio' | 'gif' | 'svg';
 export type DirectoryImportDisposition = 'reserved' | 'accepted' | 'duplicate' | 'rejected';
 
@@ -57,10 +58,34 @@ export interface DirectoryImportEvent {
   readonly file: DirectoryImportedFile;
 }
 
+export interface DirectoryWatchProgressEvent extends DirectoryScanProgress {
+  readonly watchId: string;
+  readonly projectId: string;
+  readonly phase: 'scanning' | 'importing' | 'ready' | 'error' | 'stopped';
+  readonly completedFiles: number;
+  readonly totalFiles: number;
+  readonly failedFiles: number;
+  readonly error?: string;
+}
+
+export function isDirectoryWatchProgressEvent(value: unknown): value is DirectoryWatchProgressEvent {
+  if (!value || typeof value !== 'object' || exposesRawDirectoryPath(value)) return false;
+  const event = value as Partial<DirectoryWatchProgressEvent>;
+  return isDirectoryImportOpaqueId(event.watchId)
+    && isDirectoryImportProjectId(event.projectId)
+    && ['scanning', 'importing', 'ready', 'error', 'stopped'].includes(event.phase ?? '')
+    && [event.scannedEntries, event.mediaFiles, event.completedFiles, event.totalFiles, event.failedFiles]
+      .every((count) => Number.isSafeInteger(count) && count! >= 0 && count! <= DIRECTORY_SCAN_MAX_ENTRIES)
+    && event.completedFiles! <= event.totalFiles!
+    && (event.error === undefined || (typeof event.error === 'string' && event.error.length <= 512));
+}
+
 export const AGENT_PATH_IMPORT_CHANNEL = 'openchatcut:agent-path-import';
 
 export const DIRECTORY_IMPORT_CHANNELS = {
   start: 'openchatcut:directory-import-start',
+  cancelStart: 'openchatcut:directory-import-cancel-start',
+  progress: 'openchatcut:directory-import-progress',
   activate: 'openchatcut:directory-import-activate',
   acknowledge: 'openchatcut:directory-import-acknowledge',
   stop: 'openchatcut:directory-import-stop',
@@ -104,7 +129,8 @@ export function isDirectoryImportProjectId(value: unknown): value is string {
 }
 
 export function normalizeDirectoryImportHashes(value: unknown): readonly string[] | null {
-  if (!Array.isArray(value) || value.length > 20_000) return null;
+  // This is the entire project pool, not the selected directory's scan budget.
+  if (!Array.isArray(value) || value.length > 200_000) return null;
   const hashes = new Set<string>();
   for (const candidate of value) {
     if (typeof candidate !== 'string') return null;

@@ -6,15 +6,14 @@ import { VendorIcon } from './vendorIcons';
 import { Icon } from '../icons';
 import { CodexAccountCard } from './CodexAccountCard';
 import type { CodexAgentModel } from '../../../shared/codex-agent';
-import type { CodexSettingsController } from './useCodexSettings';
 import { copilotReasoningOptions } from './copilotReasoning';
-import type { CopilotSettingsController } from './useCopilotSettings';
-import type { ClaudeCodeSettingsController } from './useClaudeCodeSettings';
 import { ClaudeCodeVendorPane } from './ClaudeCodeVendorPane';
 import { FalModelNote } from './FalModelNote';
 import { shouldRenderModelPicker } from './codexReasoning';
 import { llmProviderConfigNames, normalizeLlmProvider } from '../../../shared/llm-providers';
 import { MODEL_CAPABILITY_OVERRIDES_KEY } from '../../../shared/model-capabilities';
+import { filterSelectableModels } from '../../../shared/model-retirements';
+import { ModelInput, RetirementHint, TextInput } from './ModelInput';
 import { CopilotVendorPane } from './CopilotVendorPane';
 import { ModelCapabilityEditor } from './ModelCapabilityEditor';
 import { XaiOauthVendorPane } from './XaiOauthVendorPane';
@@ -23,6 +22,9 @@ import { LocalAsrPane } from './LocalAsrPane';
 import { LocalModelPackPane } from './LocalModelPackPane';
 import { SemanticModelPackPane } from './SemanticModelPackPane';
 import { SettingsNoteAction } from './SettingsNoteAction.tsx';
+import { StorageLocationStatus } from './StorageLocationStatus';
+import type { FieldCtx } from './settingsFieldContext';
+export type { FieldCtx } from './settingsFieldContext';
 import {
   fieldPlaceholder, isModelField, modelValue, selectOptionLabel, selectOptions, vendorConfigured,
   type KeyStatusResponse, type SelectOption, type SettingsField, type SettingsVendorPage,
@@ -34,23 +36,6 @@ import {
 } from './settingsVendorPane.styles';
 export { ON, WARN } from './settingsVendorPane.styles';
 
-/** Field rendering shared context: server status + temporary storage + plain text switch + temporary storage/clear callback. */
-export interface FieldCtx {
-  status: KeyStatusResponse | null;
-  values: Values;
-  reveal: boolean;
-  onStage: (field: SettingsField, raw: string) => void;
-  onToggleClear: (field: SettingsField) => void;
-  modelOptions: Record<string, readonly string[]>;
-  onModelsDiscovered: (name: string, models: readonly string[]) => void;
-  codex: CodexSettingsController;
-  copilot: CopilotSettingsController;
-  claudeCode: ClaudeCodeSettingsController;
-  /** Re-read /api/keys and push the result to the agent runtime (used by connection-style pages after login/logout). */
-  refreshStatus: () => Promise<void>;
-  /** Show another settings page, addressed by its vendor key (e.g. 'local/asr'). */
-  openPage: (route: string) => void;
-}
 const CAPABILITY_OVERRIDE_FIELD: SettingsField = {
   name: MODEL_CAPABILITY_OVERRIDES_KEY, label: '模型能力', kind: 'text', defaultLabel: '',
 };
@@ -100,6 +85,7 @@ export function VendorPane({ page, hint, ctx }: {
         <div style={{ fontSize: 11.5, color: theme.textDim, marginTop: 3, paddingLeft: 26 }}>{t(hint)}</div>
       </div>
       <section style={fieldCardBox}>
+        {page.key === 'storage/projects' && <StorageLocationStatus status={ctx.status} refresh={ctx.refreshStatus} />}
         {page.note && <div style={pageNote}>{t(page.note)}</div>}
         {page.noteAction && <SettingsNoteAction config={page.noteAction} onOpenPage={ctx.openPage} />}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: page.note ? 9 : 0 }}>
@@ -112,7 +98,7 @@ export function VendorPane({ page, hint, ctx }: {
             onChange={(value) => ctx.onStage(CAPABILITY_OVERRIDE_FIELD, value)} />
         )}
       </section>
-      {page.vendor !== 'fal' && <TestConnectionRow page={page} ctx={ctx} />}
+      {page.key !== 'storage/projects' && <TestConnectionRow page={page} ctx={ctx} />}
     </div>
   );
 }
@@ -308,6 +294,9 @@ export function FieldRow({ field, ctx }: { field: SettingsField; ctx: FieldCtx }
       : field.name === 'CLAUDE_CODE_MODEL'
         ? ctx.claudeCode.models.map((model) => model.id)
         : field.discoverableModel ? ctx.modelOptions[field.name] ?? [] : [];
+  // Pickers offer only models that still work; a saved value survives filtering
+  // and is warned about below instead of being silently dropped.
+  const models = filterSelectableModels(discovered, { keep: shown });
   const options = field.name === 'CODEX_REASONING_EFFORT'
     ? codexReasoningOptions(ctx, (effort) => effort
       ? t('模型默认（{name}）', { name: effort })
@@ -331,8 +320,8 @@ export function FieldRow({ field, ctx }: { field: SettingsField; ctx: FieldCtx }
       </span>
       {field.kind === 'toggle'
         ? <ToggleSwitch field={field} shown={shown} onStage={onStage} />
-        : shouldRenderModelPicker(field, discovered.length)
-          ? <ModelInput field={field} shown={shown} models={discovered} reveal={reveal}
+        : shouldRenderModelPicker(field, models.length)
+          ? <ModelInput field={field} shown={shown} models={models} reveal={reveal}
               loading={(field.name === 'CODEX_MODEL' && ctx.codex.modelBusy)
                 || (field.name === 'COPILOT_MODEL' && ctx.copilot.modelBusy)
                 || (field.name === 'CLAUDE_CODE_MODEL' && ctx.claudeCode.modelBusy)}
@@ -344,42 +333,8 @@ export function FieldRow({ field, ctx }: { field: SettingsField; ctx: FieldCtx }
             : <TextInput field={field} shown={shown} reveal={reveal} configured={configured}
                 stagedClear={stagedClear} onStage={onStage} />}
       {field.note && <span style={{ fontSize: 10.5, color: theme.textDim }}>{t(field.note)}</span>}
+      {isModelField(field) && <RetirementHint model={shown} />}
     </label>
-  );
-}
-
-function ModelInput({ field, shown, models, reveal, loading, configured, stagedClear, onStage }: {
-  field: SettingsField;
-  shown: string;
-  models: readonly string[];
-  reveal: boolean;
-  loading?: boolean;
-  configured: boolean;
-  stagedClear: boolean;
-  onStage: (field: SettingsField, raw: string) => void;
-}) {
-  const t = useT();
-  return (
-    <div style={{ display: 'flex', alignItems: 'stretch', gap: 7 }}>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <TextInput field={field} shown={shown} reveal={reveal} configured={configured}
-          stagedClear={stagedClear} onStage={onStage} />
-      </div>
-      <select
-        value=""
-        aria-label={t('选择模型')}
-        title={t('选择模型')}
-        disabled={models.length === 0}
-        aria-busy={loading === true}
-        onChange={(event) => {
-          if (event.target.value) onStage(field, event.target.value);
-        }}
-        style={{ ...select, width: 118, flex: '0 0 118px' }}
-      >
-        <option value="">{loading ? t('读取中…') : t('选择模型')}</option>
-        {[...new Set(models)].map((model) => <option key={model} value={model}>{model}</option>)}
-      </select>
-    </div>
   );
 }
 
@@ -413,33 +368,6 @@ function ToggleSwitch({ field, shown, onStage }: {
       </span>
       {on ? t('已启用') : t('已停用')}
     </button>
-  );
-}
-
-interface TextInputProps {
-  field: SettingsField; shown: string; reveal: boolean; configured: boolean; stagedClear: boolean;
-  onStage: (field: SettingsField, raw: string) => void;
-}
-
-function TextInput({ field, shown, reveal, configured, stagedClear, onStage }: TextInputProps) {
-  const listId = field.kind === 'text' && field.options ? `cc-dl-${field.name}` : undefined;
-  const displayValue = stagedClear ? shown : shown || field.defaultValue || '';
-  return (
-    <>
-      <input
-        type={field.kind === 'secret' && !reveal ? 'password' : 'text'}
-        autoComplete="off" spellCheck={false} list={listId}
-        value={displayValue}
-        onChange={(e) => onStage(field, e.target.value)}
-        placeholder={fieldPlaceholder(field, configured, stagedClear)}
-        style={stagedClear ? { ...input, border: `0.5px solid ${WARN}` } : input}
-      />
-      {listId && (
-        <datalist id={listId}>
-          {field.options?.map((o) => <option key={o.value} value={o.value} />)}
-        </datalist>
-      )}
-    </>
   );
 }
 

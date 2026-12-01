@@ -16,6 +16,8 @@ running editor and is loaded on demand with `load_skill`.
 - Inspect or modify a project: read `references/editing-workflow.md`.
 - Recover from a failed tool call, stale session, or missing editor:
   read `references/known-errors.md`.
+- Generate assets with the optional Kling MCP server and import them:
+  read `references/kling-mcp-assets.md`.
 
 ## Essentials
 

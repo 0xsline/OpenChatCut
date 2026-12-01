@@ -19,7 +19,7 @@ import {
   projectStoreRemoteAvailable,
   type BrowserProjectOwnership,
 } from '../persist/projectStoreTransport';
-import { redactTextForAgentRuntime } from './runtime-artifact';
+import { errorMessage, failedOutcome, retryDelay } from './external-bridge-failures';
 import { projectExternalReply } from './external-result-projection';
 export { projectExternalReply } from './external-result-projection';
 import { externalBridgeCanStart, type ExternalBridgeReadinessToken } from './external-bridge-readiness';
@@ -70,32 +70,6 @@ export interface ExternalProposalController {
   /** Pending real-project tool confirmation from an external session. */
   pendingGuard: ExternalGuardRequest | null;
   confirmGuard: (id: string, allow: boolean) => void;
-}
-
-function retryDelay(): Promise<void> {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  setTimeout(resolve, 1_000);
-  return promise;
-}
-const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
-
-function failedOutcome(
-  error: unknown,
-  signal: AbortSignal,
-): {
-  outcome: Exclude<ExternalEditSessionTerminalStatus, 'applied'>;
-  message: string;
-} {
-  const message = redactTextForAgentRuntime(
-    error instanceof Error ? error.message : String(error),
-  ).slice(0, 1_200) || 'External editor call failed.';
-  if (error instanceof ExternalEditSessionOutcomeError) {
-    return { outcome: error.outcome, message };
-  }
-  return {
-    outcome: signal.aborted ? 'cancelled' : 'failed',
-    message,
-  };
 }
 
 export async function executeExternalCall(

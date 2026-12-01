@@ -5,6 +5,7 @@ import {
   encodeNormalized,
   normalizeAdmission,
   normalizeReason,
+  normalizationInfo,
   playableDurationSeconds,
   probeVideo,
   recommendedBitrate,
@@ -12,17 +13,22 @@ import {
   resolveNormalizeTargetKey,
   resolveStreamPlan,
   resolveTargetFps,
+  sourceFrameRate,
   targetDimension,
   throwIfNormalizationAborted,
   type NormalizeAdmission,
   type NormalizeEncodeContext,
+  type NormalizationInfo,
+  type NormalizeStreamPlan,
   type ProbeMeta,
   type ReleaseNormalizePermit,
 } from './media-normalization.ts';
 import { putUploadFile, r2Config } from './r2.ts';
 import { uploadDir } from './media-dir.ts';
+import { assertNormalizeSourceUnchanged, normalizeCacheKey, reusableNormalizeCache, writeNormalizeCacheRecord } from './media-normalization-cache.ts';
+import { checkNormalizeSpace, reserveNormalizeSpace, type ReadNormalizeSpace } from './media-normalization-space.ts';
 
-export interface NormalizeMediaFileResult {
+export interface NormalizeMediaFileResult extends NormalizationInfo {
   readonly path: string;
   readonly outputPath: string;
   readonly normalized: boolean;
@@ -48,6 +54,7 @@ export interface NormalizeMediaFileOptions {
   readonly targetFps?: number;
   readonly signal?: AbortSignal;
   readonly admission?: NormalizeAdmission;
+  readonly readSpace?: ReadNormalizeSpace;
   readonly encoderHook?: (
     context: NormalizeEncodeContext,
     encode: () => Promise<void>,
@@ -67,6 +74,8 @@ interface NormalizePlan {
   readonly convertToCfr: boolean;
   readonly reason: string | null;
   readonly optimizeOutput: boolean;
+  readonly streamPlan: NormalizeStreamPlan;
+  readonly info: NormalizationInfo;
 }
 
 export class NormalizeMediaProbeError extends Error {
@@ -87,27 +96,36 @@ async function createNormalizePlan(options: NormalizeMediaFileOptions): Promise<
     );
   }
   const optimizeOutput = options.force === true || options.optimize === true;
-  const { w: targetW, h: targetH } = targetDimension(meta.width, meta.height, optimizeOutput);
+  const forceCfr = options.forceCfr === true;
+  const convertToCfr = forceCfr || meta.variableFrameRate;
+  const streamPlan = resolveStreamPlan(meta, optimizeOutput, convertToCfr);
+  const { w: targetW, h: targetH } = streamPlan.transcodeVideo
+    ? targetDimension(meta.width, meta.height, optimizeOutput) : { w: meta.width, h: meta.height };
   const recommended = recommendedBitrate(targetW, targetH);
   const targetBitrate = optimizeOutput ? recommended : Math.max(recommended, meta.sourceBitrate);
-  const forceCfr = options.forceCfr === true;
-  const targetFps = resolveTargetFps(
+  const targetFps = !streamPlan.transcodeVideo
+    ? meta.avgFrameRate ?? meta.nominalFrameRate ?? 30 : resolveTargetFps(
     options.targetFps, meta.avgFrameRate, meta.nominalFrameRate, forceCfr || optimizeOutput,
   );
+  const reason = (options.force ? 'optimization forced' : normalizeReason(meta, targetBitrate, forceCfr, options.optimize === true))
+    ?? (/\.(?:mts|m2ts|ts|3gp|3g2|wmv)$/i.test(options.inputPath) ? 'source container requires MP4 remux' : null);
   return {
     meta,
     targetW,
     targetH,
     targetBitrate,
     targetFps,
-    convertToCfr: forceCfr || meta.variableFrameRate,
-    reason: options.force ? 'force' : normalizeReason(meta, targetBitrate, forceCfr, options.optimize === true),
+    convertToCfr,
+    reason,
     optimizeOutput,
+    streamPlan,
+    info: normalizationInfo(meta, reason, streamPlan, targetBitrate),
   };
 }
 
 function acceptedResult(options: NormalizeMediaFileOptions, meta: ProbeMeta): NormalizeMediaFileResult {
   return {
+    ...normalizationInfo(meta, null, { transcodeVideo: false, transcodeAudio: false }, 0),
     path: options.publicSrc,
     outputPath: options.inputPath,
     normalized: false,
@@ -117,7 +135,7 @@ function acceptedResult(options: NormalizeMediaFileOptions, meta: ProbeMeta): No
     height: meta.height,
     durationSeconds: playableDurationSeconds(meta) || undefined,
     videoFrameCount: meta.frameCount,
-    sourceFps: meta.avgFrameRate ?? meta.nominalFrameRate,
+    sourceFps: sourceFrameRate(meta),
     variableFrameRate: meta.variableFrameRate,
   };
 }
@@ -222,11 +240,15 @@ async function normalizedResult(
   options: NormalizeMediaFileOptions,
   plan: NormalizePlan,
   finalPath: string,
+  reused = false,
 ): Promise<NormalizeMediaFileResult> {
   const bytes = (await stat(finalPath)).size;
   throwIfNormalizationAborted(options.signal);
   const finalMeta = await probeVideo(finalPath, options.signal);
   return {
+    ...plan.info,
+    reused,
+    estimatedAdditionalBytes: reused ? 0 : plan.info.estimatedAdditionalBytes,
     path: `/media/uploads/${basename(finalPath)}`,
     outputPath: finalPath,
     normalized: true,
@@ -248,7 +270,6 @@ async function encodePlannedMedia(
   outputPath: string,
   tempPath: string,
 ): Promise<void> {
-  const streamPlan = resolveStreamPlan(plan.meta, plan.optimizeOutput, plan.convertToCfr);
   const encode = () => encodeNormalized(
     options.inputPath,
     tempPath,
@@ -258,7 +279,7 @@ async function encodePlannedMedia(
     plan.targetBitrate,
     plan.targetFps,
     plan.convertToCfr,
-    streamPlan,
+    plan.streamPlan,
     options.signal,
   );
   if (options.encoderHook) {
@@ -269,6 +290,35 @@ async function encodePlannedMedia(
   throwIfNormalizationAborted(options.signal);
 }
 
+async function cacheForPlan(options: NormalizeMediaFileOptions, plan: NormalizePlan, output: string) {
+  if (!options.preserveInput || output === options.inputPath || !plan.reason) return { reused: false };
+  const key = await normalizeCacheKey(options.inputPath, plan);
+  const reused = await reusableNormalizeCache(options.inputPath, output, key, plan, options.signal);
+  return { key, reused };
+}
+
+export interface NormalizeMediaPreview extends NormalizationInfo {
+  readonly path: string;
+  readonly requiredBytes?: number;
+  readonly availableBytes?: number;
+}
+
+/** Read-only explanation; execution repeats both planning and admission under its permit. */
+export async function previewNormalizeMediaFile(options: NormalizeMediaFileOptions): Promise<NormalizeMediaPreview> {
+  const output = options.outputPath ?? resolveNormalizeOutputPath(options.inputPath);
+  const plan = await createNormalizePlan(options);
+  const cache = await cacheForPlan(options, plan, output);
+  const info = { ...plan.info, reused: cache.reused, estimatedAdditionalBytes: cache.reused ? 0 : plan.info.estimatedAdditionalBytes };
+  const space = info.required && !info.reused
+    ? await checkNormalizeSpace(output, info.estimatedAdditionalBytes, options.readSpace, info) : undefined;
+  return {
+    ...info,
+    path: plan.reason ? `/media/uploads/${basename(output)}` : options.publicSrc,
+    requiredBytes: space?.requiredBytes,
+    availableBytes: space?.availableBytes,
+  };
+}
+
 export async function normalizeMediaFile(
   options: NormalizeMediaFileOptions,
 ): Promise<NormalizeMediaFileResult> {
@@ -276,14 +326,20 @@ export async function normalizeMediaFile(
   const admission = options.admission ?? normalizeAdmission;
   let release: ReleaseNormalizePermit | undefined;
   let tempPath: string | undefined;
+  let releaseSpace: (() => void) | undefined;
   try {
     release = await admission.acquire(await resolveNormalizeTargetKey(outputPath), options.signal);
     throwIfNormalizationAborted(options.signal);
     const plan = await createNormalizePlan(options);
     if (!plan.reason) return acceptedResult(options, plan.meta);
+    const cache = await cacheForPlan(options, plan, outputPath);
+    if (cache.reused) return await normalizedResult(options, plan, outputPath, true);
+    releaseSpace = await reserveNormalizeSpace(outputPath, plan.info.estimatedAdditionalBytes, options.readSpace, plan.info);
+    throwIfNormalizationAborted(options.signal);
     tempPath = createNormalizeTempPath(outputPath);
-    options.logInfo?.(`[normalize-media] ${basename(options.inputPath)}: ${plan.reason}`);
+    options.logInfo?.(`[normalize-media] ${basename(options.inputPath)}: ${plan.reason}; ${plan.info.mode}; source ${plan.info.sourceBytes} bytes; estimated additional ${plan.info.estimatedAdditionalBytes} bytes`);
     await encodePlannedMedia(options, plan, outputPath, tempPath);
+    if (cache.key) await assertNormalizeSourceUnchanged(options.inputPath, cache.key, plan);
     const finalPath = await publishNormalized(
       options.inputPath, outputPath, tempPath, options.preserveInput === true, options.signal,
     );
@@ -291,10 +347,19 @@ export async function normalizeMediaFile(
     await refreshNormalizedR2(finalPath, options);
     await cleanStaleAudioCaches(outputPath, options);
     const result = await normalizedResult(options, plan, finalPath);
+    if (cache.key) {
+      // Publication/probing can take time too. Never sign a derivative with a
+      // fingerprint captured before the source changed during processing.
+      await assertNormalizeSourceUnchanged(options.inputPath, cache.key, plan);
+      await writeNormalizeCacheRecord(finalPath, cache.key).catch((error) => {
+        options.logError?.(`[normalize-media] cache record: ${String(error)}`);
+      });
+    }
     options.logInfo?.(`[normalize-media] ${basename(options.inputPath)} → ${basename(finalPath)} (${plan.meta.size} → ${result.bytes} bytes)`);
     return result;
   } finally {
     if (tempPath) await unlink(tempPath).catch(() => {});
+    releaseSpace?.();
     release?.();
   }
 }

@@ -89,14 +89,16 @@ function sequence(events: readonly CodexTurnStreamEvent[]): ServerCodexTurnDeps 
 // ── Text-only turn ────────────────────────────────────────────────────────────
 {
   const run = makeRun();
-  const input = makeInput(run);
-  const deps = sequence([
-    { type: 'text-delta', delta: 'I found ' },
-    { type: 'thinking-delta', delta: 'checking clip boundaries' },
-    { type: 'text-delta', delta: 'the clips.' },
-    { type: 'done' },
-  ]);
-  const outcome = await executeServerCodexTurn(input, deps);
+  const input = { ...makeInput(run), reasoningEffort: 'max' };
+  const outcome = await executeServerCodexTurn(input, {
+    runTurn: async (request, emit) => {
+      assert.equal(request.reasoningEffort, 'max', 'the server run passes the selected effort to the Codex turn');
+      emit({ type: 'text-delta', delta: 'I found ' });
+      emit({ type: 'thinking-delta', delta: 'checking clip boundaries' });
+      emit({ type: 'text-delta', delta: 'the clips.' });
+      emit({ type: 'done' });
+    },
+  });
   assert.equal(outcome.text, 'I found the clips.', 'text is collected across deltas');
   assert.equal(outcome.continued, false, 'no tool calls means no continuation');
   assert.deepEqual(

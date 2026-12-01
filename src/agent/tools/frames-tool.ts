@@ -9,6 +9,7 @@ import { extractBlobContactSheet, extractBlobImagePreview, isBlobishSrc } from '
 import { prepareBrowserRenderSnapshots } from './renderSnapshotMedia';
 import { resolveTimeline } from './timeline-target';
 import { maybeDescribeFramesResult } from '../vision';
+import { MAX_FRAMES, pickFrames } from './frames-pick';
 
 // view_timeline_frames + view_asset_frames provide visual inspection tools.
 //
@@ -22,7 +23,6 @@ import { maybeDescribeFramesResult } from '../vision';
 
 type Args = Record<string, unknown>;
 
-const MAX_FRAMES = 8;
 /** Default sample count for a broad media scan. */
 const DEFAULT_ASSET_SCAN = 6;
 const DEFAULT_TIMELINE_SCAN = 4;
@@ -43,44 +43,6 @@ export function explicitSourceTimesMs(args: Args, fps: number): number[] | undef
   return normalized?.length ? normalized : undefined;
 }
 
-/** Midpoints of n equal blocks in [0, total). */
-function evenMidpoints(total: number, count: number): number[] {
-  const n = Math.max(1, Math.min(MAX_FRAMES, Math.round(count)));
-  const t = Math.max(1, total);
-  return Array.from({ length: n }, (_, i) => Math.round(((i + 0.5) / n) * t));
-}
-
-/** Resolve which frames to render: sourceTimesMs → frames → seconds → range midpoints → full midpoints. */
-function pickFrames(
-  args: Args,
-  total: number,
-  fps: number,
-  defaultCount: number,
-): number[] {
-  let frames: number[];
-  if (Array.isArray(args.sourceTimesMs) && args.sourceTimesMs.length) {
-    frames = args.sourceTimesMs.map((ms) => Math.round((Number(ms) / 1000) * fps));
-  } else if (Array.isArray(args.frames) && args.frames.length) {
-    frames = args.frames.map(Number);
-  } else if (Array.isArray(args.seconds) && args.seconds.length) {
-    frames = args.seconds.map((s) => Math.round(Number(s) * fps));
-  } else {
-    const fromS = typeof args.fromSeconds === 'number' ? args.fromSeconds : null;
-    const toS = typeof args.toSeconds === 'number' ? args.toSeconds : null;
-    const count = Math.max(1, Math.min(MAX_FRAMES, Math.round(Number(args.count) || defaultCount)));
-    if (fromS != null && toS != null && toS > fromS) {
-      const fromF = Math.max(0, Math.round(fromS * fps));
-      const toF = Math.min(total, Math.round(toS * fps));
-      const span = Math.max(1, toF - fromF);
-      frames = evenMidpoints(span, count).map((f) => fromF + f);
-    } else {
-      frames = evenMidpoints(total, count);
-    }
-  }
-  return [...new Set(
-    frames.map((f) => Math.max(0, Math.min(Math.max(0, total - 1), Math.round(f)))),
-  )].slice(0, MAX_FRAMES);
-}
 /** Clamp source-coordinate arguments to a half-open visible source window. */
 export function constrainSourceFrameArgs(
   args: Args,

@@ -2,10 +2,10 @@
 // without a human restarting OpenChatCut.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { externalToolTimeoutMs } from './broker-timeouts.ts';
 import {
   editorBinding,
   ExternalEditorCallError,
-  externalToolTimeoutMs,
   invokeEditorTool,
   nextEditorCall,
   pendingEditorCallsForTest,

@@ -4,6 +4,7 @@
 // endpoints, which run the identical core under an explicit AGENT_IMPORT_ROOTS
 // allowlist (server/plugins/local-media.ts).
 import type { AgentLocalMediaRequest, AgentLocalMediaResult } from '../../shared/agent-local-media';
+import type { AgentLocalTextRequest, AgentLocalTextResult } from '../../shared/agent-local-text';
 import type { AgentPathImportRequest, AgentPathImportResult } from '../../shared/directory-import';
 
 const BROWSE_URL = '/api/local-media/browse';
@@ -40,6 +41,10 @@ export function browseLocalMediaOverHttp(
   request: AgentLocalMediaRequest,
 ): Promise<AgentLocalMediaResult> {
   return postJson<AgentLocalMediaResult>(BROWSE_URL, request);
+}
+
+export function readLocalTextFileOverHttp(request: AgentLocalTextRequest): Promise<AgentLocalTextResult> {
+  return postJson<AgentLocalTextResult>('/api/local-media/read-text', request);
 }
 
 export function importAgentPathsOverHttp(
