@@ -7,6 +7,7 @@ import { serverPlugins } from '../server/plugins/index.ts';
 import { seedKeystore, getKey } from '../server/keystore.ts';
 import { productAssetsPlugin } from '../server/product-assets.ts';
 import { runtimeProfile } from '../server/runtime-profile.ts';
+import { parseEnvText } from '../server/env-text.ts';
 
 const appPackage = JSON.parse(readFileSync('package.json', 'utf8')) as { version?: unknown };
 if (typeof appPackage.version !== 'string') throw new Error('package.json is missing a valid version');
@@ -97,6 +98,13 @@ export default defineConfig(({ mode }) => {
   if (profile.mode !== 'isolated-dev' && existsSync('.env.local')) {
     applyAuthoritativeLocalProvider(env, readFileSync('.env.local', 'utf8'));
   }
+  // OPENCHATCUT_SETTINGS_FILE (e.g. a Docker data volume) moves where the settings
+  // UI persists keys. Values saved there win, like the isolated profile's settings.env.
+  if (profile.mode !== 'isolated-dev'
+    && profile.keystorePath !== resolve(process.cwd(), '.env.local')
+    && existsSync(profile.keystorePath)) {
+    Object.assign(env, parseEnvText(readFileSync(profile.keystorePath, 'utf8')));
+  }
   if (profile.mode === 'isolated-dev') {
     process.stdout.write(`[OpenChatCut] isolated profile ${profile.id} · ${profile.rootDir}\n`);
   }
@@ -151,6 +159,10 @@ export default defineConfig(({ mode }) => {
     publicDir: 'public',
     plugins: [serveOrtWasmLoader(), react(), productAssetsPlugin(), excludeUserMediaFromBuild(), ...serverPlugins()],
     server: {
+      // Windows: Node/undici (Claude Code's MCP client) cannot connect to IPv6
+      // loopback ::1 (EACCES). Vite's default host 'localhost' resolves to ::1
+      // here, so bind explicitly to IPv4 to keep the MCP client working.
+      host: '127.0.0.1',
       port: 5199,
       strictPort: true,
       // Pre-transform the editor entry graph at startup so the first tab
