@@ -8,6 +8,7 @@ import {
   isLocalLlmProvider,
   llmProviderConfigNames,
   normalizeLlmProvider,
+  resolveModelRequestPolicy,
   type LlmProvider,
   type OpenAiApiMode,
 } from '../../shared/llm-providers';
@@ -36,7 +37,23 @@ export interface AgentModelChoice {
   readonly requestModel?: string;
   readonly openAiApiMode?: OpenAiApiMode;
   readonly reasoningEffort?: string;
+  readonly codexReasoningEfforts?: readonly string[];
   readonly capabilities: ModelCapabilities;
+}
+
+export interface CodexReasoningOverride {
+  readonly modelId: string;
+  /** null uses the model default instead of the application setting. */
+  readonly effort: string | null;
+}
+
+export function codexReasoningOverrideFor(
+  choice: AgentModelChoice | undefined,
+  override: CodexReasoningOverride | undefined,
+): string | null | undefined {
+  if (choice?.backend !== 'codex' || override?.modelId !== choice.id) return undefined;
+  return override.effort === null || choice.codexReasoningEfforts?.includes(override.effort)
+    ? override.effort : undefined;
 }
 
 export interface AgentModelSnapshot {
@@ -111,11 +128,9 @@ function apiChoices(
       provider: preset.id,
       providerLabel: preset.label,
       model,
-      ...(preset.id === 'openai'
-        ? { openAiApiMode: models.LLM_OPENAI_API_MODE === 'chat' ? 'chat' : 'responses' }
-        : preset.id === 'xai-oauth'
-          ? { openAiApiMode: 'responses' as const }
-          : {}),
+      ...(preset.protocol === 'openai'
+        ? { openAiApiMode: resolveModelRequestPolicy(preset.id, models.LLM_OPENAI_API_MODE).apiMode }
+        : {}),
       capabilities: modelCapabilities(identity),
     }];
   });
@@ -165,13 +180,14 @@ function rebuildCodexChoices(): void {
     codexModelChoices = [];
     return;
   }
-  const entries = codexDiscoveredModels.length > 0
+  const entries: readonly (Pick<CodexAgentModel, 'id'> & Partial<CodexAgentModel>)[] = codexDiscoveredModels.length > 0
     ? codexDiscoveredModels
     : (codexSavedModel.trim() ? [{ id: codexSavedModel.trim() }] : []);
   codexModelChoices = entries.map((entry) => {
     const requested = entry.id === codexSavedModel;
     const identity: ModelIdentity = { backend: 'codex', provider: 'openai', modelId: entry.id };
     const capabilities = modelCapabilities(identity);
+    const efforts = entry.supportedReasoningEfforts?.map((option) => option.reasoningEffort);
     return {
       id: `codex:${entry.id}`,
       backend: 'codex',
@@ -179,7 +195,10 @@ function rebuildCodexChoices(): void {
       providerLabel: 'OpenAI Codex',
       model: entry.id,
       ...(requested ? { requestModel: entry.id } : {}),
-      reasoningEffort: selectedReasoningEffort(codexSavedReasoningEffort, capabilities),
+      reasoningEffort: efforts
+        ? (efforts.includes(codexSavedReasoningEffort) ? codexSavedReasoningEffort : '')
+        : selectedReasoningEffort(codexSavedReasoningEffort, capabilities),
+      codexReasoningEfforts: efforts,
       capabilities,
     };
   });

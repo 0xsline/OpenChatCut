@@ -48,7 +48,7 @@ function CollapsedPanel({ controller }: { controller: ChatPanelController }) {
 }
 
 function ChatHeader({ controller }: { controller: ChatPanelController }) {
-  const { props, t, agent } = controller;
+  const { props, t, agent, composer } = controller;
   return <div className="cc-chat-header">
     <div className="cc-chat-brand">
       <BrandMark size={20} />
@@ -58,7 +58,10 @@ function ChatHeader({ controller }: { controller: ChatPanelController }) {
       </span>
     </div>
     <AgentRunInspector projectId={props.projectId} />
-    <button type="button" onClick={agent.clearHistory} disabled={agent.running} title={t('清空对话')}
+    <button type="button" onClick={() => {
+      agent.clearHistory();
+      composer.setCodexReasoningOverride(undefined);
+    }} disabled={agent.running} title={t('清空对话')}
       style={{ background: 'none', border: 'none', color: theme.textDim, cursor: agent.running ? 'default' : 'pointer', opacity: agent.running ? 0.4 : 1, padding: 2, lineHeight: 0 }}>
       <Icon name="trash" size={14} />
     </button>
@@ -125,6 +128,8 @@ function MessageEntries({ controller }: { controller: ChatPanelController }) {
   // second try. Only the latest turn offers it — rewinding an earlier one would discard
   // every turn after it as well.
   const lastUser = lastUserTurn(agent.messages);
+  // A frozen run is the last message that matters: only then do its two actions
+  // appear, so an older paused run cannot be acted on by mistake.
   const onRetry = (index: number, retry: NonNullable<DisplayMessage['retry']>) => {
     if (agent.running) return;
     agent.rewindTurn(index);
@@ -145,6 +150,10 @@ function MessageEntries({ controller }: { controller: ChatPanelController }) {
         onRetry={(retry) => onRetry(item.index, retry)}
         onContinue={item.msg.role === 'continue' && item.index === agent.messages.length - 1 && !agent.running
           ? () => { void agent.send('继续'); } : null}
+        onRecheck={item.msg.reconcile && item.index === agent.messages.length - 1
+          ? () => { void agent.recheckFrozenRun(); } : null}
+        onEndTask={(item.msg.reconcile || item.msg.paused) && item.index === agent.messages.length - 1
+          ? () => { void agent.endFrozenRun(); } : null}
         onWidgetSubmit={(answer) => {
           if (!agent.running) void agent.send(answer, { askOnly: composer.mode === 'ask' });
         }} />
@@ -225,6 +234,8 @@ function ComposerInput({ controller }: { controller: ChatPanelController }) {
     mode={composer.mode} onModeChange={composer.setMode}
     autoApply={composer.autoApply} onAutoApplyChange={composer.setAutoApply}
     agentSettings={composer.agentSettings} patchAgent={composer.patchAgent}
+    codexReasoningOverride={composer.codexReasoningOverride}
+    onCodexReasoningOverrideChange={composer.setCodexReasoningOverride}
     contextUsage={agent.contextUsage}
     selecting={composer.selecting} onToggleSelecting={() => composer.setSelecting((value) => !value)}
     creativeMode={props.creativeMode} onCreativeModeChange={props.onCreativeModeChange}

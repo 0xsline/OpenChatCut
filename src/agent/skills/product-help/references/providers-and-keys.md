@@ -11,22 +11,23 @@ If a capability is off, say so and offer alternatives (upload, library, another 
 
 | Capability | Tools (examples) | Keys (any configured vendor is enough) |
 | --- | --- | --- |
-| Image gen | `submit_image` | `IMAGE_API_KEY` / OpenAI, `GEMINI_API_KEY`, `MINIMAX_API_KEY` |
-| Video gen | `submit_video` | `SEEDANCE_API_KEY`, `KLING_API_KEY`, `MINIMAX_API_KEY` (Hailuo), `LLM_OFOX_API_KEY` (OFox) |
+| Image gen | `submit_image` | `IMAGE_API_KEY` / OpenAI, `GEMINI_API_KEY`, `MINIMAX_API_KEY`, `AGNES_IMAGE_API_KEY` |
+| Video gen | `submit_video` | `SEEDANCE_API_KEY`, `KLING_API_KEY`, `MINIMAX_API_KEY` (Hailuo), `GEMINI_API_KEY` (Gemini Omni), `LLM_OFOX_API_KEY` (OFox), `AGNES_VIDEO_API_KEY` |
 | TTS / voice | `submit_voice` | Provider-specific server key(s): Doubao, ElevenLabs, MiniMax, Inworld, Fish Audio, Speechify, OpenAI, Gemini, Mistral, or Cartesia |
 | Music | `submit_music` | `MUREKA_API_KEY`, `MINIMAX_API_KEY`, `ATLASCLOUD_API_KEY` |
 | Sound FX gen | `submit_sound` | `ELEVENLABS_API_KEY` |
 | Stock search | `search_stock_media` | `PEXELS_API_KEY`, `PIXABAY_API_KEY`, `UNSPLASH_ACCESS_KEY`, `FREESOUND_API_KEY` |
-| Transcription | `transcribe_track` | The provider selected in Settings (or an explicit configured override): AssemblyAI (default), local, OpenAI, Mistral, Deepgram, Groq, ElevenLabs, or Cartesia |
-| Web | `web_browser` | `FIRECRAWL_API_KEY` |
+| Transcription | `transcribe_track` | The provider selected in Settings (or an explicit configured override): local Whisper (default), AssemblyAI, OpenAI, Mistral, Deepgram, Groq, ElevenLabs, or Cartesia |
+| Web | `web_browser` | Firecrawl by default: `FIRECRAWL_API_KEY`. Keyless option: set `WEB_SEARCH_PROVIDER=parallel` (Parallel Search MCP) or `keenable` (Keenable public API, optional `KEENABLE_API_KEY` only raises limits) |
 | Sandbox / ffmpeg helpers | `run_code` | `E2B_API_KEY` (if used) |
 | LLM agent | chat | Configure one or more independent provider triplets: `LLM_<PROVIDER>_BASE_URL`, `LLM_<PROVIDER>_API_KEY`, and `LLM_<PROVIDER>_MODEL`. Supported provider tokens include `ANTHROPIC`, `OPENAI`, `GEMINI`, `KIMI`, `QWEN`, `GLM`, `DEEPSEEK`, `MINIMAX`, `MISTRAL`, and `API_ROUTE`. For API Route, select provider ID `api-route` and use `https://global.api-route.com/v1`; default model `gpt-5.5`. `LLM_PROVIDER` controls the initially selected chat provider. |
-
+| Social publishing | `publish_to_social`, `track_social_publish` | `UPLOAD_POST_API_KEY` + `UPLOAD_POST_PROFILE` (Upload-Post profile with the social accounts connected) |
+| LLM agent | chat | Configure one or more independent provider triplets: `LLM_<PROVIDER>_BASE_URL`, `LLM_<PROVIDER>_API_KEY`, and `LLM_<PROVIDER>_MODEL`. Supported provider tokens include `ANTHROPIC`, `OPENAI`, `GEMINI`, `KIMI`, `QWEN`, `GLM`, `DEEPSEEK`, `MINIMAX`, `MISTRAL`, and `AGNES`. `LLM_PROVIDER` controls the initially selected chat provider. |
 ## Speech provider configuration
 
 TTS provider keys:
 
-- Doubao: `DOUBAO_TTS_APP_ID` + `DOUBAO_TTS_ACCESS_KEY`
+- Doubao: `DOUBAO_TTS_API_KEY` (+ optional `DOUBAO_TTS_BASE_URL` / `DOUBAO_TTS_MODEL`, default `seed-audio-1.0`; optional `DOUBAO_TTS_VOICE_ID` default speaker, sent as `references[].speaker`)
 - ElevenLabs: `ELEVENLABS_API_KEY`
 - MiniMax: `MINIMAX_API_KEY`
 - Inworld: `INWORLD_TTS_API_KEY`
@@ -35,7 +36,7 @@ TTS provider keys:
 - OpenAI: existing `OPENAI_API_KEY` / optional `IMAGE_BASE_URL`;
   `OPENAI_TTS_MODEL` defaults to `gpt-4o-mini-tts`
 - Gemini: existing `GEMINI_API_KEY` / optional `GEMINI_BASE_URL`;
-  `GEMINI_TTS_MODEL` defaults to `gemini-2.5-flash-preview-tts`
+  `GEMINI_TTS_MODEL` defaults to `gemini-3.8-flash-tts`
 - Mistral: existing `LLM_MISTRAL_API_KEY` / optional
   `LLM_MISTRAL_BASE_URL`; `MISTRAL_TTS_MODEL` defaults to
   `voxtral-mini-tts-2603`

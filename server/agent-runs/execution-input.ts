@@ -1,7 +1,7 @@
 import {
   defaultModelForProvider,
   normalizeLlmProvider,
-  normalizeOpenAiApiMode,
+  resolveModelRequestPolicy,
   requireLlmProvider,
 } from '../../shared/llm-providers';
 import { resolveLlmProviderConfig } from '../llm-config';
@@ -35,14 +35,14 @@ export function resolveRunExecution(
   const effectiveModel = backend === 'copilot'
     ? requestedModel
     : requestedModel || config.model || defaultModelForProvider(effectiveProvider);
-  const openAiApiMode = normalizeOpenAiApiMode(body.openAiApiMode);
+  const openAiApiMode = resolveModelRequestPolicy(effectiveProvider, body.openAiApiMode).apiMode;
   const tools = resolveServerRunToolCatalog(input.tools, askOnly);
   return {
     messages: input.messages,
     backend,
     provider: effectiveProvider,
     model: effectiveModel,
-    ...(backend === 'copilot' && typeof body.reasoningEffort === 'string'
+    ...((backend === 'codex' || backend === 'copilot') && typeof body.reasoningEffort === 'string'
       && /^[A-Za-z0-9_-]{1,64}$/.test(body.reasoningEffort)
       ? { reasoningEffort: body.reasoningEffort } : {}),
     openAiApiMode,
@@ -77,7 +77,7 @@ export function runRequestDigests(
       context: input.context,
       provider: execution.provider,
       model: execution.model,
-      ...(execution.backend === 'copilot'
+      ...(execution.backend === 'copilot' || (execution.backend === 'codex' && execution.reasoningEffort)
         ? { backend: execution.backend, reasoningEffort: execution.reasoningEffort ?? null } : {}),
       ...(execution.backend === 'claude-code'
         ? { approvalMode: execution.approvalMode ?? null } : {}),

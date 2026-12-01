@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { tmpdir } from 'node:os';
@@ -28,6 +28,44 @@ const CHILD_ENV_NAMES = [
   'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy',
   'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS', 'NODE_USE_ENV_PROXY',
   'NO_COLOR', 'FORCE_COLOR',
+] as const;
+
+/**
+ * Everything the CLI reads for auth and configuration is forwarded by prefix
+ * rather than by name. A name list is always one CLI release behind: it silently
+ * drops whatever auth settings that release added, and a CLI without them does
+ * not fail to start — it reports `Not logged in · Please run /login`, which is
+ * indistinguishable from a real sign-out in the UI.
+ *
+ * Verified on a machine signed in through Anthropic Foundry: `claude auth
+ * status --json` in an environment with only CHILD_ENV_NAMES above reports
+ * loggedIn:false, and adding CLAUDE_CODE_USE_FOUNDRY + ANTHROPIC_FOUNDRY_RESOURCE
+ * (both dropped by that list) reports third_party/foundry again. The same list
+ * also dropped ANTHROPIC_DEFAULT_OPUS_MODEL, so the model override was ignored
+ * even when auth worked.
+ *
+ * Covered: CLAUDE_CODE_USE_FOUNDRY / _BEDROCK / _VERTEX, ANTHROPIC_FOUNDRY_RESOURCE,
+ * ANTHROPIC_FOUNDRY_API_KEY, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN,
+ * ANTHROPIC_BASE_URL, ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL, and
+ * CLAUDE_CONFIG_DIR. Forwarding them is the same trust decision as forwarding
+ * ANTHROPIC_API_KEY explicitly: this CLI is the process that consumes them.
+ */
+const CHILD_ENV_PREFIXES = ['CLAUDE_', 'ANTHROPIC_'] as const;
+
+/**
+ * Bedrock and Vertex keep their credentials outside the prefixes above. Claude
+ * Code documents both as supported third-party providers, so their credential
+ * chain has to reach the child too — otherwise those users hit the same
+ * "Not logged in" with no environment mistake of their own.
+ */
+const CHILD_ENV_PROVIDER_NAMES = [
+  'AWS_PROFILE', 'AWS_REGION', 'AWS_DEFAULT_REGION',
+  'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN',
+  'AWS_BEARER_TOKEN_BEDROCK',
+  'AWS_CONFIG_FILE', 'AWS_SHARED_CREDENTIALS_FILE',
+  'AWS_ROLE_ARN', 'AWS_WEB_IDENTITY_TOKEN_FILE',
+  'AWS_CONTAINER_CREDENTIALS_RELATIVE_URI', 'AWS_CONTAINER_CREDENTIALS_FULL_URI',
+  'GOOGLE_APPLICATION_CREDENTIALS', 'CLOUD_ML_REGION', 'CLOUD_ML_PROJECT_ID',
 ] as const;
 
 // Deliberately NOT plain "openchatcut": Claude Code caches MCP auth failures by
@@ -101,9 +139,22 @@ export class ClaudeCodeProcessError extends Error {
   }
 }
 
-function childEnvironment(): NodeJS.ProcessEnv {
+/** The allow-listed environment every Claude Code child gets (turns and the model query). */
+export function childEnvironment(): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = {};
   for (const name of CHILD_ENV_NAMES) {
+    const value = process.env[name];
+    if (value !== undefined) environment[name] = value;
+  }
+  // Prefix match rather than a name list: the CLI adds auth settings between
+  // releases, and a name list silently drops them (see CHILD_ENV_PREFIXES).
+  for (const [name, value] of Object.entries(process.env)) {
+    if (value === undefined) continue;
+    if (CHILD_ENV_PREFIXES.some((prefix) => name.startsWith(prefix))) {
+      environment[name] = value;
+    }
+  }
+  for (const name of CHILD_ENV_PROVIDER_NAMES) {
     const value = process.env[name];
     if (value !== undefined) environment[name] = value;
   }
@@ -252,6 +303,25 @@ async function withTempMcpConfig<T>(
 }
 
 /**
+ * Terminates the spawned CLI and everything it started. On Windows the process
+ * is a .cmd shim run through cmd.exe (see command.ts), so `child.kill()` stops
+ * cmd.exe and leaves the CLI itself running as a grandchild, free to keep
+ * editing the project after the user pressed Stop. `taskkill /T` walks the tree;
+ * the plain signal is used everywhere else.
+ */
+function killTurnTree(child: ChildProcess): void {
+  if (process.platform === 'win32' && child.pid !== undefined) {
+    const { error, status } = spawnSync(
+      'taskkill',
+      ['/pid', String(child.pid), '/T', '/F'],
+      { windowsHide: true, stdio: 'ignore' },
+    );
+    if (!error && status === 0) return;
+  }
+  child.kill();
+}
+
+/**
  * Runs one `claude -p` turn as a fresh subprocess, streaming translated
  * display events. Tool execution happens inside the CLI itself via the MCP
  * server it's given — OpenChatCut never intercepts or settles tool calls.
@@ -312,9 +382,23 @@ export async function runClaudeCodeTurn(
     const pendingTools = new Map<string, PendingToolUse>();
     let sawResult = false;
     let stderrTail = '';
-    const onAbort = () => { child.kill(); };
-    signal.addEventListener('abort', onAbort, { once: true });
+    // Subscribed before the read loop, not after it. The abort path below can end
+    // the loop while the child never reports 'exit' (see onAbort), and a listener
+    // attached after the loop would then wait for an event that already fired.
+    const { promise: exitPromise, resolve: resolveExit } = Promise.withResolvers<number | null>();
+    child.once('exit', (code) => resolveExit(code));
     const rl = createInterface({ input: child.stdout, crlfDelay: Infinity });
+    const onAbort = () => {
+      // Killing the child alone does not end the read below on Windows: command.ts
+      // spawns a .cmd through cmd.exe, so the CLI is a grandchild that survives
+      // child.kill() and keeps the stdout write end open, and no EOF ever arrives.
+      // Stop this side of the pipes first so the loop terminates.
+      rl.close();
+      child.stdout.destroy();
+      child.stderr.destroy();
+      killTurnTree(child);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
     child.stderr.on('data', (chunk: Buffer) => {
       stderrTail = (stderrTail + chunk.toString('utf8')).slice(-4000);
     });
@@ -333,9 +417,7 @@ export async function runClaudeCodeTurn(
         if (record_.type === 'result') sawResult = true;
         for (const event of translateClaudeCodeLine(record_, pendingTools)) emit(event);
       }
-      const { promise, resolve } = Promise.withResolvers<number | null>();
-      child.once('exit', (code) => resolve(code));
-      const exitCode = await promise;
+      const exitCode = child.exitCode ?? (await exitPromise);
       if (!sawResult) {
         if (signal.aborted) {
           // Aborted before completion — no terminal event needed, the caller already knows.
@@ -348,6 +430,10 @@ export async function runClaudeCodeTurn(
     } finally {
       signal.removeEventListener('abort', onAbort);
       rl.close();
+      // Release this side of the pipes even when the turn ended normally: a live
+      // grandchild would otherwise keep a readable handle in the event loop.
+      child.stdout.destroy();
+      child.stderr.destroy();
       if (!child.killed) child.kill();
     }
   });

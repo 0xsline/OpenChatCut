@@ -36,6 +36,8 @@ import {
   localAsrPage,
 } from './settingsMediaProviders';
 import { AGENT_VENDOR_PAGES_WITH_VISION, PROXY_PAGE } from './settingsAgentProviders';
+import { SOUND_SETTINGS_GROUP } from './settingsSchemaSound';
+import { WEB_SEARCH_VENDORS } from './settingsSchemaWeb';
 
 export type {
   FieldKind,
@@ -86,6 +88,24 @@ const falPage = (cap: 'image' | 'video'): SettingsVendorPage => ({
   ],
 });
 
+// Basic web research provider (web_search / web_browser). Parallel is the keyless
+// Search MCP compiled into the server; Firecrawl needs its API key. One select keeps
+// the value in the WEB_SEARCH_PROVIDER keystore slot, so a future provider (e.g.
+// Keenable) is one more option here and no wiring changes.
+export const WEB_SEARCH_PROVIDER_FIELD: SettingsField = {
+  name: 'WEB_SEARCH_PROVIDER',
+  label: '网页搜索提供商',
+  kind: 'select',
+  note: 'Parallel 免 Key 即可搜索网页；Firecrawl 需要 API Key。停用后 web_search / web_browser 直接报错。留空等同 Firecrawl。',
+  options: [
+    { value: '', label: '默认（Firecrawl，需 Key）' },
+    { value: 'firecrawl', label: 'Firecrawl（需 Key）' },
+    { value: 'parallel', label: 'Parallel（免 Key）' },
+    { value: 'keenable', label: 'Keenable（免 Key）' },
+    { value: 'disabled', label: '停用网页搜索' },
+  ],
+};
+
 export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
     key: 'agent', title: 'Agent 模型', icon: 'sparkles',
@@ -113,6 +133,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
           { value: 'wavespeed', label: 'WaveSpeed' },
           { value: 'byteplus', label: 'BytePlus · Seedream' },
           { value: 'grok-imagine', label: 'xAI Grok Imagine' },
+          { value: 'agnes-image', label: 'Agnes Image' },
         ]),
         vendors: [
           { key: 'image/openai', vendor: 'openai', title: 'OpenAI', fields: [
@@ -129,7 +150,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
           { key: 'image/wavespeed', vendor: 'wavespeed', title: 'WaveSpeed', fields: [
             secret('WAVESPEED_API_KEY', 'API Key'),
             text('WAVESPEED_BASE_URL', 'Base URL', '默认 https://api.wavespeed.ai'),
-            modelText('WAVESPEED_IMAGE_MODEL', '生图模型', 'wavespeed-ai/flux-dev'),
+            modelText('WAVESPEED_IMAGE_MODEL', '生图模型', 'bytedance/seedream-v5.5'),
           ] },
           byteplusPage('image', modelText('BYTEPLUS_IMAGE_MODEL', '生图模型', 'seedream-4-5-251128',
             '测试连接后可直接选择接口返回的模型，也可以手动填写模型 ID。', true), 'BytePlus · Seedream'),
@@ -138,6 +159,13 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
             fields: [
               modelText('XAI_IMAGE_MODEL', '生图模型', 'grok-imagine-image-2.0',
                 '测试连接后可直接选择接口返回的模型，也可以手动填写模型 ID。', true),
+            ] },
+          { key: 'image/agnes', vendor: 'agnes', title: 'Agnes AI',
+            note: 'Agnes Image 2.5 Flash，文生图与图生图。尺寸档位 1K/2K/3K/4K，支持多种宽高比。',
+            fields: [
+              secret('AGNES_IMAGE_API_KEY', 'API Key'),
+              text('AGNES_IMAGE_BASE_URL', 'Base URL', '默认 https://apihub.agnes-ai.com/v1'),
+              modelText('AGNES_IMAGE_MODEL', '生图模型', 'agnes-image-2.5-flash'),
             ] },
         ] },
       VOICE_SETTINGS_GROUP,
@@ -149,7 +177,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
           { value: 'hailuo', label: 'MiniMax 海螺' },
           { value: 'byteplus', label: 'BytePlus · Seedance' },
           { value: 'grok-imagine-video', label: 'xAI Grok Imagine' },
+          { value: 'gemini-omni', label: 'Google · Gemini Omni' },
           { value: 'ofox', label: 'OFox · 多模型' },
+          { value: 'agnes-video', label: 'Agnes Video' },
         ]),
         vendors: [
           falPage('video'),
@@ -173,11 +203,26 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
               modelText('XAI_VIDEO_MODEL', '视频模型', 'grok-imagine-video-1.5',
                 '测试连接后可直接选择接口返回的模型，也可以手动填写模型 ID。', true),
             ] },
+          { key: 'video/gemini-omni', vendor: 'gemini', title: 'Google · Gemini Omni Flash',
+            note: '使用 GEMINI_API_KEY（与 Nano Banana 生图相同）。文生视频 / 图生视频 / 首尾帧 / 最多 6 张参考图；比例仅 16:9 与 9:16；分辨率 360p / 720p / 1080p / 4k；时长 3–15 秒（首尾帧 3–10 秒，不填默认 10 秒）。默认模型 gemini-omni-1.2-flash。',
+            fields: [
+              secret('GEMINI_API_KEY', 'API Key'),
+              text('GEMINI_BASE_URL', 'Base URL', '默认 https://generativelanguage.googleapis.com'),
+              modelText('GEMINI_OMNI_VIDEO_MODEL', '视频模型', 'gemini-omni-1.2-flash',
+                'Google AI Studio / Gemini API 的 Omni 视频模型 ID。'),
+            ] },
           { key: 'video/ofox', vendor: 'ofox', title: 'OFox · 多模型网关',
             note: '使用 LLM_OFOX_API_KEY（在 Agent 供应商里配置 OFox）生成视频。一个 Key 覆盖 Seedance、Wan 等视频模型；支持文生视频、首帧/首尾帧图生视频与图片参考（最多 9 张）；时长/分辨率按模型由 API 校验，2–30 秒。',
             fields: [
               modelText('OFOX_VIDEO_MODEL', '视频模型', 'bytedance/seedance-2.0-fast',
                 '测试连接后可直接选择接口返回的模型，也可以手动填写模型 ID。', true),
+            ] },
+          { key: 'video/agnes', vendor: 'agnes', title: 'Agnes AI',
+            note: 'Agnes Video 2.5 Flash，文生视频、首尾帧控制与图片/音频参考。固定 720P，时长 4–12 秒。',
+            fields: [
+              secret('AGNES_VIDEO_API_KEY', 'API Key'),
+              text('AGNES_VIDEO_BASE_URL', 'Base URL', '默认 https://apihub.agnes-ai.com/v1'),
+              modelText('AGNES_VIDEO_MODEL', '视频模型', 'agnes-video-2.5-flash'),
             ] },
         ] },
       { key: 'music', title: '生音乐', hint: 'submit_music · 文字 / 成片生成配乐，任一厂商即可。',
@@ -209,6 +254,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
               text('SONILO_BASE_URL', 'Base URL', '默认 https://api.sonilo.com'),
             ] },
         ] },
+      SOUND_SETTINGS_GROUP,
     ],
   },
   {
@@ -234,7 +280,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
               + '工程只建立引用；浏览器运行时会上传托管副本。修改后重启应用生效。',
             fields: [
               directory('OPENCHATCUT_DATA_DIR', '默认工程位置', '应用默认数据目录',
-                '桌面端点击“选择目录”；也可手动输入绝对路径（可用 ~/ 开头）。清除后回到默认目录。'),
+                '桌面端选择目录后保存，确认迁移清单，再关闭工程库并重启迁移。清除后迁回默认目录。'),
+              directory('MEDIA_DIR', '媒体保存位置', '跟随默认工程位置',
+                '上传副本、兼容视频及生成素材保存在这里。引用原文件仍可能生成兼容文件；清除后跟随工程位置。'),
             ] },
           { key: 'storage/r2', vendor: 'r2', title: 'Cloudflare R2',
             note: '未配置时素材只存本机。配置后：每次上传同步写入 R2（桶保持私有，'
@@ -266,10 +314,22 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
                 '默认模板不带 ffmpeg；转码 / 抽帧类任务需自建含 ffmpeg 的模板并填其 ID。'),
             ] },
         ] },
-      { key: 'web', title: '网页抓取', hint: 'web_browser · 抓取网页内容供 Agent 参考。',
+      { key: 'web', title: '网页抓取', hint: 'web_browser · web_search · 网页检索与抓取（Keenable 免 Key）。',
+        route: WEB_SEARCH_PROVIDER_FIELD,
+        vendors: WEB_SEARCH_VENDORS,
+      },
+      { key: 'publish', title: '发布到社交平台', hint: 'publish_to_social · 把导出的成片发布到 TikTok、Instagram、YouTube 等平台。',
         vendors: [
-          { key: 'web/firecrawl', vendor: 'firecrawl', title: 'Firecrawl',
-            fields: [secret('FIRECRAWL_API_KEY', 'API Key')] },
+          { key: 'publish/upload-post', vendor: 'uploadpost', title: 'Upload-Post',
+            note: '一个 Key 发布到 TikTok、Instagram、YouTube、LinkedIn、Facebook、X、Threads、Pinterest、Bluesky。'
+              + '先在 Upload-Post 创建一个 Profile 并连接各平台账号，再把 Profile 名称填在下面。'
+              + 'Agent 发布前总会先预览平台、标题与视频，等你确认后才上传；YouTube 默认私密。',
+            fields: [
+              secret('UPLOAD_POST_API_KEY', 'API Key'),
+              text('UPLOAD_POST_PROFILE', 'Profile', undefined, '在 Upload-Post 控制台创建、已连接社交账号的 Profile 名称。'),
+              text('UPLOAD_POST_BASE_URL', 'Base URL', '默认 https://api.upload-post.com',
+                '自建 / 代理部署时填写自己的 Upload-Post 地址。'),
+            ] },
         ] },
     ],
   },
@@ -338,8 +398,7 @@ export function modelValue(status: KeyStatusResponse | null, name: string): stri
   return status?.models?.[name] ?? '';
 }
 
-/** provider page "Configured": All secrets in the page are configured (doubao = double keys);
- * Pages without secret (local disk) to see if any field has been set.*/
+/** provider page "Configured": Every secret field on the page is configured; */
 export function vendorConfigured(
   status: KeyStatusResponse | null,
   page: SettingsVendorPage,

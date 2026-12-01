@@ -124,6 +124,44 @@ try {
     assert.deepEqual(probed, ['master.mp4', 'voice.wav'], 'each file probed once; stills never');
   }
 
+  {
+    const { calls, seams, srt } = recorder();
+    const result = await exportJianyingDraft({
+      draftName: 'occ-verify',
+      draftsDir: DRAFTS,
+      fps: 30,
+      width: 1080,
+      height: 1920,
+      items: [
+        { kind: 'image', src: still, startFrame: 30, durationInFrames: 60, layer: 1, trackName: 'V2 配图' },
+        video(0, 120, { layer: 0, trackName: 'V1', srcInFrame: 15, volume: 0 }),
+        { kind: 'audio', src: voice, startFrame: 15, durationInFrames: 120, trackName: 'A1 背景音乐', volume: 0.07 },
+      ],
+      captions: [
+        { startMs: 1000, endMs: 2000, text: '测试字幕', trackName: '字幕' },
+        { startMs: 1250, endMs: 3000, text: '一二三四五六七八九十一二三四五六七八九十长句', trackName: '标题' },
+      ],
+    }, seams);
+    assert.deepEqual([result.addedVideos, result.addedAudios, result.captions, result.warnings], [2, 1, 2, []]);
+    const captionStyle = ['--font-size', '7.5', '--y', '-0.72', '--bg-color', '#000000',
+      '--bg-alpha', '0.8', '--bg-style', '1', '--bg-round-radius', '0.1',
+      '--bg-width', '0.14', '--bg-height', '0.14'];
+    assert.deepEqual(calls, [
+      ['init', 'occ-verify', '--width', '1080', '--height', '1920', ...STORE_FLAGS],
+      ['add-video', DRAFT, master, '0', '4.5', '--track-name', 'V1', ...STORE_FLAGS],
+      ['trim', DRAFT, 'seg-1', '0.5', '4', ...STORE_FLAGS],
+      ['volume', DRAFT, 'seg-1', '0', ...STORE_FLAGS],
+      ['add-video', DRAFT, still, '1', '2', '--track-name', 'V2 配图', ...STORE_FLAGS],
+      ['add-audio', DRAFT, voice, '0.5', '4', '--track-name', 'A1 背景音乐', '--volume', '0.07', ...STORE_FLAGS],
+      ['import-srt', DRAFT, calls.at(-2)![2]!, '--track-name', '字幕', ...captionStyle, ...STORE_FLAGS],
+      ['import-srt', DRAFT, calls.at(-1)![2]!, '--track-name', '标题', ...captionStyle, ...STORE_FLAGS],
+    ]);
+    assert.deepEqual(srt, [
+      '1\n00:00:01,000 --> 00:00:02,000\n测试字幕\n',
+      '1\n00:00:01,250 --> 00:00:03,000\n一二三四五六七八九十一二三四五六七八九十\n长句\n',
+    ]);
+  }
+
   // ── a window never reads past the end of its file ─────────────────────────────
   {
     // Frame counts are rounded, so a clip "to the end" can overshoot its file by
@@ -223,6 +261,73 @@ try {
       ['add-video', DRAFT, master, '1', '1', ...STORE_FLAGS],
     ]);
     assert.deepEqual([result.addedVideos, result.warnings], [2, []]);
+  }
+
+  // ── the store: the app's default on this platform, or the directory given ────
+  {
+    // capcut-cli 0.26 draftDirCandidates(): %LOCALAPPDATA% on Windows (HOME is
+    // usually unset there), ~/Movies on macOS. #160 wrote Windows drafts to
+    // $HOME/Movies/CapCut/… and sent the macOS JianYing path from the dialog.
+    const windows = { platform: 'win32' as const, env: { LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' }, home: 'C:\\Users\\me' };
+    const mac = { platform: 'darwin' as const, env: {}, home: '/Users/me' };
+    const cases = [
+      // No store named (the agent tool, `occ export jianying`): CapCut's.
+      [windows, {}, 'C:\\Users\\me\\AppData\\Local\\CapCut\\User Data\\Projects\\com.lveditor.draft'],
+      [windows, { store: 'jianying' }, 'C:\\Users\\me\\AppData\\Local\\JianyingPro\\User Data\\Projects\\com.lveditor.draft'],
+      [{ ...windows, env: { USERPROFILE: 'D:\\Profiles\\me' } }, { store: 'capcut' },
+        'D:\\Profiles\\me\\AppData\\Local\\CapCut\\User Data\\Projects\\com.lveditor.draft'],
+      [{ ...windows, env: {} }, { store: 'jianying' }, 'C:\\Users\\me\\AppData\\Local\\JianyingPro\\User Data\\Projects\\com.lveditor.draft'],
+      [mac, { store: 'capcut' }, '/Users/me/Movies/CapCut/User Data/Projects/com.lveditor.draft'],
+      [mac, { store: 'jianying' }, '/Users/me/Movies/JianyingPro/User Data/Projects/com.lveditor.draft'],
+      // The body is untrusted JSON: a store it does not know is CapCut's.
+      [mac, JSON.parse('{"store":"custom"}'), '/Users/me/Movies/CapCut/User Data/Projects/com.lveditor.draft'],
+    ] as const;
+    for (const [host, target, expected] of cases) {
+      const { calls, seams } = recorder();
+      await exportJianyingDraft({ draftName: 'occ-verify', ...target, fps: 30, items: [video(0, 30)] }, { ...seams, ...host });
+      assert.deepEqual(calls[0], ['init', 'occ-verify', '--jianying', '--force-write', '--drafts', expected],
+        `${host.platform} ${target.store ?? 'default'} store`);
+    }
+    // A directory given (the custom store, the tool's draftsDir, --out-dir) wins.
+    for (const [host, draftsDir, expected] of [
+      [mac, ' ~/Drafts ', '/Users/me/Drafts'],
+      [windows, '~\\Drafts', 'C:\\Users\\me\\Drafts'],
+      [windows, 'D:\\CapCut Drafts', 'D:\\CapCut Drafts'],
+    ] as const) {
+      const { calls, seams } = recorder();
+      await exportJianyingDraft({ draftName: 'occ-verify', store: 'jianying', draftsDir, fps: 30, items: [video(0, 30)] }, { ...seams, ...host });
+      assert.equal(calls[0]!.at(-1), expected);
+    }
+  }
+
+  // ── a draft name Windows cannot use as a folder follows the file-name rule ───
+  {
+    const name = 'a<b>c:d"e|f?g*h\ni & 100%';
+    const onWindows = recorder();
+    const result = await exportJianyingDraft({ draftName: name, draftsDir: DRAFTS, fps: 30, items: [video(0, 30)] },
+      { ...onWindows.seams, platform: 'win32' });
+    assert.equal(result.draftName, 'a_b_c_d_e_f_g_h_i & 100%', 'what Windows forbids is replaced; & and % are legal');
+    assert.deepEqual(onWindows.calls[0], ['init', 'a_b_c_d_e_f_g_h_i & 100%', ...STORE_FLAGS]);
+    const onMac = recorder();
+    await exportJianyingDraft({ draftName: name, draftsDir: DRAFTS, fps: 30, items: [video(0, 30)] }, { ...onMac.seams, platform: 'darwin' });
+    assert.equal(onMac.calls[0]![1], name, 'macOS names are unchanged');
+  }
+
+  // ── Win32 paths drop a trailing dot/space and reserve device names ───────────
+  {
+    const windowsName = async (draftName: string): Promise<string> => {
+      const onWindows = recorder();
+      const result = await exportJianyingDraft({ draftName, draftsDir: DRAFTS, fps: 30, items: [video(0, 30)] },
+        { ...onWindows.seams, platform: 'win32' });
+      return result.draftName;
+    };
+    assert.equal(await windowsName('Final cut.'), 'Final cut', 'a trailing dot is dropped');
+    assert.equal(await windowsName('CON'), '_CON', 'a device name gets a prefix');
+    assert.equal(await windowsName('nul.draft'), '_nul.draft', 'a device name with an extension too');
+    assert.equal(await windowsName(`${'x'.repeat(59)} tail`), 'x'.repeat(59), 'no trailing space after the cut');
+    const onMac = recorder();
+    await exportJianyingDraft({ draftName: 'Final cut.', draftsDir: DRAFTS, fps: 30, items: [video(0, 30)] }, { ...onMac.seams, platform: 'darwin' });
+    assert.equal(onMac.calls[0]![1], 'Final cut.', 'macOS keeps the trailing dot');
   }
 
   // ── init failure and empty timelines stop before touching clips ──────────────

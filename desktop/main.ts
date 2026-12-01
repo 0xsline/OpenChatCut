@@ -34,6 +34,8 @@ import {
 import { getKey, setKeys } from '../server/keystore.ts';
 import { AGENT_PATH_IMPORT_CHANNEL } from '../shared/directory-import.ts';
 import { AGENT_LOCAL_MEDIA_CHANNEL } from '../shared/agent-local-media.ts';
+import { AGENT_LOCAL_TEXT_CHANNEL } from '../shared/agent-local-text.ts';
+import { readLocalTextFile } from '../server/agent-local-text.ts';
 import { browseLocalMedia } from '../server/agent-local-media.ts';
 import { modelCachePath } from '../shared/model-cache-path.ts';
 import { isTranscriptWindowPayload, TRANSCRIPT_WINDOW_CHANNELS, type TranscriptWindowPayload } from '../shared/transcript-window.ts';
@@ -72,6 +74,9 @@ import {
 import { runDesktopSmokeProbe } from './smoke-probe.ts';
 import { exitSmoke, installSmokeWatchdog } from './smoke-lifecycle.ts';
 import { runtimeProfile } from '../server/runtime-profile.ts';
+import { closeSqliteProjectStore } from '../server/storage/sqlite-store.ts';
+import { restartStorage } from './storage-restart-lifecycle.ts';
+import { onAcceptedShutdown } from './storage-restart.ts';
 import {
   applyWindowsGpuCrashFallback,
   installWindowsGpuCrashRecovery,
@@ -92,6 +97,7 @@ const SMOKE = process.env.CC_SMOKE === '1';
 const SMOKE_RENDER = process.env.CC_SMOKE_RENDER === '1';
 const SMOKE_TIMEOUT_MS = SMOKE_RENDER ? 240_000 : 90_000;
 let mainWindow: BrowserWindow | null = null;
+let directoryWatchForRestart: ReturnType<typeof installDirectoryWatchIpc> | undefined;
 
 type DesktopIpcHandler = Parameters<typeof ipcMain.handle>[1];
 
@@ -280,10 +286,12 @@ function registerDesktopHandlers(trustedOrigin: string): void {
     if (!isTranscriptWindowPayload(value)) throw new Error('invalid transcript window payload');
     openTranscriptWindow(value);
   }));
-  ipcMain.handle('openchatcut:window-action', trustedDesktopHandler(trustedOrigin, (event, action: unknown) => {
+  ipcMain.handle('openchatcut:window-action', trustedDesktopHandler(trustedOrigin, async (event, action: unknown) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win || typeof action !== 'string') return;
-    if (action === 'close') win.close();
+    if (action === 'restart-storage') {
+      await restartStorage(app, BrowserWindow.getAllWindows(), directoryWatchForRestart);
+    } else if (action === 'close') win.close();
     else if (action === 'minimize') win.minimize();
     else if (action === 'toggle-maximize') {
       if (win.isMaximized()) win.unmaximize();
@@ -359,9 +367,11 @@ async function boot(): Promise<void> {
       platform: process.platform,
     }),
   });
-  installDirectoryWatchIpc(origin);
+  directoryWatchForRestart = installDirectoryWatchIpc(origin);
   ipcMain.handle(AGENT_LOCAL_MEDIA_CHANNEL, trustedDesktopHandler(origin,
     async (_event, request: unknown) => browseLocalMedia(request)));
+  ipcMain.handle(AGENT_LOCAL_TEXT_CHANNEL, trustedDesktopHandler(origin,
+    async (_event, request: unknown) => readLocalTextFile(request)));
   ipcMain.handle(AGENT_PATH_IMPORT_CHANNEL, trustedDesktopHandler(origin, async (event, request: unknown) => {
     const value = request as { paths?: unknown; projectId?: unknown; knownHashes?: unknown };
     const paths = Array.isArray(value?.paths)
@@ -397,7 +407,7 @@ async function boot(): Promise<void> {
     modelCachePath(app.getPath('home')),
     hardware,
   );
-  app.once('before-quit', () => desktopInference.dispose());
+  onAcceptedShutdown(app, () => desktopInference.dispose(), (error) => console.error('[desktop] inference shutdown failed:', error));
   console.log(`[desktop] ${devOrigin ? 'live source' : 'embedded server'} at ${origin}`);
 
   // A UI_SCALE saved before the shipped base changed is rebased once, so the window
@@ -450,7 +460,8 @@ async function boot(): Promise<void> {
 
 app.on('window-all-closed', () => app.quit());
 
-const hasSingleInstanceLock = requestProfileScopedSingleInstanceLock(app, runtimeProfile());
+onAcceptedShutdown(app, closeSqliteProjectStore, (error) => console.error('[desktop] project store shutdown failed:', error));
+const hasSingleInstanceLock = app.hasSingleInstanceLock() || requestProfileScopedSingleInstanceLock(app, runtimeProfile());
 if (!hasSingleInstanceLock) {
   app.quit();
 } else {

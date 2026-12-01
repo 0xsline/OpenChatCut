@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { theme } from '../../theme';
 import { t, useT } from '../../i18n/locale';
+import { storageErrorMessage } from './storageErrorMessage';
 import { Icon } from '../icons';
 import { VendorIcon } from './vendorIcons';
 import { applyLiveCaps, applyLiveKeyStatus, applyLiveModels } from '../../agent/capabilities';
@@ -81,7 +82,11 @@ function useKeyStatus(): {
 /** Keep runtime transcription preferences in sync with server-saved settings. */
 function syncTranscriptionPreferences(models: Record<string, string>): void {
   try {
-    localStorage.setItem(TRANSCRIPTION_LANGUAGE_KEY, models.TRANSCRIPTION_LANGUAGE?.trim() || 'zh');
+    // Only a real server value becomes an explicit preference. An unset server
+    // setting keeps following the app locale, so clear any stale stored value.
+    const language = models.TRANSCRIPTION_LANGUAGE?.trim();
+    if (language) localStorage.setItem(TRANSCRIPTION_LANGUAGE_KEY, language);
+    else localStorage.removeItem(TRANSCRIPTION_LANGUAGE_KEY);
     localStorage.setItem(
       TRANSCRIPTION_DIARIZATION_KEY,
       models.TRANSCRIPTION_DIARIZATION === '0' ? '0' : '1',
@@ -90,7 +95,7 @@ function syncTranscriptionPreferences(models: Record<string, string>): void {
     // Best-effort; runtime language and diarization defaults remain in effect.
   }
   const provider = models.PREFERRED_TRANSCRIPTION_PROVIDER;
-  setPreferredTranscriptionProvider(isTranscriptionProviderId(provider) ? provider : 'assemblyai');
+  setPreferredTranscriptionProvider(isTranscriptionProviderId(provider) ? provider : 'local');
   const ingest = models.AUTO_TRANSCRIBE_INGEST;
   if (ingest === 'off' || ingest === 'local' || ingest === 'all') setAutoTranscribeIngest(ingest);
 }
@@ -117,17 +122,27 @@ function useSaveKeys(values: Values, onSaved: (next: KeyStatusResponse) => void)
     if (Object.keys(patch).length === 0) { setMsg(t('没有改动')); return; }
     setSaving(true); setError(null); setMsg(null);
     try {
+      if (window.openChatCutDesktop && ('OPENCHATCUT_DATA_DIR' in patch || 'MEDIA_DIR' in patch)) {
+        const response = await fetch('/api/keys/storage/preview', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
+        });
+        const preview = await response.json() as { destination: string; destinationMedia: string; files: number; bytes: number; error?: string };
+        if (!response.ok) throw new Error(preview.error || t('无法准备迁移'));
+        if (!window.confirm(t('保存迁移任务？\n工程目录：{data}\n媒体目录：{media}\n将复制 {count} 个必要文件，约 {size} GiB。\n随后点击“关闭工程库并重启迁移”执行，原目录会保留。', {
+          data: preview.destination, media: preview.destinationMedia, count: preview.files, size: (preview.bytes / 2 ** 30).toFixed(2),
+        }))) return;
+      }
       const res = await fetch('/api/keys', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
       });
       const body = await res.json().catch(() => ({})) as Partial<KeyStatusResponse> & { error?: string };
       if (!res.ok) throw new Error(body.error || t('保存失败 ({n})', { n: res.status }));
       onSaved(body as KeyStatusResponse);
-      // A storage-folder change is copied immediately but only used on the next
-      // launch, so saying "saved" alone would look like nothing happened.
-      setMsg(body.restartRequired ? t('已保存 · 重启应用后新的工程存储目录才会生效') : savedMessage());
+      // Desktop storage changes are queued for the next startup, before the
+      // project database opens; surface the explicit restart action.
+      setMsg(body.restartRequired ? t('已保存迁移任务 · 请在存储设置中关闭工程库并重启迁移') : savedMessage());
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(storageErrorMessage(err instanceof Error ? err.message : String(err)));
     } finally {
       setSaving(false);
     }

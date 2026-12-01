@@ -10,61 +10,47 @@ import {
   type EditorBinding,
   type ExternalCallTerminalOutcome,
   type ExternalToolSchema,
+  type QueuedCall,
+  type ExternalEditorCall,
+  type ExternalEditorCancellation,
 } from './broker-types.ts';
 import { waitForBrokerWake, wakeBrokerWaiters } from './broker-waiters.ts';
-import { EditSessionOwnershipRegistry } from './edit-session-ownership.ts';
+import { MAX_TIMEOUT_MS, externalToolTimeoutMs, terminalMessage } from './broker-timeouts.ts';
+import { EditSessionOwnershipRegistry, type EditSessionOwnerLiveness } from './edit-session-ownership.ts';
 
 export { ExternalEditorCallError } from './broker-types.ts';
+export type { ExternalEditorCall, ExternalEditorCancellation } from './broker-types.ts';
 export type {
   EditorBinding,
   ExternalCallTerminalOutcome,
   ExternalToolSchema,
 } from './broker-types.ts';
 
-interface QueuedCall {
-  id: string;
-  ownerId: string;
-  binding: EditorBinding;
-  name: string;
-  arguments: Record<string, unknown>;
-  state: 'queued' | 'in_flight';
-  allowRevisionDrift: boolean;
-  deadline: number;
-  resolve: (value: unknown) => void;
-  reject: (error: ExternalEditorCallError) => void;
-  timer: ReturnType<typeof setTimeout>;
-}
-
-export interface ExternalEditorCall {
-  id: string;
-  name: string;
-  arguments: Record<string, unknown>;
-  binding: EditorBinding;
-}
-
-export interface ExternalEditorCancellation {
-  id: string;
-  outcome: Exclude<ExternalCallTerminalOutcome, 'applied'>;
-  message: string;
-  /** Legacy field accepted by older editors. New brokers preserve orphaned drafts for recovery. */
-  ownerGone?: string[];
-}
-
 /** Total time a single editor long-poll waits for an incoming call. */
 const EDITOR_POLL_BUDGET_MS = 25_000;
 /** Refresh the editor registration before the online lease can expire. */
 const EDITOR_POLL_REFRESH_MS = 8_000;
-const DEFAULT_TIMEOUT_MS = 180_000;
-const MAX_TIMEOUT_MS = 600_000;
 const queues = new Map<string, QueuedCall[]>();
 const pending = new Map<string, QueuedCall>();
 const waiters = new Map<string, Set<() => void>>();
 const sessionOwnership = new EditSessionOwnershipRegistry();
+let ownerTransportLive: EditSessionOwnerLiveness = () => true;
+sessionOwnership.setOwnerLiveness((ownerId, claimantId) =>
+  // An owner with a call still queued or running is present by definition.
+  [...pending.values()].some((call) => call.ownerId === ownerId)
+  || ownerTransportLive(ownerId, claimantId));
+
+/**
+ * Installed by the MCP transport layer, which knows when each transport was
+ * last used and which client opened it.
+ */
+export function setEditSessionOwnerLiveness(liveness: EditSessionOwnerLiveness): void {
+  ownerTransportLive = liveness;
+}
 const cancellationQueues = new Map<string, ExternalEditorCancellation[]>();
 const cancellationWaiters = new Map<string, Set<() => void>>();
 
 const editorKey = (projectId: string, editorInstanceId: string) => `${projectId}\u0000${editorInstanceId}`;
-
 
 function removeQueuedCall(call: QueuedCall): void {
   if (call.state !== 'queued') return;
@@ -86,16 +72,6 @@ function enqueueCancellation(
   wakeBrokerWaiters(cancellationWaiters, key);
 }
 
-function terminalMessage(value: unknown): string {
-  if (typeof value === 'string') return value;
-  try {
-    const encoded = JSON.stringify(value);
-    if (encoded !== undefined) return encoded;
-  } catch {
-    // Fall through to a representation that cannot strand the promise.
-  }
-  return String(value);
-}
 
 function finishCall(
   call: QueuedCall,
@@ -108,7 +84,12 @@ function finishCall(
   removeQueuedCall(call);
   wakeBrokerWaiters(waiters, call.binding.projectId);
   if (outcome === 'applied') {
-    call.resolve(sessionOwnership.finishApplied(call, value));
+    try {
+      call.resolve(sessionOwnership.finishApplied(call, value));
+    } catch (error) {
+      call.reject(error instanceof ExternalEditorCallError
+        ? error : new ExternalEditorCallError('failed', terminalMessage(error)));
+    }
     return true;
   }
   sessionOwnership.releaseRecovery(call);
@@ -287,13 +268,34 @@ function requireCurrentBinding(
   );
 }
 
+
+function timeoutMessage(call: QueuedCall): string {
+  if (call.state === 'in_flight') {
+    const ran = Math.round((Date.now() - (call.dispatchedAt ?? Date.now())) / 1000);
+    return `OpenChatCut tool ${call.name} timed out after running ${ran}s in the editor. `
+      + 'The call was cancelled and the editor released it; retry it or check get_edit_session.';
+  }
+  const busy = [...pending.values()]
+    .filter((other) => other !== call
+      && other.state === 'in_flight'
+      && other.binding.projectId === call.binding.projectId)
+    .map((other) => `${other.name} (${Math.round((Date.now() - (other.dispatchedAt ?? Date.now())) / 1000)}s)`);
+  return `OpenChatCut tool ${call.name} timed out before the editor picked it up`
+    + (busy.length ? `; the editor was busy with ${busy.join(', ')}.` : '; no editor polled for it — is the project open in the editor?')
+    + ' Retry the call.';
+}
+
 export function invokeEditorTool(
   ownerId: string,
   binding: EditorBinding,
   name: string,
   args: Record<string, unknown>,
-  timeoutMs = DEFAULT_TIMEOUT_MS,
+  timeoutMs = externalToolTimeoutMs(name),
+  signal?: AbortSignal,
 ): Promise<unknown> {
+  if (signal?.aborted) {
+    return Promise.reject(new ExternalEditorCallError('cancelled', `OpenChatCut tool ${name} was cancelled by the MCP client.`));
+  }
   const allowRevisionDrift = name === 'get_edit_session';
   const recoveryTool = name === 'list_edit_sessions' || name === 'recover_edit_session';
   const ownsSession = name !== 'begin_edit_session' && !recoveryTool && 'editSessionId' in args;
@@ -321,14 +323,15 @@ export function invokeEditorTool(
       resolve,
       reject,
       timer: setTimeout(() => {
-        finishCall(
-          call,
-          'cancelled',
-          `OpenChatCut tool ${name} timed out before a terminal result was received.`,
-          true,
-        );
+        finishCall(call, 'cancelled', timeoutMessage(call), true);
       }, deadline - Date.now()),
     };
+    // A client that gives up (request timeout or notifications/cancelled) must
+    // release the call too; otherwise it keeps running in the editor and every
+    // retry piles up behind it.
+    signal?.addEventListener('abort', () => {
+      finishCall(call, 'cancelled', `OpenChatCut tool ${name} was cancelled by the MCP client.`, true);
+    }, { once: true });
     const queue = queues.get(binding.projectId) ?? [];
     queue.push(call);
     queues.set(binding.projectId, queue);
@@ -359,6 +362,7 @@ function takeNextCall(projectId: string, binding: EditorBinding): QueuedCall | u
       continue;
     }
     call.state = 'in_flight';
+    call.dispatchedAt = Date.now();
     if (!queue.length) queues.delete(projectId);
     return call;
   }
@@ -468,6 +472,11 @@ export function cancelEditorCallsForOwner(
 ): number {
   sessionOwnership.disconnectOwner(ownerId);
   return cancelCalls((call) => call.ownerId === ownerId, outcome, message);
+}
+
+export function orphanStaleEditorSessions(ownerId: string, binding: EditorBinding): void {
+  sessionOwnership.orphanStaleOwnedSessions(ownerId, binding);
+  cancelCalls((call) => call.ownerId === ownerId && !sameBinding(call.binding, binding), 'stale', 'MCP editor binding changed.');
 }
 
 export function pendingEditorCallsForTest(ownerId?: string): Array<{

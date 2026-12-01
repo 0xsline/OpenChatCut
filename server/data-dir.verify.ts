@@ -1,12 +1,12 @@
 // checks:data-dir pure logic - path expansion, the pointer file round trip and its
-// degradation, the writability probe, and relocation safety. Every case runs inside a
+// fail-closed validation, the writability probe, and relocation safety. Every case runs inside a
 // temporary fixture home: nothing reads the developer's real storage root, and no
 // network request exists in this file.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   checkDataDir,
   dataDirPointerPath,
@@ -19,7 +19,7 @@ import {
   writeDataDirPointer,
 } from './data-dir.ts';
 
-const fixture = await mkdtemp(join(tmpdir(), 'openchatcut-data-dir-'));
+const fixture = await mkdtemp(join(fileURLToPath(new URL('../../', import.meta.url)), 'openchatcut-data-dir-'));
 try {
   const home = join(fixture, 'home');
   await mkdir(home, { recursive: true });
@@ -50,17 +50,16 @@ try {
   assert.equal(readDataDirPointer(home), null);
   await writeDataDirPointer(null, home);
 
-  // 3. A damaged pointer degrades to the default root instead of blocking startup:
-  // startup resolves the profile synchronously and has nowhere to report an error.
+  // 3. A damaged authoritative pointer must not open an old/default library.
   const pointer = dataDirPointerPath(home);
   await writeFile(pointer, 'not json at all');
-  assert.equal(readDataDirPointer(home), null);
+  assert.throws(() => readDataDirPointer(home), /指针损坏/);
   await writeFile(pointer, JSON.stringify({ version: 1 }));
-  assert.equal(readDataDirPointer(home), null);
+  assert.throws(() => readDataDirPointer(home), /指针损坏/);
   await writeFile(pointer, JSON.stringify({ version: 1, dataDir: 42 }));
-  assert.equal(readDataDirPointer(home), null);
+  assert.throws(() => readDataDirPointer(home), /指针损坏/);
   await writeFile(pointer, JSON.stringify({ version: 1, dataDir: 'relative/saves' }));
-  assert.equal(readDataDirPointer(home), null);
+  assert.throws(() => readDataDirPointer(home), /指针损坏/);
   await writeFile(pointer, JSON.stringify({ version: 1, dataDir: '~/Saves' }));
   assert.equal(readDataDirPointer(home), join(home, 'Saves'));
   await writeDataDirPointer(null, home);
@@ -97,14 +96,22 @@ try {
   await writeFile(join(source, 'project-store-v1', 'projects.json'), '[]');
   await writeFile(join(source, 'deleted-projects-v1.json'), '{}');
   await writeFile(join(source, 'export-cache.log'), 'regenerated, stays behind');
+  // The Upload-Post publish record: an ambiguous publish lost here could be sent again after restart.
+  const publishRecord = JSON.stringify({ 'ocut-0123456789abcdef0123456789abcdef': { state: 'ambiguous', at: 1 } });
+  await writeFile(join(source, 'upload-post-publishes.json'), publishRecord);
 
   const logs: string[] = [];
   const destination = join(fixture, 'destination');
   assert.deepEqual(
     await relocateDataDir(source, destination, (msg) => logs.push(msg), false),
-    { copiedEntries: 2 },
+    { copiedEntries: 3 },
   );
   assert.equal(await readFile(join(destination, 'project-store-v1', 'projects.json'), 'utf8'), '[]');
+  assert.equal(
+    await readFile(join(destination, 'upload-post-publishes.json'), 'utf8'),
+    publishRecord,
+    'the duplicate-publish record travels with the root',
+  );
   assert.ok(existsSync(join(source, 'project-store-v1', 'projects.json')), 'the source is kept intact');
   assert.equal(existsSync(join(destination, 'export-cache.log')), false, 'regenerated files are not carried over');
   assert.deepEqual(
@@ -148,7 +155,7 @@ try {
   await writeFile(join(resumed, 'project-store-v1.incoming', 'half.json'), 'truncated');
   assert.deepEqual(
     await relocateDataDir(source, resumed, () => undefined, false),
-    { copiedEntries: 2 },
+    { copiedEntries: 3 },
   );
   assert.equal(
     await readFile(join(resumed, 'project-store-v1', 'projects.json'), 'utf8'),
@@ -172,6 +179,36 @@ try {
   assert.deepEqual(again, { copiedEntries: 0 });
   assert.equal(await readFile(join(destination, 'deleted-projects-v1.json'), 'utf8'), 'newer, must win');
   assert.ok(logs.some((msg) => msg.includes('skipped')), 'a skipped entry is reported, never silent');
+
+  // Publish histories are the exception: both roots' tombstones must survive.
+  const ledgerName = 'upload-post-publishes.json';
+  const sourceOnly = 'ocut-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const targetOnly = 'ocut-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+  const shared = 'ocut-cccccccccccccccccccccccccccccccc';
+  await writeFile(join(source, ledgerName), JSON.stringify({
+    [sourceOnly]: { state: 'ambiguous', at: 1 },
+    [shared]: { state: 'accepted', at: 2 },
+  }));
+  await writeFile(join(destination, ledgerName), JSON.stringify({
+    [targetOnly]: { state: 'sending', at: 3 },
+    [shared]: { state: 'rejected', at: 4 },
+  }));
+  assert.deepEqual(await relocateDataDir(source, destination, () => undefined, false), { copiedEntries: 1 });
+  const merged = JSON.parse(await readFile(join(destination, ledgerName), 'utf8'));
+  assert.deepEqual(merged, {
+    [targetOnly]: { state: 'sending', at: 3 },
+    [shared]: { state: 'accepted', at: 2 },
+    [sourceOnly]: { state: 'ambiguous', at: 1 },
+  }, 'relocation unions dedup history and never changes an accepted upload into a retryable rejection');
+  assert.deepEqual(await relocateDataDir(source, destination, () => undefined, false), { copiedEntries: 0 });
+  await relocateDataDir(destination, source, () => undefined, false);
+  assert.deepEqual(JSON.parse(await readFile(join(source, ledgerName), 'utf8')), merged, 'moving back keeps both histories');
+  await writeFile(join(destination, ledgerName), JSON.stringify({ [shared]: null }));
+  await assert.rejects(
+    relocateDataDir(source, destination, () => undefined, false),
+    /invalid publish record/,
+    'a damaged destination ledger refuses relocation instead of silently discarding protection',
+  );
 
   // 7. Creating the root up front is idempotent, so a first run never races a first write.
   const eager = join(fixture, 'eager', 'nested');

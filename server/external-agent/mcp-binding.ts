@@ -5,6 +5,7 @@ import {
   editorBindingIdentityMatches,
   editorBindingMatches,
   ExternalEditorCallError,
+  orphanStaleEditorSessions,
   type EditorBinding,
 } from './broker.ts';
 import { sameEditorIdentity } from './broker-registry.ts';
@@ -55,13 +56,46 @@ export function markMcpSessionStale(session: McpBindingSession, message: string)
   if (session.id) cancelEditorCallsForOwner(session.id, 'stale', message);
 }
 
+/**
+ * Re-bind to the editor that currently serves the session's project — exactly
+ * what an explicit target_project would do. Used when the editor reloaded or
+ * was replaced, so an agent is not stranded on a stale binding that only a
+ * manual reconnect could clear.
+ */
+function rebindToCurrentEditor(session: McpBindingSession): EditorBinding | null {
+  const projectId = session.binding?.projectId;
+  if (!projectId) return null;
+  const current = editorBinding(projectId);
+  if (!current || !editorBindingMatches(current)) return null;
+  if (session.id) orphanStaleEditorSessions(session.id, current);
+  session.binding = current;
+  session.staleReason = null;
+  return current;
+}
+
+function editorReplacedMessage(projectId: string): string {
+  return `The OpenChatCut editor for project ${projectId} reloaded or changed, so this MCP session was re-bound to it automatically. `
+    + 'Edit sessions started before that are now orphaned: call list_edit_sessions, then recover_edit_session '
+    + 'with action "resume" (or "discard"), and retry this call.';
+}
+
 export function validateBrowserBinding(
   session: McpBindingSession,
   allowRevisionDrift = false,
   adoptSameIdentity = true,
   requireSameRevisionForAdopt = false,
 ): EditorBinding | null {
-  if (session.staleReason) throw new ExternalEditorCallError('stale', session.staleReason);
+  if (session.staleReason) {
+    // A stale binding is no longer terminal: once an editor serves the project
+    // again, ordinary calls re-bind themselves instead of failing forever.
+    if (!adoptSameIdentity || !rebindToCurrentEditor(session)) {
+      throw new ExternalEditorCallError('stale', session.staleReason);
+    }
+    if (requireSameRevisionForAdopt) {
+      throw new ExternalEditorCallError('stale', editorReplacedMessage(session.binding!.projectId));
+    }
+    return session.binding;
+  }
   if (!session.binding) return null;
   const matches = allowRevisionDrift
     ? editorBindingIdentityMatches(session.binding)
@@ -70,18 +104,25 @@ export function validateBrowserBinding(
   // A same-editor revision advance between bind and an editor tool call (an
   // autosave landing, a tool settle syncing the registry) is a legitimate
   // progression, not a stale takeover: re-bind to the registry's current
-  // snapshot instead of poisoning the whole session. Control/status tools keep
-  // the strict check so a replaced binding is still reported as stale there.
+  // snapshot. Explicit edit-session calls retain their revision guard.
   const current = editorBinding(session.binding.projectId);
   if (adoptSameIdentity
     && current
     && sameEditorIdentity(current, session.binding)
     && (!requireSameRevisionForAdopt || current.baseRevision === session.binding.baseRevision)
     && editorBindingMatches(current)) {
+    if (session.id) orphanStaleEditorSessions(session.id, current);
     session.binding = current;
     return current;
   }
-  const message = `MCP session binding for project ${session.binding.projectId} is stale. Re-initialize the MCP session.`;
+  const projectId = session.binding.projectId;
+  if (adoptSameIdentity && rebindToCurrentEditor(session)) {
+    if (requireSameRevisionForAdopt) {
+      throw new ExternalEditorCallError('stale', editorReplacedMessage(projectId));
+    }
+    return session.binding;
+  }
+  const message = `MCP session binding for project ${projectId} is stale. Call target_project with the same project id to reconnect; old edit sessions still require explicit recovery.`;
   markMcpSessionStale(session, message);
   throw new ExternalEditorCallError('stale', message);
 }
@@ -140,10 +181,31 @@ export async function targetMcpProject(
       `This MCP session is bound to project ${currentProjectId}; it cannot operate project ${projectId}.`,
     );
   }
-  if (session.binding) return validateBrowserBinding(session)!;
+  if (session.binding) {
+    const browser = editorBinding(projectId);
+    if (!browser || !editorBindingMatches(browser)) {
+      throw new ExternalEditorCallError('rejected', `Project ${projectId} is not open in a connected OpenChatCut editor.`);
+    }
+    if (session.id) orphanStaleEditorSessions(session.id, browser);
+    session.binding = browser;
+    session.staleReason = null;
+    return browser;
+  }
   if (session.offline) {
-    await validateOfflineBinding(session);
-    return session.offline.binding();
+    try {
+      await validateOfflineBinding(session);
+      return session.offline.binding();
+    } catch (error) {
+      if (!(error instanceof ExternalEditorCallError) || error.outcome !== 'stale') throw error;
+      // A stale offline runtime (lease expired, or a browser took the project) used to
+      // wedge the whole MCP transport: every later call repeated "Start a new MCP
+      // session". The stale draft never wrote anything, so drop the runtime and rebind
+      // below (browser when an editor owns the project, otherwise a fresh offline claim).
+      const stale = session.offline;
+      session.offline = null;
+      session.staleReason = null;
+      await stale.dispose().catch(() => undefined);
+    }
   }
   const browser = editorBinding(projectId);
   if (browser && editorBindingMatches(browser)) {

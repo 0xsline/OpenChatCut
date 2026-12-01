@@ -9,6 +9,7 @@ interface ComposerPopoverProps {
   readonly anchor: HTMLElement | null;
   readonly className?: string;
   readonly ariaLabel?: string;
+  readonly role?: 'menu' | 'dialog';
 }
 
 function viewportBoundary(): PopoverRect {
@@ -23,6 +24,7 @@ export function ComposerPopover({
   width = 220,
   className,
   ariaLabel,
+  role = 'menu',
 }: ComposerPopoverProps) {
   const [box, setBox] = useState<ChatPopoverPlacement | null>(null);
 
@@ -64,7 +66,7 @@ export function ComposerPopover({
       <div className="cc-chat-popover-backdrop" onPointerDown={onClose} />
       <div
         className={`cc-chat-popover${className ? ` ${className}` : ''}`}
-        role="menu"
+        role={role}
         aria-label={ariaLabel}
         style={{
           left: box.left,

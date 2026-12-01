@@ -25,6 +25,7 @@ import { HIGHLIGHT_TOOL_NAMES, HIGHLIGHT_TOOL_SCHEMAS } from './tools/schemas/hi
 import { REFRAME_TOOL_NAMES, REFRAME_TOOL_SCHEMAS } from './tools/schemas/reframe-tools';
 import { EXPORT_TOOL_NAMES, EXPORT_TOOL_SCHEMAS } from './tools/schemas/export-tools';
 import { EXPORT_QA_TOOL_NAMES, EXPORT_QA_TOOL_SCHEMAS } from './tools/schemas/export-qa-tools';
+import { PUBLISH_TOOL_NAMES, PUBLISH_TOOL_SCHEMAS } from './tools/schemas/publish-tools';
 import { TEMPLATE_TOOL_NAMES, TEMPLATE_TOOL_SCHEMAS } from './tools/schemas/template-tools';
 import { LOUDNESS_TOOL_NAMES, LOUDNESS_TOOL_SCHEMAS } from './tools/schemas/loudness-tools';
 import { ISOLATE_VOICE_TOOL_NAMES, ISOLATE_VOICE_TOOL_SCHEMAS } from './tools/schemas/isolate-voice-tools';
@@ -48,6 +49,7 @@ import { PLUGIN_SKILL_TOOL_NAMES, PLUGIN_SKILL_TOOL_SCHEMAS } from './tools/sche
 import { RUN_CODE_TOOL_NAMES, RUN_CODE_TOOL_SCHEMAS } from './tools/schemas/run-code-tools';
 import { PROBE_TOOL_NAMES, PROBE_TOOL_SCHEMAS } from './tools/schemas/probe-tools';
 import { MULTICAM_TOOL_NAMES, MULTICAM_TOOL_SCHEMAS } from './tools/schemas/multicam-tools';
+import { LOCAL_TEXT_TOOL_NAMES, LOCAL_TEXT_TOOL_SCHEMAS } from './tools/schemas/local-text-tools';
 import { UNDO_TOOL_NAMES, UNDO_TOOL_SCHEMAS } from './tools/schemas/undo-tools';
 import { VERSION_TOOL_NAMES, VERSION_TOOL_SCHEMAS } from './tools/schemas/version-tools';
 import { LAYOUT_TOOL_NAMES, LAYOUT_TOOL_SCHEMAS } from './tools/schemas/layout-tools';
@@ -121,6 +123,8 @@ export const TOOL_SCHEMAS: AgentToolSchema[] = [
   ...EXPORT_TOOL_SCHEMAS,
   // Export QA: streams, duration, black/still frames, silence, peaks, and evidence frames around edit points.
   ...EXPORT_QA_TOOL_SCHEMAS,
+  // Social publishing: publish_to_social previews, then uploads a finished render via Upload-Post after user confirmation.
+  ...PUBLISH_TOOL_SCHEMAS,
   // Project templates: manage_template get/list_assets/apply installs a bundled MG and design style set.
   ...TEMPLATE_TOOL_SCHEMAS,
   // Loudness normalization: offline WebAudio analysis → per-clip gain through setItemVolume.
@@ -184,6 +188,7 @@ export const TOOL_SCHEMAS: AgentToolSchema[] = [
   // Cached Beat This + CLAP inspection, deterministic rhythm edit planning, and one-batch video splitting.
   ...MUSIC_INTELLIGENCE_TOOL_SCHEMAS,
   ...AGENT_PATH_IMPORT_SCHEMAS,
+  ...LOCAL_TEXT_TOOL_SCHEMAS,
   ...TIMELINE_IMPORT_TOOL_SCHEMAS,
   // Optional advisory review of multi-scene plans; it has no runtime enforcement role.
   ...SCENE_QUALITY_TOOL_SCHEMAS,
@@ -240,6 +245,7 @@ const EXECUTOR_GROUPS: ReadonlyArray<readonly [ReadonlySet<string>, ToolExecutor
   [REFRAME_TOOL_NAMES, async () => (await import('./tools/reframe-tools')).execReframeTool],
   [EXPORT_TOOL_NAMES, async () => (await import('./tools/export-tools')).execExportTool],
   [EXPORT_QA_TOOL_NAMES, async () => (await import('./tools/export-qa-tools')).execExportQaTool],
+  [PUBLISH_TOOL_NAMES, async () => (await import('./tools/publish-tools')).execPublishTool],
   [TEMPLATE_TOOL_NAMES, async () => (await import('./tools/template-tools')).execTemplateTool],
   [LOUDNESS_TOOL_NAMES, async () => (await import('./tools/loudness-tools')).execLoudnessTool],
   [ISOLATE_VOICE_TOOL_NAMES, async () => (await import('./tools/isolate-voice-tools')).execIsolateVoiceTool],
@@ -279,6 +285,7 @@ const EXECUTOR_GROUPS: ReadonlyArray<readonly [ReadonlySet<string>, ToolExecutor
   [AGENT_PATH_IMPORT_TOOL_NAMES, async () => (
     await import('./tools/agent-path-import-tools')
   ).execAgentPathImportTool],
+  [LOCAL_TEXT_TOOL_NAMES, async () => (await import('./tools/local-text-tools')).execLocalTextTool],
   [TIMELINE_IMPORT_TOOL_NAMES, async () => (
     await import('./tools/timeline-import-tools')
   ).execTimelineImportTool],

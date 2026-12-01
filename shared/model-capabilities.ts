@@ -1,5 +1,6 @@
 import modelsDevCatalog from '../assets/model-capabilities/models-dev.json' with { type: 'json' };
 import { LLM_PROVIDER_PRESETS, type LlmProvider } from './llm-providers.js';
+import { filterSelectableModels } from './model-retirements.js';
 
 export const MODEL_CAPABILITY_OVERRIDES_KEY = 'AGENT_MODEL_CAPABILITY_OVERRIDES';
 export type ModelBackend = 'api' | 'codex' | 'copilot' | 'claude-code';
@@ -87,19 +88,20 @@ const catalogProviders = modelsDevCatalog.providers as unknown as Partial<
   Record<LlmProvider, Readonly<Record<string, CatalogModel>>>
 >;
 
-/** The xAI subscription provider shares the xai catalog entries. */
-function catalogProviderId(provider: LlmProvider): LlmProvider {
+/** Subscription and gateway models reuse their known upstream catalog entries. */
+function catalogProviderId(provider: LlmProvider, modelId?: string): LlmProvider {
+  // Gateways with namespaced/custom ids (Cheaper Inference, OpenDesign Go) are
+  // resolved to the upstream provider that actually owns the model.
+  if ((provider === 'cheaperinference' || provider === 'opendesign-go' || provider === 'api-route') && modelId) {
+    const providers = [copilotProviderForModel(modelId), ...Object.keys(catalogProviders) as LlmProvider[]];
+    // Exact ids win over snapshot prefixes, including non-Copilot model families.
+    return providers.find((id) => catalogProviders[id]?.[modelId])
+      ?? providers.find((id) => Object.keys(catalogProviders[id] ?? {}).some((base) => modelId.startsWith(`${base}-`)))
+      ?? provider;
+  }
   return provider === 'xai-oauth' ? 'xai' : provider;
 }
 
-function catalogModelsForProvider(provider: LlmProvider): Readonly<Record<string, CatalogModel>> {
-  const catalog = catalogProviders[catalogProviderId(provider)] ?? {};
-  if (provider !== 'api-route') return catalog;
-  // API Route lists gpt-5.5, but the bundled models.dev snapshot predates its
-  // provider entry. Reuse the upstream model facts until that entry is synced.
-  const defaultModel = catalogProviders.openai?.['gpt-5.5'];
-  return defaultModel ? { 'gpt-5.5': defaultModel, ...catalog } : catalog;
-}
 
 type OverridePatch = Partial<Omit<ModelCapabilityOverride, keyof ModelIdentity>>;
 
@@ -251,8 +253,17 @@ export function listVisionModels(
   provider: LlmProvider,
   configuredModel?: string,
 ): readonly string[] {
-  const catalog = catalogModelsForProvider(provider);
-  const ids = Object.keys(catalog).filter((id) => (catalog[id]?.input ?? []).includes('image'));
+  if (provider === 'cheaperinference' || provider === 'opendesign-go') {
+    return configuredModel && resolveModelCapabilities({ backend: 'api', provider, modelId: configuredModel }).supportsImages.value
+      ? [configuredModel] : [];
+  }
+  const catalog = catalogProviders[catalogProviderId(provider, configuredModel ?? (provider === 'api-route' ? 'gpt-5.5' : undefined))] ?? {};
+  // The catalog still lists models the provider has shut down (models.dev has no
+  // deprecation field), so the picker list drops them; a configured retired
+  // model is appended below and therefore stays visible rather than vanishing.
+  const ids = filterSelectableModels(
+    Object.keys(catalog).filter((id) => (catalog[id]?.input ?? []).includes('image')),
+  );
   if (ids.length === 0 && provider !== 'ollama' && provider !== 'lmstudio') return [];
   if (configuredModel && !ids.includes(configuredModel)) return [...ids, configuredModel];
   return ids;
@@ -264,7 +275,7 @@ export function resolveModelCapabilities(
 ): ModelCapabilities {
   // Snapshot model ids (e.g. qwen3.7-plus-2026-05-26) share the base model's
   // catalog entry: match exact first, then the longest `base-` prefix.
-  const catalog = catalogModelsForProvider(identity.provider);
+  const catalog = catalogProviders[catalogProviderId(identity.provider, identity.modelId)] ?? {};
   const model = catalog[identity.modelId]
     ?? (() => {
       const snapshotBase = Object.keys(catalog)

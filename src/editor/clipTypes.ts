@@ -144,6 +144,13 @@ export interface TimelineItem extends TranscriptCarrier {
   templateId?: string;
   code?: string;
   props?: Record<string, unknown>;
+  /**
+   * Set on the pieces of a motion graphic that was split: the length of the whole design, which
+   * every piece plays a window of (starting at srcInFrame). Without it each piece restarted the
+   * animation from its intro and faded out at its own end, so a split showed the opening scene
+   * again instead of continuing. Absent on unsplit clips, which play from frame 0 as before.
+   */
+  designDurationInFrames?: number;
   /** natural box size the template designs against */
   width?: number;
   height?: number;
@@ -191,6 +198,14 @@ export interface TimelineItem extends TranscriptCarrier {
   /** Playback speed: 1 = normal, 2 = 2× faster. Retiming keeps the source span,
    * so durationInFrames scales by 1/rate. Applies to video/audio/sequence items. */
   playbackRate?: number;
+  /** Authoritative SOURCE-frame span that `playbackRate` changes must preserve.
+   * `durationInFrames` alone cannot carry it (a 90-frame span at 4× is 22.5 timeline
+   * frames), so re-deriving the span from the rounded duration on every speed step
+   * accumulated drift: one slider sweep up-and-back left the clip +3 frames.
+   * Only trusted while `round(speedSpan / playbackRate) === durationInFrames`, so a
+   * trim, split, slip or rate-stretch invalidates it and setSpeed falls back to one
+   * rounding of duration×rate. Absent on clips that never changed speed. */
+  speedSpan?: number;
   deletedWordIdx?: number[];
   /** text-only translation / correction variants of `transcript`. Each keys words
    * by their SOURCE index and carries only text — timing always comes from the

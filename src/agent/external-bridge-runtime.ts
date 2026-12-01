@@ -2,6 +2,7 @@ import type { AgentContext } from './context';
 import type { ProjectDoc } from '../editor/types';
 import {
   createExternalEditSession, ExternalEditSessionOutcomeError, finishExternalEditSession,
+  rebaseExternalEditSession,
   revisionOf, reviewExternalEditSession, type ExternalEditSession,
   type ExternalEditSessionTerminalStatus,
 } from './external-edit-session';
@@ -9,7 +10,6 @@ import { hydrateStoredExternalBridge } from './external-bridge-hydration';
 import {
   EXTERNAL_ACTIVE_STATUSES, externalSessionId, externalSessionInfo,
   findActiveExternalSession, storedExternalSession, throwIfExternalCallCancelled,
-  validateExternalBridgeBinding,
 } from './external-bridge-session';
 import { commitExternalProposal, type ExternalBridgePersistence } from './external-proposal-apply';
 import { DEFAULT_EXTERNAL_BRIDGE_PERSISTENCE, EXTERNAL_PROJECT_INDEX_WARNING } from './external-bridge-persistence-defaults';
@@ -17,20 +17,21 @@ import { ExternalApprovalGate } from './external-approval-gate';
 import { ExternalSessionRunLedger, invocationFromApproval } from './external-run-ledger';
 import { finalizeExternalSessionRun } from './external-run-terminal';
 import { validateExternalInvocation } from './external-tool-schemas';
+import {
+  bridgeBinding, requireEditSession, validateBridgeBinding, validateTerminalReadBinding, type BridgeValidationContext,
+} from './external-bridge-validation';
 import { executeTool } from './tools';
 import { isExternalGlobalReadTool, isExternalRealTool } from './external-tool-policy';
-import { isProposalStale, type Proposal } from './proposal';
+import { isProposalStale } from './proposal';
 import type { StoredExternalProposal } from '../persist/externalProposalStore';
-import { formatToolApprovalDetails, type ApprovalDetail } from './approval-details';
+import { formatToolApprovalDetails } from './approval-details';
 import { redactTextForAgentRuntime } from './runtime-artifact';
 import { effectiveToolInvocationArgs } from './execution-policy';
 import { executeExternalGlobalReadTool } from './external-global-read';
 import { discardOrphanedExternalSessions, executeExternalSessionRecovery } from './external-session-recovery';
-export interface ExternalProposalSnapshot { proposal: Proposal | null; stale: boolean }
-/** Confirmation request for a real-project tool (generation/export/import/…)
- * issued from an external session; the user decides in the OpenChatCut UI. */
-export interface ExternalGuardRequest { kind: 'real_tool_confirmation'; id: string; sessionId: string; tool: string; summary: string; details: readonly ApprovalDetail[]; argsDigest: string; operationId?: string }
-export interface ExternalBridgeBinding { projectId: string; editorInstanceId: string; baseRevision: string }
+import type { ExternalBridgeBinding, ExternalGuardRequest, ExternalProposalSnapshot } from './external-bridge-types';
+export type { ExternalBridgeBinding, ExternalGuardRequest, ExternalProposalSnapshot } from './external-bridge-types';
+
 export class ExternalBridgeRuntime {
   private sessions = new Map<string, ExternalEditSession>(); private terminalRevisions = new Map<string, string>();
   private sessionWarnings = new Map<string, string>(); private proposalSessionId: string | null = null;
@@ -51,11 +52,9 @@ export class ExternalBridgeRuntime {
   }
 
   binding(): ExternalBridgeBinding {
-    return {
-      projectId: this.projectId, editorInstanceId: this.editorInstanceId,
-      baseRevision: revisionOf(this.getContext().getDoc()),
-    };
+    return bridgeBinding(this.projectId, this.editorInstanceId, this.getContext);
   }
+
   async hydrate(pending: StoredExternalProposal | null): Promise<void> {
     this.reset();
     await hydrateStoredExternalBridge({
@@ -110,15 +109,16 @@ export class ExternalBridgeRuntime {
         requireSession: (sessionId) => this.requireSession(sessionId),
         discard: (session) => this.discard(session),
         markStale: (session) => this.markTerminal(session, 'stale'),
+        rebase: (session) => this.rebaseDraft(session),
       });
     }
     if (name === 'begin_edit_session') {
-      await this.validateBinding(binding);
+      await validateBridgeBinding(this.validationContext(), binding);
       throwIfExternalCallCancelled(signal);
-      return this.begin(invocationArgs.clientName, invocationArgs.approvalMode);
+      return this.begin(invocationArgs.clientName, invocationArgs.approvalMode, invocationArgs.reuseExisting);
     }
     if (isExternalGlobalReadTool(name)) {
-      await this.validateBinding(binding);
+      await validateBridgeBinding(this.validationContext(), binding);
       throwIfExternalCallCancelled(signal);
       return executeExternalGlobalReadTool(
         this.projectId, name, invocationArgs,
@@ -130,7 +130,7 @@ export class ExternalBridgeRuntime {
     const session = this.sessions.get(sessionId);
     if (name === 'discard_edit_session') {
       if (!session) {
-        await this.validateBinding(binding);
+        await validateBridgeBinding(this.validationContext(), binding);
         throw new ExternalEditSessionOutcomeError('rejected', `Unknown edit session ${sessionId}`);
       }
       throwIfExternalCallCancelled(signal);
@@ -138,14 +138,14 @@ export class ExternalBridgeRuntime {
     }
     if (name === 'get_edit_session') {
       if (!session) {
-        await this.validateBinding(binding);
+        await validateBridgeBinding(this.validationContext(), binding);
         throw new ExternalEditSessionOutcomeError('rejected', `Unknown edit session ${sessionId}`);
       }
       await this.validateTerminalReadBinding(binding, session);
       throwIfExternalCallCancelled(signal);
       return this.info(session);
     }
-    await this.validateBinding(binding);
+    await validateBridgeBinding(this.validationContext(), binding);
     throwIfExternalCallCancelled(signal);
     const requiredSession = session ?? this.requireSession(sessionId);
     if (name === 'review_edit_session') {
@@ -303,9 +303,12 @@ export class ExternalBridgeRuntime {
     await this.complete(session, 'rejected');
   }
 
-  private async begin(clientName: unknown, approvalMode: unknown): Promise<unknown> {
+  private async begin(clientName: unknown, approvalMode: unknown, reuseExisting?: unknown): Promise<unknown> {
     const active = findActiveExternalSession(this.sessions);
     if (active) {
+      if (reuseExisting === true) {
+        return this.info(active);
+      }
       throw new ExternalEditSessionOutcomeError(
         'rejected',
         'An edit session is already active. Call list_edit_sessions to inspect it before recovery or discard.',
@@ -359,6 +362,17 @@ export class ExternalBridgeRuntime {
     return this.info(reviewed);
   }
 
+  /** Rebase a drafting session onto the live project and persist its checkpoint. */
+  private async rebaseDraft(session: ExternalEditSession): Promise<ExternalEditSession | null> {
+    const rebased = rebaseExternalEditSession(session, this.getContext().getDoc());
+    const run = this.runs.get(session.id);
+    if (!rebased || !run || this.sessions.get(session.id) !== session) return null;
+    await this.persistence.saveExternalProposal(this.projectId,
+      storedExternalSession(rebased, 'drafting', undefined, run.runId));
+    this.sessions.set(session.id, rebased);
+    return rebased;
+  }
+
   private async discard(session: ExternalEditSession): Promise<unknown> {
     if (!EXTERNAL_ACTIVE_STATUSES.has(session.status)) return this.info(session);
     await this.markTerminal(session, 'cancelled');
@@ -380,48 +394,39 @@ export class ExternalBridgeRuntime {
       signal,
       markStale: () => this.markTerminal(session, 'stale'),
     });
+    // Session-management calls run concurrently with draft tools, so the draft
+    // may have been discarded, recovered or reviewed while this tool ran. Never
+    // write a late result back over a session that is no longer drafting.
+    const current = this.sessions.get(session.id);
+    if (current !== session || current.status !== 'drafting') {
+      throw new ExternalEditSessionOutcomeError(
+        'cancelled',
+        `Edit session ${session.id} changed while ${name} was running; its result was discarded.`,
+      );
+    }
     await this.persistence.saveExternalProposal(this.projectId,
       storedExternalSession(executed.session, 'drafting', undefined, run.runId));
     this.sessions.set(session.id, executed.session);
     return executed.result;
   }
 
-  private async validateTerminalReadBinding(
-    binding: ExternalBridgeBinding,
-    session: ExternalEditSession,
-  ): Promise<void> {
-    if (
-      binding.projectId !== this.projectId
-      || binding.editorInstanceId !== this.editorInstanceId
-    ) {
-      await this.validateBinding(binding);
-      return;
-    }
-    const currentRevision = revisionOf(this.getContext().getDoc());
-    if (binding.baseRevision === currentRevision) return;
-    if (
-      (session.status === 'applied' || session.status === 'rejected')
-      && this.terminalRevisions.get(session.id) === currentRevision
-    ) return;
-    await this.validateBinding(binding);
-  }
-
-  private validateBinding(binding: ExternalBridgeBinding): Promise<void> {
-    return validateExternalBridgeBinding({
-      binding,
+  private validationContext(): BridgeValidationContext {
+    return {
       projectId: this.projectId,
       editorInstanceId: this.editorInstanceId,
       sessions: this.sessions,
-      currentDoc: this.getContext().getDoc(),
+      currentDoc: () => this.getContext().getDoc(),
+      terminalRevision: (sessionId) => this.terminalRevisions.get(sessionId),
       markStale: (session) => this.markTerminal(session, 'stale'),
-    });
+    };
   }
+
+  private validateTerminalReadBinding(binding: ExternalBridgeBinding, session: ExternalEditSession): Promise<void> {
+    return validateTerminalReadBinding(this.validationContext(), binding, session);
+  }
+
   private requireSession(sessionId: string): ExternalEditSession {
-    const session = this.sessions.get(sessionId);
-    if (!session) {
-      throw new ExternalEditSessionOutcomeError('rejected', `Unknown edit session ${sessionId}`);
-    }
-    return session;
+    return requireEditSession(this.sessions, sessionId);
   }
 
   private requireRun(sessionId: string): ExternalSessionRunLedger {

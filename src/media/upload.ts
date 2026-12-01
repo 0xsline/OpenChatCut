@@ -12,6 +12,7 @@ import {
   type UploadedMediaLocation,
 } from './uploadResponse';
 import { uploadFile, type UploadProgress } from './uploadTransport';
+import type { NormalizationInfo } from '../../server/media-normalization-info';
 
 export { kindOf } from './mediaProbe';
 export type { MediaKind } from './mediaProbe';
@@ -20,12 +21,15 @@ export type { UploadProgress } from './uploadTransport';
 
 export interface ImportMediaHooks {
   onProgress?: UploadProgress;
+  /** Compatibility plan emitted before derivative creation; progress remains indeterminate during processing. */
+  onNormalization?: (status: MediaNormalizationStatus) => void;
   /**
    * Fired ASAP after metadata probe with a blob: URL so the pool/timeline can
    * preview while the multi-GB upload + optional normalize still runs.
-   * Same asset id is reused when the server path is ready.
+   * Same asset id is reused when the server path is ready. Durations are counted
+   * at `durationFps`, the rate the import started with; the project may have left it.
    */
-  onPlaceholder?: (asset: MediaAsset) => void;
+  onPlaceholder?: (asset: MediaAsset, durationFps: number) => void;
   /**
    * Fired as soon as master bytes hit /media/uploads — *before* video normalize.
    * Use to race-ahead extract-audio / ASR while normalize still runs.
@@ -46,8 +50,8 @@ export interface ImportMediaHooks {
   resolveCanonicalAsset?: (sourceContentHash: string, importingAssetId: string) => MediaAsset | undefined;
   /** Fired instead of onUploaded/onReady when an existing content-addressed master is reused. */
   onCanonical?: (asset: MediaAsset, duplicateAssetId: string) => void;
-  /** Fired once server path (post-normalize) is ready — same id as placeholder. */
-  onReady?: (asset: MediaAsset) => void;
+  /** Fired once server path (post-normalize) is ready — same id as placeholder, same `durationFps`. */
+  onReady?: (asset: MediaAsset, durationFps: number) => void;
 }
 
 function hooksOf(arg?: UploadProgress | ImportMediaHooks): ImportMediaHooks {
@@ -176,27 +180,62 @@ export function createMediaAssetsChatSeed(assets: MediaAsset[], nonce = Date.now
 
 const newId = () => (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `a_${Date.now()}`;
 
-/** Post-upload conditional compress (server ffmpeg). No-op for already-efficient sources. */
+export interface MediaNormalizationStatus extends NormalizationInfo {
+  readonly phase: 'planned' | 'ready';
+  readonly message: string;
+}
+
+export function normalizationMessage(info: NormalizationInfo): string {
+  if (info.reused) return t('复用已有兼容性缓存，无需新增视频文件');
+  if (!info.required) return t('源文件已兼容，无需生成视频副本');
+  const mode = info.mode === 'audio-transcode' ? t('保留视频流，仅将音频转换为 AAC')
+    : info.mode === 'video-transcode' ? t('转换视频，保留音频流')
+    : info.mode === 'video-audio-transcode' ? t('转换视频和音频') : t('重新封装，保留视频和音频流');
+  return t('兼容性处理：{mode}。原因：{reason}。源文件 {sourceBytes} 字节，预计额外占用约 {additionalBytes} 字节', {
+    mode, reason: info.reason === 'source container requires MP4 remux' ? t('源容器需要重新封装为 MP4') : info.reason,
+    sourceBytes: info.sourceBytes, additionalBytes: info.estimatedAdditionalBytes,
+  });
+}
+
+/** Compatibility-only by default. Preview first; never fall back to an unchecked source on failure. */
 export async function normalizeUploadedVideo(
   src: string,
+  onNormalization?: ImportMediaHooks['onNormalization'],
 ): Promise<{ src: string; width?: number; height?: number; durationSeconds?: number; fps?: number }> {
   try {
-    const res = await fetch('/api/normalize-media', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ src }),
-    });
-    const data = (await res.json()) as {
-      path?: string;
-      width?: number;
-      height?: number;
-      durationSeconds?: number;
-      fps?: number;
-      normalized?: boolean;
-      error?: string;
+    const request = async (preview: boolean) => {
+      const res = await fetch('/api/normalize-media', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ src, ...(preview ? { preview: true } : {}) }),
+      });
+      const data = (await res.json()) as Partial<NormalizationInfo> & {
+        path?: string;
+        width?: number;
+        height?: number;
+        durationSeconds?: number;
+        fps?: number;
+        normalized?: boolean;
+        error?: string;
+        normalization?: NormalizationInfo;
+      };
+      if (!res.ok) {
+        if (data.normalization) onNormalization?.({ ...data.normalization, phase: 'planned', message: normalizationMessage(data.normalization) });
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      return data;
     };
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    const preview = await request(true);
+    if (typeof preview.required !== 'boolean' || !preview.mode || typeof preview.sourceBytes !== 'number'
+      || typeof preview.estimatedAdditionalBytes !== 'number' || typeof preview.reason !== 'string'
+      || typeof preview.reused !== 'boolean') throw new Error('server returned no compatibility plan');
+    const plan = preview as NormalizationInfo;
+    onNormalization?.({ ...plan, phase: 'planned', message: normalizationMessage(plan) });
+    // Recheck on the server even for accepted/cached sources: preview is not a permit.
+    const data = await request(false);
     if (data.path?.startsWith('/media/uploads/')) {
+      const finalInfo = { ...plan, ...data } as NormalizationInfo;
+      onNormalization?.({ ...finalInfo, phase: 'ready', message: normalizationMessage(finalInfo) });
       return {
         src: data.path,
         width: typeof data.width === 'number' ? data.width : undefined,
@@ -348,6 +387,7 @@ async function uploadPreparedMedia(
 async function resolveReadySource(
   prepared: PreparedMediaImport,
   uploaded: UploadedMediaImport,
+  hooks: ImportMediaHooks,
 ): Promise<ReadyMediaSource> {
   const { fps, kind, meta } = prepared;
   if (!shouldNormalizeImportedVideo(kind, uploaded.desktopImport)) {
@@ -358,7 +398,7 @@ async function resolveReadySource(
       durationInFrames: meta.durationInFrames,
     };
   }
-  const normalized = await normalizeUploadedVideo(uploaded.src);
+  const normalized = await normalizeUploadedVideo(uploaded.src, hooks.onNormalization);
   return {
     src: normalized.src,
     width: normalized.width ?? meta.width,
@@ -398,14 +438,14 @@ export async function importMedia(
   const prepared = await prepareMediaImport(file, fps);
   const blobUrl = URL.createObjectURL(file);
   try {
-    hooks.onPlaceholder?.(placeholderAsset(prepared, blobUrl));
+    hooks.onPlaceholder?.(placeholderAsset(prepared, blobUrl), prepared.fps);
     const uploaded = await uploadPreparedMedia(prepared, hooks);
     if (uploaded.canonicalAsset) {
       hooks.onProgress?.(1);
       hooks.onCanonical?.(uploaded.canonicalAsset, prepared.id);
       return uploaded.canonicalAsset;
     }
-    const readySource = await resolveReadySource(prepared, uploaded);
+    const readySource = await resolveReadySource(prepared, uploaded, hooks);
     hooks.onProgress?.(1);
     if (readySource.src === uploaded.src && !uploaded.desktopImport) {
       void putMediaBlob(readySource.src, file, {
@@ -418,7 +458,7 @@ export async function importMedia(
     }
     const ready = readyAsset(prepared, uploaded, readySource);
     (ready as MediaAsset & { __asrPath?: Promise<string | null> }).__asrPath = uploaded.asrPath;
-    hooks.onReady?.(ready);
+    hooks.onReady?.(ready, prepared.fps);
     return ready;
   } finally {
     setTimeout(() => URL.revokeObjectURL(blobUrl), 30_000);

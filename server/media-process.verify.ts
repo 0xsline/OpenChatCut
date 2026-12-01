@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { ffmpegThreadArgs, ffmpegThreadCount } from './media-process.ts';
+import { ffmpegThreadArgs, ffmpegThreadCount, pauseMediaProcessesForRestart, spawnMediaProcess, withWindowsHide } from './media-process.ts';
+import { once } from 'node:events';
 
 const previous = process.env.OPENCHATCUT_FFMPEG_THREADS;
 try {
@@ -15,4 +16,19 @@ try {
   else process.env.OPENCHATCUT_FFMPEG_THREADS = previous;
 }
 
-console.log('media process thread limit verification passed');
+// Media children must never flash a console window in the packaged desktop
+// app (GUI process, no console) on Windows.
+assert.deepEqual(withWindowsHide(), { windowsHide: true });
+assert.deepEqual(
+  withWindowsHide({ stdio: ['ignore', 'pipe', 'pipe'] }),
+  { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true },
+);
+
+const child = spawnMediaProcess(process.execPath, ['-e', 'setTimeout(() => {}, 100)'], { stdio: 'ignore' });
+assert.throws(() => pauseMediaProcessesForRestart(), /仍在运行/);
+await once(child, 'close');
+const resume = pauseMediaProcessesForRestart();
+assert.throws(() => spawnMediaProcess(process.execPath, ['--version'], { stdio: 'ignore' }), /已暂停/);
+resume();
+await once(spawnMediaProcess(process.execPath, ['--version'], { stdio: 'ignore' }), 'close');
+console.log('media process thread limit, restart admission and windows-hide verification passed');

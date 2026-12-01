@@ -16,7 +16,9 @@ const COMMON_TRANSCRIPTION_FIELDS: readonly SettingsField[] = [
     name: 'TRANSCRIPTION_LANGUAGE',
     label: '转写语言',
     kind: 'select',
-    defaultLabel: '中文（zh）',
+    // The runtime default is the app locale (see preferredTranscriptionLanguage),
+    // so the option that clears the setting must say so, not name zh.
+    defaultLabel: '跟随界面语言',
     options: [
       { value: 'zh', label: '中文（zh）' },
       { value: 'en', label: '英语（en）' },
@@ -27,6 +29,7 @@ const COMMON_TRANSCRIPTION_FIELDS: readonly SettingsField[] = [
       { value: 'fr', label: '法语（fr）' },
       { value: 'de', label: '德语（de）' },
       { value: 'ru', label: '俄语（ru）' },
+      { value: 'pt', label: '葡萄牙语（pt）' },
     ],
   },
   {
@@ -124,10 +127,11 @@ export const VOICE_SETTINGS_GROUP: SettingsGroup = {
     },
     {
       key: 'voice/doubao', vendor: 'doubao', title: '豆包 TTS · 火山', fields: [
-        secret('DOUBAO_TTS_APP_ID', 'App ID'),
-        secret('DOUBAO_TTS_ACCESS_KEY', 'Access Key'),
+        secret('DOUBAO_TTS_API_KEY', 'API Key'),
         text('DOUBAO_TTS_BASE_URL', 'Base URL', '默认 https://openspeech.bytedance.com'),
-        modelText('DOUBAO_TTS_RESOURCE_ID', '音色资源 ID', 'seed-tts-2.0'),
+        modelText('DOUBAO_TTS_MODEL', '配音模型', 'seed-audio-1.0'),
+        modelText('DOUBAO_TTS_VOICE_ID', '音色 ID（speaker）', '由对话选择',
+          '粘贴火山控制台复制的音色 ID（如 S_5wulnA7i2）；填写后豆包配音默认用它，对话里指定其它音色仍可覆盖。'),
       ],
     },
     {
@@ -171,7 +175,7 @@ export const VOICE_SETTINGS_GROUP: SettingsGroup = {
       key: 'voice/gemini', vendor: 'gemini', title: 'Google Gemini', fields: [
         secret('GEMINI_API_KEY', 'API Key'),
         text('GEMINI_BASE_URL', 'Base URL', '默认 https://generativelanguage.googleapis.com'),
-        modelText('GEMINI_TTS_MODEL', '配音模型', 'gemini-2.5-flash-preview-tts'),
+        modelText('GEMINI_TTS_MODEL', '配音模型', 'gemini-3.8-flash-tts'),
       ],
     },
     {
@@ -203,7 +207,7 @@ export const TRANSCRIPTION_SETTINGS_GROUP: SettingsGroup = {
     { value: 'groq', label: 'Groq（云端）' },
     { value: 'elevenlabs', label: 'ElevenLabs Scribe（云端）' },
     { value: 'cartesia', label: 'Cartesia（云端）' },
-  ], 'AssemblyAI（默认）'),
+  ], '本地模型（默认）'),
   vendors: [
     transcriptionPage('assemblyai', 'assemblyai', 'AssemblyAI', [secret('ASSEMBLYAI_API_KEY', 'API Key')]),
     localAsrPage,
@@ -243,10 +247,14 @@ export const ROUTE_NEEDS: Record<string, readonly (readonly string[])[]> = {
   'nano-banana': [['GEMINI_API_KEY']],
   'image-01': [['MINIMAX_API_KEY']],
   'grok-imagine': [['LLM_XAI_OAUTH_API_KEY'], ['LLM_XAI_API_KEY']],
+  'agnes-image': [['AGNES_IMAGE_API_KEY']],
+  'agnes-video': [['AGNES_VIDEO_API_KEY']],
+  wavespeed: [['WAVESPEED_API_KEY']],
+  byteplus: [['BYTEPLUS_API_KEY']],
   'grok-imagine-video': [['LLM_XAI_OAUTH_API_KEY'], ['LLM_XAI_API_KEY']],
   ofox: [['LLM_OFOX_API_KEY']],
   elevenlabs: [['ELEVENLABS_API_KEY']],
-  doubao: [['DOUBAO_TTS_APP_ID', 'DOUBAO_TTS_ACCESS_KEY']],
+  doubao: [['DOUBAO_TTS_API_KEY']],
   minimax: [['MINIMAX_API_KEY']],
   openai: [['OPENAI_API_KEY']],
   gemini: [['GEMINI_API_KEY']],
@@ -259,6 +267,7 @@ export const ROUTE_NEEDS: Record<string, readonly (readonly string[])[]> = {
   seedance2: [['SEEDANCE_API_KEY']],
   kling: [['KLING_API_KEY']],
   hailuo: [['MINIMAX_API_KEY']],
+  'gemini-omni': [['GEMINI_API_KEY']],
   mureka: [['MUREKA_API_KEY']],
   atlas: [['ATLASCLOUD_API_KEY']],
   sonilo: [['SONILO_API_KEY']],

@@ -6,10 +6,33 @@
 // profile the keystore file itself sits inside the storage root, so reading it
 // would require already knowing the root. It is therefore recorded in a small
 // pointer file at a fixed location that never moves.
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { cp, mkdir, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { mergePublishLedgers } from './plugins/upload-post-ledger.ts';
+
+export const STORAGE_ERROR_CODES = [
+  'STORAGE_POINTER_INVALID', 'STORAGE_POINTER_UNREADABLE', 'STORAGE_RELOCATION_INVALID',
+  'STORAGE_RELOCATION_UNAVAILABLE', 'STORAGE_RELOCATION_LOW_SPACE', 'STORAGE_RELOCATION_CONFLICT',
+  'STORAGE_RELOCATION_BUSY', 'STORAGE_RELOCATION_RECOVERY_REQUIRED', 'STORAGE_RELOCATION_FAILED',
+] as const;
+export type StorageErrorCode = typeof STORAGE_ERROR_CODES[number];
+export class StorageError extends Error {
+  readonly code: StorageErrorCode;
+  constructor(code: StorageErrorCode, message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.code = code;
+  }
+}
+/** Public error text is a stable code; native errors and legacy saved messages
+ *  receive a generic code rather than leaking untranslated diagnostics. */
+export function storageErrorCode(error: unknown): StorageErrorCode {
+  if (error instanceof StorageError) return error.code;
+  if (typeof error === 'string' && (STORAGE_ERROR_CODES as readonly string[]).includes(error)) return error as StorageErrorCode;
+  return 'STORAGE_RELOCATION_FAILED';
+}
 
 /** Fixed pointer location — deliberately outside the movable storage root. */
 export function dataDirPointerPath(home: string = homedir()): string {
@@ -25,31 +48,51 @@ export function expandDataDir(raw: string, home: string = homedir()): string | n
   return resolve(expanded);
 }
 
-/** Recorded storage root, or null when the app uses its default location.
- *  Synchronous: the runtime profile resolves at module load. A malformed
- *  pointer degrades to the default rather than blocking startup. */
-export function readDataDirPointer(home: string = homedir()): string | null {
+/** Missing means default storage. Invalid authoritative state must never select
+ *  an older/default library or be mistaken for a missing relocation receipt. */
+export function readDataDirPointerRecord(home: string = homedir()): { dataDir: string | null; relocationId?: string } | null {
   const pointer = dataDirPointerPath(home);
-  if (!existsSync(pointer)) return null;
+  let text: string;
   try {
-    const parsed: unknown = JSON.parse(readFileSync(pointer, 'utf8'));
-    if (!parsed || typeof parsed !== 'object') return null;
-    const value = (parsed as { dataDir?: unknown }).dataDir;
-    return typeof value === 'string' ? expandDataDir(value, home) : null;
-  } catch {
-    return null;
+    text = readFileSync(pointer, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      try { lstatSync(pointer); } catch (missing) {
+        if ((missing as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      }
+    }
+    throw new StorageError('STORAGE_POINTER_UNREADABLE', '无法读取工程位置指针，请保留原目录并检查 data-dir.json。', { cause: error });
+  }
+  try {
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.version !== 1
+      || (parsed.dataDir !== null && (typeof parsed.dataDir !== 'string' || !expandDataDir(parsed.dataDir, home)))
+      || (parsed.relocationId !== undefined && (typeof parsed.relocationId !== 'string' || !/^[\da-f-]{36}$/.test(parsed.relocationId)))) {
+      throw new Error('invalid pointer');
+    }
+    return { dataDir: parsed.dataDir === null ? null : expandDataDir(parsed.dataDir, home),
+      ...(parsed.relocationId === undefined ? {} : { relocationId: parsed.relocationId }) };
+  } catch (error) {
+    throw new StorageError('STORAGE_POINTER_INVALID', '工程位置指针损坏，已停止加载以免打开旧工程库。请保留原目录并检查 data-dir.json。', { cause: error });
   }
 }
 
+/** Synchronous: the runtime profile resolves at module load. */
+export function readDataDirPointer(home: string = homedir()): string | null {
+  return readDataDirPointerRecord(home)?.dataDir ?? null;
+}
+
 /** Record the storage root, or clear it (empty value) to return to the default. */
-export async function writeDataDirPointer(dir: string | null, home: string = homedir()): Promise<void> {
+export async function writeDataDirPointer(dir: string | null, home: string = homedir(), relocationId?: string): Promise<void> {
   const pointer = dataDirPointerPath(home);
   await mkdir(join(home, '.openchatcut'), { recursive: true });
-  if (!dir) {
-    await unlink(pointer).catch(() => undefined);
+  if (!dir && !relocationId) {
+    await unlink(pointer).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error; });
     return;
   }
-  await writeFile(pointer, `${JSON.stringify({ version: 1, dataDir: dir }, null, 2)}\n`, { mode: 0o600 });
+  const temporary = `${pointer}.${randomUUID()}.tmp`;
+  await writeFile(temporary, `${JSON.stringify({ version: 1, dataDir: dir, ...(relocationId ? { relocationId } : {}) }, null, 2)}\n`, { mode: 0o600, flush: true });
+  await rename(temporary, pointer);
 }
 
 export interface DataDirProbe { ok: boolean; note?: string; error?: string; }
@@ -80,6 +123,9 @@ const RELOCATED_ENTRIES = [
   'project-store-auth-v1',
   'deleted-projects-v1.json',
   'generation-operations-v1.json',
+  // Upload-Post duplicate-publish record: losing it would let an ambiguous
+  // publish be sent again after the restart (server/plugins/upload-post-ledger.ts).
+  'upload-post-publishes.json',
 ] as const;
 
 /** Why a relocation was refused, so the caller can explain it to the user. */
@@ -115,6 +161,12 @@ export async function relocateDataDir(
     const from = join(source, entry);
     if (!existsSync(from)) continue;
     const to = join(target, entry);
+    if (entry === 'upload-post-publishes.json') {
+      // A previously used destination also owns permanent duplicate protection.
+      // Merge both histories instead of the generic "already present" skip below.
+      if (await mergePublishLedgers(from, to)) copiedEntries += 1;
+      continue;
+    }
     if (existsSync(to)) {
       const existing = await readdir(to).catch(() => ['?']);
       if (existing.length > 0) {
