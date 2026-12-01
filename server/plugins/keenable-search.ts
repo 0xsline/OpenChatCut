@@ -51,8 +51,13 @@ export async function keenableWebRequest(
       signal,
     });
   } else {
-    response = await fetchWithProxy(`${BASE}/v1/fetch${apiKey ? '' : '/public'}?${new URLSearchParams({ url })}`, {
-      headers, signal,
+    // GET /v1/fetch/public is deprecated and stops working on 2027-03-01; the
+    // supported call is POST with a urls array.
+    response = await fetchWithProxy(`${BASE}/v1/fetch${apiKey ? '' : '/public'}`, {
+      method: 'POST',
+      headers: { ...Object.fromEntries(headers), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ urls: [url] }),
+      signal,
     });
   }
   const data = (await response.json().catch(() => ({}))) as Body;
@@ -83,12 +88,16 @@ export async function keenableWebRequest(
     return { configured: true, ok: true, provider: 'keenable', query, count: results.length,
       results, warnings: data.warning };
   }
-  const content = typeof data.content === 'string' ? truncate(data.content, 80_000) : '';
+  const page = Array.isArray(data.results) && data.results[0] && typeof data.results[0] === 'object'
+    ? data.results[0] as Body
+    : undefined;
+  const content = typeof page?.content === 'string' ? truncate(page.content, 80_000)
+    : typeof data.content === 'string' ? truncate(data.content, 80_000) : '';
   if (!content) throw new Error('Keenable returned no page content');
   return {
     configured: true, ok: true, provider: 'keenable',
-    url: typeof data.url === 'string' ? data.url : url,
-    metadata: { title: data.title, author: data.author, publishedAt: data.published_at },
+    url: typeof page?.url === 'string' ? page.url : url,
+    metadata: { title: page?.title, author: page?.author, publishedAt: page?.published_at },
     markdown: content, warnings: data.warning,
   };
 }

@@ -36,6 +36,8 @@ import {
   localAsrPage,
 } from './settingsMediaProviders';
 import { AGENT_VENDOR_PAGES_WITH_VISION, PROXY_PAGE } from './settingsAgentProviders';
+import { SOUND_SETTINGS_GROUP } from './settingsSchemaSound';
+import { WEB_SEARCH_VENDORS } from './settingsSchemaWeb';
 
 export type {
   FieldKind,
@@ -86,6 +88,24 @@ const falPage = (cap: 'image' | 'video'): SettingsVendorPage => ({
   ],
 });
 
+// Basic web research provider (web_search / web_browser). Parallel is the keyless
+// Search MCP compiled into the server; Firecrawl needs its API key. One select keeps
+// the value in the WEB_SEARCH_PROVIDER keystore slot, so a future provider (e.g.
+// Keenable) is one more option here and no wiring changes.
+export const WEB_SEARCH_PROVIDER_FIELD: SettingsField = {
+  name: 'WEB_SEARCH_PROVIDER',
+  label: '网页搜索提供商',
+  kind: 'select',
+  note: 'Parallel 免 Key 即可搜索网页；Firecrawl 需要 API Key。停用后 web_search / web_browser 直接报错。留空等同 Firecrawl。',
+  options: [
+    { value: '', label: '默认（Firecrawl，需 Key）' },
+    { value: 'firecrawl', label: 'Firecrawl（需 Key）' },
+    { value: 'parallel', label: 'Parallel（免 Key）' },
+    { value: 'keenable', label: 'Keenable（免 Key）' },
+    { value: 'disabled', label: '停用网页搜索' },
+  ],
+};
+
 export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
     key: 'agent', title: 'Agent 模型', icon: 'sparkles',
@@ -130,7 +150,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
           { key: 'image/wavespeed', vendor: 'wavespeed', title: 'WaveSpeed', fields: [
             secret('WAVESPEED_API_KEY', 'API Key'),
             text('WAVESPEED_BASE_URL', 'Base URL', '默认 https://api.wavespeed.ai'),
-            modelText('WAVESPEED_IMAGE_MODEL', '生图模型', 'wavespeed-ai/flux-dev'),
+            modelText('WAVESPEED_IMAGE_MODEL', '生图模型', 'bytedance/seedream-v5.5'),
           ] },
           byteplusPage('image', modelText('BYTEPLUS_IMAGE_MODEL', '生图模型', 'seedream-4-5-251128',
             '测试连接后可直接选择接口返回的模型，也可以手动填写模型 ID。', true), 'BytePlus · Seedream'),
@@ -234,6 +254,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
               text('SONILO_BASE_URL', 'Base URL', '默认 https://api.sonilo.com'),
             ] },
         ] },
+      SOUND_SETTINGS_GROUP,
     ],
   },
   {
@@ -292,21 +313,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
             ] },
         ] },
       { key: 'web', title: '网页抓取', hint: 'web_browser · web_search · 网页检索与抓取（Keenable 免 Key）。',
-        route: routeSelect('WEB_SEARCH_PROVIDER', [
-          { value: 'parallel', label: 'Parallel' },
-          { value: 'keenable', label: 'Keenable' },
-          { value: 'firecrawl', label: 'Firecrawl' },
-        ], 'Firecrawl（默认）'),
-        vendors: [
-          { key: 'web/keenable', vendor: 'keenable', title: 'Keenable',
-            note: '免账号、免 API Key 的网页检索与阅读：web_search 返回标题、URL 和摘要，web_browser 返回页面 Markdown。'
-              + '在「搜索 / 网页阅读」中选择 Keenable 后，无需填 Key 即可用；匿名接口按 IP 限流（每秒 10 次、每小时 1000 次）。'
-              + '可选填 Keenable API Key 仅用于提升限流，不填也能用。截图、页面动作、结构化提取、'
-              + '其它格式与站点映射/爬取/批量抓取始终走 Firecrawl。',
-            fields: [secret('KEENABLE_API_KEY', 'API Key（可选，仅提升限流）')] },
-          { key: 'web/firecrawl', vendor: 'firecrawl', title: 'Firecrawl',
-            fields: [secret('FIRECRAWL_API_KEY', 'API Key')] },
-        ] },
+        route: WEB_SEARCH_PROVIDER_FIELD,
+        vendors: WEB_SEARCH_VENDORS,
+      },
       { key: 'publish', title: '发布到社交平台', hint: 'publish_to_social · 把导出的成片发布到 TikTok、Instagram、YouTube 等平台。',
         vendors: [
           { key: 'publish/upload-post', vendor: 'uploadpost', title: 'Upload-Post',
@@ -316,6 +325,8 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
             fields: [
               secret('UPLOAD_POST_API_KEY', 'API Key'),
               text('UPLOAD_POST_PROFILE', 'Profile', undefined, '在 Upload-Post 控制台创建、已连接社交账号的 Profile 名称。'),
+              text('UPLOAD_POST_BASE_URL', 'Base URL', '默认 https://api.upload-post.com',
+                '自建 / 代理部署时填写自己的 Upload-Post 地址。'),
             ] },
         ] },
     ],

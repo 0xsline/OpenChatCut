@@ -85,8 +85,10 @@ globalThis.fetch = async (input, init) => {
       });
     }
     return Response.json({
-      url: 'https://example.com/keenable', title: 'Keenable page',
-      content: '# Keenable page\n\nMarkdown body from Keenable.',
+      results: [{
+        url: 'https://example.com/keenable', title: 'Keenable page',
+        content: '# Keenable page\n\nMarkdown body from Keenable.',
+      }],
     });
   }
   assert.equal(url, 'https://search.parallel.ai/mcp');
@@ -223,8 +225,8 @@ try {
   assert.match(JSON.stringify(keenablePage.result), /Markdown body from Keenable/);
   assert.equal((keenablePage.result as { provider: string }).provider, 'keenable');
   const keenableFetchCall = keenableCalls.at(-1)!;
-  assert.equal(keenableFetchCall.url,
-    'https://api.keenable.ai/v1/fetch/public?url=https%3A%2F%2Fexample.com%2Fkeenable');
+  assert.equal(keenableFetchCall.url, 'https://api.keenable.ai/v1/fetch/public');
+  assert.deepEqual(keenableFetchCall.body, { urls: ['https://example.com/keenable'] });
   assert.equal(keenableFetchCall.headers.get('X-API-Key'), null);
   // Keenable cannot serve Firecrawl-only options: nothing leaves for it.
   const beforeKeenable = keenableCalls.length;
