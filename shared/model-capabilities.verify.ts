@@ -40,6 +40,10 @@ assert.equal(deepseekVision.supportsImages.value, true, 'DeepSeek vision input r
 assert.equal(deepseekVision.supportsImages.source, 'catalog');
 assert.ok(listVisionModels('deepseek').includes('deepseek-v4-flash-vision-exp'));
 
+const apiRouteDefault = resolveModelCapabilities(identity('api-route', 'gpt-5.5'));
+assert.equal(apiRouteDefault.supportsTools.value, true, 'API Route default keeps agent tools enabled');
+assert.equal(apiRouteDefault.supportsImages.value, true, 'API Route default accepts image input');
+assert.ok(listVisionModels('api-route').includes('gpt-5.5'));
 // The gateway's default must expose editing tools without a manual override.
 const cheaperDefault = identity('cheaperinference', 'gpt-5.4-mini');
 assert.deepEqual(
@@ -55,6 +59,19 @@ for (const [upstream, modelId] of [['deepseek', 'deepseek-v4-flash'], ['kimi', '
 }
 assert.deepEqual(listVisionModels('cheaperinference', 'gpt-5.4-mini'), ['gpt-5.4-mini'],
   'only the configured gateway model is offered for vision');
+
+// OpenDesign Go is another gateway onto upstream catalog models: its default
+// must keep tools and vision instead of falling back to false.
+const opendesignDefault = identity('opendesign-go', 'deepseek-v4.1-flash');
+assert.deepEqual(
+  resolveModelCapabilities(opendesignDefault),
+  resolveModelCapabilities(identity('requesty', 'deepseek-v4.1-flash')),
+  'OpenDesign Go inherits its known upstream model capabilities',
+);
+assert.equal(resolveModelCapabilities(opendesignDefault).supportsTools.value, true,
+  'the editing agent keeps its tool catalog');
+assert.deepEqual(listVisionModels('opendesign-go', 'deepseek-v4.1-flash'), ['deepseek-v4.1-flash'],
+  'a configured multimodal gateway model is offered for vision');
 assert.equal(resolveModelCapabilities(identity('cheaperinference', 'unknown-custom-model')).supportsTools.value, false,
   'unknown gateway models keep the conservative fallback');
 assert.equal(resolveModelCapabilities(cheaperDefault, [{ ...cheaperDefault, supportsTools: false }]).supportsTools.value,
@@ -73,4 +90,11 @@ assert.deepEqual(resolveModelCapabilities(identity('opper', 'gpt-5.4-mini')),
 assert.equal(resolveModelCapabilities(identity('opper', 'unknown-custom-model')).supportsTools.value, false,
   'unknown Opper models keep the conservative fallback');
 
-console.log('model-capabilities.verify: snapshot prefix matching passed');
+// Runcrate's hand-vendored catalog gives its default model editing tools.
+const runcrateDefault = resolveModelCapabilities(identity('runcrate', 'deepseek-ai/DeepSeek-V4.1-Flash'));
+assert.equal(runcrateDefault.supportsTools.value, true);
+assert.equal(runcrateDefault.supportsTools.source, 'catalog');
+assert.equal(runcrateDefault.contextWindowTokens.value, 1_048_576);
+assert.ok(listVisionModels('runcrate').includes('moonshotai/Kimi-K3'));
+assert.equal(resolveModelCapabilities(identity('runcrate', 'unknown-custom-model')).supportsTools.value, false,
+  'unknown Runcrate models keep the conservative fallback');console.log('model-capabilities.verify: snapshot prefix matching passed');

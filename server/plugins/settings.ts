@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import type { Plugin } from 'vite';
-import { keyStatus, setKeys } from '../keystore.ts';
+import { getKey, keyStatus, setKeys } from '../keystore.ts';
+import { availableStorageBytes, previewStorageRelocation, queueStorageRelocation, readPendingRelocation, cancelStorageRelocation, type StorageRelocation } from '../storage-relocation.ts';
 import { runProbe } from '../key-probes.ts';
 import {
   checkMediaDir,
@@ -8,6 +10,7 @@ import {
   expandMediaDir,
   syncUploadDirectories,
   uploadDir,
+  uploadReadDirs,
 } from '../media-dir.ts';
 import {
   DATA_DIR_ENV,
@@ -23,6 +26,8 @@ import {
   relocateDataDir,
   relocatedMediaDestination,
   writeDataDirPointer,
+  StorageError,
+  storageErrorCode,
 } from '../data-dir.ts';
 import { sqliteStoreReady } from '../storage/sqlite-store.ts';
 import { pausePublishing } from './upload-post.ts';
@@ -84,20 +89,47 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
 /** keyStatus + absolute path to the current asset directory. FCPXML export goes to /media/uploads/<name>
  * Convert to real disk path, otherwise every asset in NLE will be offline; the directory changes with MEDIA_DIR,
  * Only the server knows, so it is returned to the front-end along with the settings (non-key, can be disclosed). */
-function settingsBody(restartRequired = false) {
+async function settingsBody(restartRequired = false) {
   const profile = runtimeProfile();
   const status = keyStatus();
   const configured = readDataDirPointer() ?? '';
+  const pending = isIsolatedDevProfile(profile) || process.env[DATA_DIR_ENV]?.trim() ? null : await readPendingRelocation();
   return {
     ...status,
+    keys: { ...status.keys, [DATA_DIR_ENV]: { configured: Boolean(configured), source: configured ? 'runtime' : 'none' } },
     // The storage root is configuration, not a credential: echo it raw so the
     // settings field shows where projects actually live. It is not a keystore
     // key (the keystore lives inside the root), hence the explicit merge.
     models: { ...status.models, [DATA_DIR_ENV]: configured },
     mediaDir: uploadDir(),
     dataDir: profile.rootDir,
+    storage: {
+      desktop: Boolean(process.versions.electron),
+      dataDir: profile.rootDir, mediaDir: uploadDir(),
+      availableBytes: await availableStorageBytes(uploadDir()).catch(() => null),
+      pending: pending ? { ...pending, ...(pending.error ? { error: storageErrorCode(pending.error) } : {}) } : null,
+    },
     ...(restartRequired ? { restartRequired: true } : {}),
   };
+}
+
+export function assertStorageRelocationAllowed(profile: RuntimeProfile, desktop = Boolean(process.versions.electron)): void {
+  if (!desktop) throw new StorageError('STORAGE_RELOCATION_UNAVAILABLE', '请在桌面端关闭工程库并迁移存储目录。');
+  if (isIsolatedDevProfile(profile) || process.env[DATA_DIR_ENV]?.trim()) throw new StorageError('STORAGE_RELOCATION_UNAVAILABLE', '当前工程目录由运行配置固定，不能从设置迁移。');
+}
+function storagePlan(patch: Record<string, unknown>, profile: RuntimeProfile): StorageRelocation {
+  assertStorageRelocationAllowed(profile);
+  const previousDataDir = readDataDirPointer();
+  const raw = Object.hasOwn(patch, DATA_DIR_ENV) ? String(patch[DATA_DIR_ENV] ?? '') : previousDataDir ?? '';
+  const dataDir = expandDataDir(raw);
+  if (raw.trim() && !dataDir) throw new StorageError('STORAGE_RELOCATION_INVALID', '工程位置必须是绝对路径。');
+  const destination = dataDir ?? defaultRootDir(profile);
+  const mediaRaw = (Object.hasOwn(patch, 'MEDIA_DIR') ? String(patch.MEDIA_DIR ?? '') : getKey('MEDIA_DIR')).trim();
+  if (mediaRaw.trim() && !expandMediaDir(mediaRaw)) throw new StorageError('STORAGE_RELOCATION_INVALID', '媒体位置必须是绝对路径。');
+  const destinationMedia = expandMediaDir(mediaRaw) ?? relocatedMediaDestination(dataDir, destination, DEFAULT_UPLOAD_DIR);
+  return { version: 1, id: randomUUID(), source: profile.rootDir, destination,
+    sourceMedia: uploadDir(profile), sourceMediaRoots: [...uploadReadDirs(profile)], destinationMedia, dataDir, previousDataDir,
+    ...(Object.hasOwn(patch, 'MEDIA_DIR') ? { mediaSetting: mediaRaw } : {}), state: 'queued' };
 }
 
 /** Apply a storage-root change: validate, copy the existing data, record the
@@ -155,8 +187,18 @@ export function settingsPlugin(): Plugin {
     name: 'openchatcut-settings',
     configureServer(server) {
       server.middlewares.use('/api/keys', async (req, res) => {
+        let storageRequest = req.url?.startsWith('/storage/') ?? false;
         try {
-          if (req.method === 'GET') { sendJson(res, 200, settingsBody()); return; }
+          if (req.method === 'GET') { sendJson(res, 200, await settingsBody()); return; }
+          if (req.method === 'POST' && req.url === '/storage/preview') {
+            sendJson(res, 200, await previewStorageRelocation(storagePlan(await readBody(req), runtimeProfile())));
+            return;
+          }
+          if (req.method === 'POST' && req.url === '/storage/cancel') {
+            assertStorageRelocationAllowed(runtimeProfile());
+            await cancelStorageRelocation();
+            sendJson(res, 200, await settingsBody()); return;
+          }
           // POST /api/keys/test: "Test connection" detection. overrides = unsaved temporary values of the panel,
           // Only this detection takes effect and does not fall into keystore / .env.local; the result will never contain the key value.
           if (req.method === 'POST' && req.url === '/test') {
@@ -171,7 +213,16 @@ export function settingsPlugin(): Plugin {
           if (req.method === 'POST') {
             const profile = runtimeProfile();
             const patch = await readBody(req);
+            storageRequest = Object.hasOwn(patch, DATA_DIR_ENV) || Object.hasOwn(patch, 'MEDIA_DIR');
             assertProfileSensitiveSettingsPatch(patch, profile);
+            if (process.versions.electron && (Object.hasOwn(patch, DATA_DIR_ENV) || Object.hasOwn(patch, 'MEDIA_DIR'))) {
+              const plan = storagePlan(patch, profile);
+              await previewStorageRelocation(plan);
+              delete patch[DATA_DIR_ENV]; delete patch.MEDIA_DIR;
+              await setKeys(patch);
+              await queueStorageRelocation(plan);
+              sendJson(res, 200, await settingsBody(true)); return;
+            }
             // The storage root is not a keystore key (the keystore lives inside
             // it): handle and strip it before setKeys sees the patch.
             let dataDirChanged = false;
@@ -197,7 +248,7 @@ export function settingsPlugin(): Plugin {
               );
             }
             await setKeys(patch);
-            sendJson(res, 200, settingsBody(dataDirChanged));
+            sendJson(res, 200, await settingsBody(dataDirChanged));
             return;
           }
           sendJson(res, 405, { error: 'method not allowed — use GET or POST' });
@@ -206,7 +257,8 @@ export function settingsPlugin(): Plugin {
           server.config.logger.error(`[settings] ${message}`);  // message only — never a key value
           if (!res.headersSent) {
             sendJson(res, error instanceof UploadPostError ? error.status : 400, {
-              error: message,
+              error: storageRequest || error instanceof StorageError ? storageErrorCode(error) : message,
+              ...(storageRequest || error instanceof StorageError ? { code: storageErrorCode(error) } : {}),
               ...(error instanceof UploadPostError ? { code: error.code } : {}),
             });
           }

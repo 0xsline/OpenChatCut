@@ -5,8 +5,9 @@
 // Retime is executed uniformly - pointer drag and agent's cropping tools are all merged into that road.
 import type { MediaAsset, TimelineItem } from './types.js';
 import { hasOperationalTranscript } from '../transcript/types.js';
+import { isWindowedMotionGraphic } from './motionGraphicTime.js';
 
-type SourceItem = Pick<TimelineItem, 'kind' | 'src' | 'sourceAssetId' | 'playbackRate' | 'transcript' | 'transcriptStale'>;
+type SourceItem = Pick<TimelineItem, 'kind' | 'src' | 'sourceAssetId' | 'playbackRate' | 'transcript' | 'transcriptStale' | 'designDurationInFrames'>;
 export type SourceTimingItem = Pick<TimelineItem, 'srcInFrame' | 'playbackRate'>;
 export interface SourceFrameWindow {
   startFrame: number;
@@ -26,6 +27,29 @@ export function sourceFramesToTimelineFrames(item: SourceTimingItem, frames: num
 /** Source-media frame at an item-local timeline frame (negative during transition pre-roll). */
 export function sourceFrameAt(item: SourceTimingItem, localFrame: number): number {
   return Math.max(0, (item.srcInFrame ?? 0) + timelineFramesToSourceFrames(item, localFrame));
+}
+
+/**
+ * The source span a playbackRate change must preserve.
+ *
+ * `durationInFrames` is integral while span/rate usually is not (90 frames at 4× =
+ * 22.5), so the span cannot be recovered from the rounded duration alone: deriving it
+ * per step (`span = duration × rate_old`, then `duration = round(span / rate_new)`)
+ * lets each step's rounding error feed the next, and a speed-slider sweep up-and-back
+ * does not return to the original cut (+3 frames over 1→4→1, pushing the neighbour).
+ * An item that has been sped up before carries the exact span in `speedSpan`; that
+ * value is only trusted while it still describes the current clip, so any trim/split/
+ * slip/rate-stretch invalidates it and we fall back to one rounding of duration×rate.
+ */
+export function sourceSpanForSpeed(item: SourceTimingItem & Pick<TimelineItem, 'durationInFrames' | 'speedSpan'>): number {
+  const rate = Math.max(0.01, item.playbackRate ?? 1);
+  if (item.speedSpan !== undefined
+    && Number.isFinite(item.speedSpan)
+    && Math.max(1, Math.round(item.speedSpan / rate)) === item.durationInFrames) return item.speedSpan;
+  // Fractional span on purpose: rounding here would feed a sub-frame error into
+  // every later rate change (90 × 1.05 = 94.5 → 0.25× must be 378, not 380).
+  // The caller rounds the new duration once.
+  return timelineFramesToSourceFrames(item, item.durationInFrames);
 }
 
 /** Clamped source-media window corresponding to an item-local timeline range. */
@@ -51,6 +75,10 @@ export function remainingSourceFrames(
   srcInFrame: number,
   assets: readonly MediaAsset[] | undefined,
 ): number | null {
+  // A split motion-graphic piece can run no further than the end of the design it is a window of.
+  if (isWindowedMotionGraphic(item)) {
+    return Math.max(1, Math.floor(item.designDurationInFrames! - Math.max(0, srcInFrame)));
+  }
   if (item.kind !== 'video' && item.kind !== 'audio') return null;
   if (item.kind === 'audio' && hasOperationalTranscript(item)) return null;
   if (!item.src || !assets?.length) return null;

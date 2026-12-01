@@ -1,3 +1,15 @@
+import { SERVER_RUN_CAPABILITY_HEADER, type ServerRunMetadata } from './serverRunRecoveryProtocol';
+export {
+  SERVER_RUN_CAPABILITY_HEADER,
+  serverRunNeedsResume,
+  serverRunResumeCursor,
+  serverRunRecoveryBlocked,
+  serverRunUnreconciledTools,
+  requestServerRunResume,
+  type ServerRunMetadata,
+  type ServerRunRecoveryMetadata,
+} from './serverRunRecoveryProtocol';
+
 import type { ModelMessage } from 'ai';
 import type { AgentReference } from './context';
 import { TOOL_SCHEMAS } from './tools';
@@ -15,6 +27,7 @@ import type { AgentSend, AgentSendOptions } from './useAgentRun';
 import type { AnyAction } from '../editor/store';
 import type { ProjectDoc } from '../editor/types';
 import type { DisplayMessage, LiveTool } from './agent-session';
+import type { CodexReasoningOverride } from './model-selection';
 import type { AgentContextUsage } from './context-compaction';
 
 
@@ -26,6 +39,19 @@ export interface ServerRunStart {
   readonly references: readonly AgentReference[];
   readonly baseDoc: ProjectDoc;
   readonly resumed: boolean;
+  /**
+   * Server-side durable tool records for this run, when it has a recovery row.
+   * They are what the browser reconciles its draft against: a draft action
+   * proves intent, only an outcome proves the edit is settled.
+   */
+  readonly durableTools?: readonly {
+    readonly toolCallId: string;
+    readonly name: string;
+    readonly argsDigest: string;
+    readonly state?: 'intent' | 'claimed' | 'outcome';
+    readonly result?: unknown;
+    readonly error?: string;
+  }[];
 }
 export type ServerRunPreparation = Omit<ServerRunStart, 'recorder' | 'resumed'>;
 
@@ -42,7 +68,16 @@ export interface ServerRunToolAction {
   readonly baseDoc: ProjectDoc;
 }
 
+/**
+ * What happened to the project edits of one tool call. `none` when the call
+ * landed nothing (reads, proposal-only edits, tools outside the project);
+ * `queued` when its save failed and the edits wait in the run for the next
+ * landing, so repeating the call would apply them twice.
+ */
+export type ServerRunProjectWrite = 'none' | 'saved' | 'queued';
+
 export interface ServerRunRecovery {
+  readonly blocked?: boolean;
   readonly tools: readonly Pick<
     ServerRunToolAction,
     'toolCallId' | 'argsDigest' | 'name' | 'result' | 'error'
@@ -85,13 +120,16 @@ export interface ServerRunSession {
 
 export interface ServerRunOptions {
   readonly enabled: boolean;
+  readonly codexReasoningOverride?: CodexReasoningOverride;
   readonly session?: ServerRunSession;
   readonly onRunPrepare?: (input: ServerRunPreparation) => void | Promise<void>;
   readonly onRunAbandon?: (runId: string) => void | Promise<void>;
   readonly onRunStart?: (
     start: ServerRunStart,
   ) => ServerRunRecovery | void | Promise<ServerRunRecovery | void>;
-  readonly onToolAction?: (action: ServerRunToolAction) => void | Promise<void>;
+  readonly onToolAction?: (
+    action: ServerRunToolAction,
+  ) => ServerRunProjectWrite | void | Promise<ServerRunProjectWrite | void>;
   readonly onTerminal?: (
     terminal: ServerRunTerminal,
   ) => ServerRunTerminalResolution | false | Promise<ServerRunTerminalResolution | false>;
@@ -104,6 +142,8 @@ export interface ServerRunController {
   readonly liveTool: LiveTool | null;
   readonly contextUsage: AgentContextUsage | null;
   readonly stop: () => void;
+  readonly recheckFrozenRun: () => Promise<void>;
+  readonly endFrozenRun: () => Promise<void>;
 }
 
 export type ServerRunBackend = 'api' | 'codex' | 'copilot' | 'claude-code';
@@ -375,19 +415,11 @@ export function serverRunShouldResume(
   return enabled && storedProjectId === currentProjectId;
 }
 
-export const SERVER_RUN_CAPABILITY_HEADER = 'X-OpenChatCut-Run-Capability';
-
 export interface CreatedServerRunResponse {
   readonly id: string;
   readonly capability: string;
 }
 
-export interface ServerRunMetadata {
-  readonly status?: 'created' | 'running' | 'awaiting-confirmation'
-    | 'awaiting-user' | 'completed' | 'failed' | 'cancelled';
-  readonly firstEventId?: number;
-  readonly lastEventId?: number;
-}
 export function recoveredServerRunTerminal(
   metadata: ServerRunMetadata,
   cursor: number,

@@ -1,8 +1,11 @@
+import { DirectoryScanLimitError } from '../../shared/directory-scan';
 import assert from 'node:assert/strict';
 import {
   collectDroppedFiles,
   DIRECTORY_SCAN_MAX_DEPTH,
   DIRECTORY_SCAN_MAX_FILES,
+  DIRECTORY_SCAN_MAX_ENTRIES,
+  pickMediaFolder,
   hasDirectoryEntries,
 } from './directoryDrop';
 import { materializeDirectoryFolders } from './useMediaPoolFileImport';
@@ -89,20 +92,20 @@ function transfer(items: DataTransferItem[], files: File[] = []): DataTransfer {
 
 {
   let entry: FileSystemEntry = fileEntry(new File(['x'], 'deep.mp4', { type: 'video/mp4' }));
-  for (let depth = 0; depth <= DIRECTORY_SCAN_MAX_DEPTH; depth += 1) {
+  for (let depth = 0; depth <= DIRECTORY_SCAN_MAX_DEPTH + 1; depth += 1) {
     entry = directoryEntry(`level-${depth}`, [entry]);
   }
-  const result = await collectDroppedFiles(transfer([item(entry)]));
-  assert.equal(result.depthReached, true, 'directory traversal must stop at the depth bound');
+  await assert.rejects(collectDroppedFiles(transfer([item(entry)])),
+    (error) => error instanceof DirectoryScanLimitError && error.kind === 'depth');
 }
 
 {
   const files = Array.from({ length: DIRECTORY_SCAN_MAX_FILES + 1 }, (_, index) => (
     fileEntry(new File([String(index)], `clip-${index}.mp4`, { type: 'video/mp4' }))
   ));
-  const result = await collectDroppedFiles(transfer([item(directoryEntry('large', files))]));
-  assert.equal(result.files.length, DIRECTORY_SCAN_MAX_FILES);
-  assert.equal(result.limitReached, true, 'directory traversal must stop after 400 files');
+  assert.equal((await collectDroppedFiles(transfer([item(directoryEntry('boundary', files.slice(0, DIRECTORY_SCAN_MAX_FILES)))]))).files.length, DIRECTORY_SCAN_MAX_FILES);
+  await assert.rejects(collectDroppedFiles(transfer([item(directoryEntry('large', files))])),
+    (error) => error instanceof DirectoryScanLimitError && error.kind === 'files');
 }
 
 {
@@ -123,3 +126,53 @@ function transfer(items: DataTransferItem[], files: File[] = []): DataTransfer {
   assert.deepEqual(created, ['current/travel', 'current/travel/day-1', 'current/travel/day-2']);
   assert.deepEqual(folderIds, ['current/travel/day-1', 'current/travel/day-2']);
 }
+
+// User's large mixed folder: documents do not consume the media quota.
+const mixed = Array.from({ length: 4171 }, (_, index) => fileEntry(new File(['x'],
+  index < 1150 ? `notes-${index}.txt` : `clip-${index}.mp4`)));
+const flatMixedFiles = mixed.map((entry) => new File(['x'], entry.name));
+const flatMixed = await collectDroppedFiles(transfer(
+  flatMixedFiles.map((file) => item(fileEntry(file), file)), flatMixedFiles,
+));
+assert.equal(flatMixed.scanned, false);
+assert.deepEqual(flatMixed.files, flatMixedFiles, 'flat 4171-file drop must not truncate or count nonmedia against media quota');
+const progress: number[] = [];
+const large = await collectDroppedFiles(transfer([item(directoryEntry('mixed', mixed))]), {
+  onProgress: (value) => progress.push(value.scannedEntries),
+});
+assert.equal(large.files.length, 4171);
+assert.equal(large.files.filter((file) => file.name.endsWith('.mp4')).length, 3021);
+assert.equal(progress.at(-1), 4171);
+assert.ok(progress.length > 1);
+
+const abort = new AbortController();
+await assert.rejects(collectDroppedFiles(transfer([item(directoryEntry('cancel', mixed))]), {
+  signal: abort.signal, onProgress: () => abort.abort(),
+}), { name: 'AbortError' });
+await assert.rejects(collectDroppedFiles(transfer([]), { signal: abort.signal }), { name: 'AbortError' });
+
+// Every entry, including nonmedia and empty directories, is bounded.
+const wide = Array.from({ length: DIRECTORY_SCAN_MAX_ENTRIES + 1 }, (_, i) => directoryEntry(`empty-${i}`, []));
+await assert.rejects(collectDroppedFiles(transfer([item(directoryEntry('wide', wide))])),
+  (error) => error instanceof DirectoryScanLimitError && error.kind === 'entries');
+
+// Exercise the picker/handle path, not just the legacy drop adapter.
+const originalWindow = globalThis.window;
+const handles = {
+  name: 'picked', kind: 'directory',
+  async *entries() {
+    for (const entry of mixed) {
+      yield [entry.name, { kind: 'file', name: entry.name, getFile: () => new Promise((resolve, reject) => entry.file(resolve, reject)) }];
+    }
+  },
+} as unknown as FileSystemDirectoryHandle;
+try {
+  Object.assign(globalThis, { window: { showDirectoryPicker: async () => handles } });
+  assert.equal((await pickMediaFolder()).files.length, 4171);
+  const cancel = new AbortController();
+  await assert.rejects(pickMediaFolder({ signal: cancel.signal, onProgress: () => cancel.abort() }), { name: 'AbortError' });
+} finally {
+  if (originalWindow === undefined) Reflect.deleteProperty(globalThis, 'window');
+  else globalThis.window = originalWindow;
+}
+console.log('directoryDrop.verify: mixed 4171/3021, drop/picker, limits, progress, cancellation passed');

@@ -34,8 +34,8 @@ function openDatabase(): DatabaseSync {
   const path = storePath();
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path);
-  db.exec('PRAGMA busy_timeout = 5000;');
   try {
+    db.exec('PRAGMA busy_timeout = 5000;');
     const existingKvTable = db.prepare(`
       SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'kv'
     `).get() as { name?: string } | undefined;
@@ -51,7 +51,7 @@ function openDatabase(): DatabaseSync {
     database = db;
     return db;
   } catch (error) {
-    db.close();
+    try { db.close(); } catch { /* preserve the initialization error */ }
     throw error;
   }
 }
@@ -84,14 +84,38 @@ function requireDatabase(): DatabaseSync {
   return database;
 }
 
-/** Close the connection and reset process state (verifier/profile isolation). */
-export function resetSqliteStoreForTests(): void {
-  database?.close();
-  database = null;
-  databaseHadKvTableAtOpen = false;
+/**
+ * Connections the store owns besides its main one. fulltext-search.ts and
+ * semantic-vectors.ts each hold a second long-lived DatabaseSync on the same
+ * file, and Windows refuses to delete a file while a handle is open: a verifier
+ * that closed only the main connection still failed its temp-library cleanup
+ * with EPERM after the assertions had passed. Those modules register their own
+ * closer at import time (importing them from here would be a cycle).
+ */
+const connectionClosers = new Set<() => void>();
+
+export function registerSqliteStoreConnectionCloser(closer: () => void): void {
+  connectionClosers.add(closer);
+}
+
+/** Desktop shutdown: release search/vector handles before the main WAL connection. */
+export function closeSqliteProjectStore(): void {
+  ready = false;
+  const errors: unknown[] = [];
+  for (const close of connectionClosers) {
+    try { close(); } catch (error) { errors.push(error); }
+  }
+  try {
+    database?.close();
+    database = null;
+    databaseHadKvTableAtOpen = false;
+  } catch (error) { errors.push(error); } // retain the handle so shutdown can retry
   initialization = undefined;
   ready = false;
+  if (errors.length) throw new AggregateError(errors, 'Unable to close all SQLite project-store connections');
 }
+
+export const resetSqliteStoreForTests = closeSqliteProjectStore;
 
 const encode = (value: unknown): string => JSON.stringify(value);
 const decode = (raw: string): unknown => JSON.parse(raw);
