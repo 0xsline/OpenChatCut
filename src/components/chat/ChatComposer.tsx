@@ -16,6 +16,7 @@ import { ComposerPopover } from './ComposerPopover';
 import { ComposerModelPicker } from './ComposerModelPicker';
 import { useComposerModelView } from './useComposerModelView';
 import { hasPendingComposerAttachment, isComposerCompositionKey, isComposerSendShortcut } from './composerSubmitGate';
+import { handleComposerSlashKeyDown } from './composerSlashKeys';
 import { WorkflowPickerContent } from './WorkflowPickerContent';
 import { hasEditorDrag, parseEditorDrag } from '../../editor/editorDrag';
 import { droppedFiles, hasExternalFiles } from '../../media/externalFileDrop';
@@ -354,28 +355,18 @@ export function ChatComposer(props: ChatComposerProps) {
           if (isComposerCompositionKey(event.nativeEvent, composing.current)) return;
           const sendShortcut = isComposerSendShortcut(event);
           if (slashOpen && slashMatchQuery !== null) {
-            if (event.key === 'ArrowDown' && slashMatches.length) {
-              event.preventDefault();
-              setSlashIndex((i) => (i + 1) % slashMatches.length);
-              return;
-            }
-            if (event.key === 'ArrowUp' && slashMatches.length) {
-              event.preventDefault();
-              setSlashIndex((i) => (i <= 0 ? slashMatches.length - 1 : i - 1));
-              return;
-            }
-            if (sendShortcut || event.key === 'Tab') {
-              // Keep the raw skill command out of the chat, even if there are no matches.
-              event.preventDefault();
-              if (slashMatches.length) activateSlash(slashMatches[Math.max(0, slashIndex)]);
-              return;
-            }
-            if (event.key === 'Escape') {
-              setSlashOpen(false);
-              setSlashIndex(-1);
-              onChange('');
-              return;
-            }
+            if (handleComposerSlashKeyDown(event, {
+              matches: slashMatches,
+              index: slashIndex,
+              sendShortcut,
+              setIndex: setSlashIndex,
+              activate: activateSlash,
+              close: () => {
+                setSlashOpen(false);
+                setSlashIndex(-1);
+                onChange('');
+              },
+            })) return;
           }
           if (event.key === '@') {
             // @ opens the asset/timeline reference picker (anchored to the input).
