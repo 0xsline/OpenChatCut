@@ -349,6 +349,8 @@ docker run --rm -v openchatcut_openchatcut-data:/data -v "$PWD":/backup busybox 
 - **ChatGPT subscription:** install the official Codex CLI 0.146.0 or newer, then open **Settings → Agent model → OpenAI · Codex**. Sign in through the browser or device-code flow, load the account's models, choose a model-specific reasoning effort (or keep its default), and select Codex from the chat model picker. OpenChatCut uses a dedicated Codex profile; the official CLI owns credential storage, token renewal, and logout, while OAuth tokens are never exposed to the browser.
 - **Claude subscription:** OpenChatCut does not collect Claude OAuth credentials. Use Claude Code through the local MCP connection below. The built-in Agent can use Anthropic through an API key.
 
+Select **OpenDesign Go** under **Settings → Agent model** to use OpenDesign’s Go plan for the editing agent. [View the plan](https://go.open-design.ai/) and [create a workspace API key](https://open-design.ai/help/cloud-api/), then save your key and an exact model ID available to your workspace. The preset uses `https://amr-link.open-design.ai/v1` with Chat Completions and defaults to `deepseek-v4.1-flash`. Image, video, transcription, and vision services require their own compatible configuration.
+
 The built-in Agent always runs the model loop on the local server. Chat, drafts, and proposals survive page refreshes and local service restarts. Timeline changes still go through the active editor's validated, undoable commands.
 
 If an API or Codex task stops with an error, send another message to continue the **same run**. The next attempt keeps the original task, draft, structured model history and confirmed tool results, and adds your new instruction—for example, “Continue, and use English subtitles.” A paused task waits for your message after a page refresh or service restart; it does not automatically repeat the failed attempt. Each attempt records its error and continuation identity, so retrying a message after a lost response cannot start the same attempt twice.
@@ -654,18 +656,23 @@ Third-party components and assets remain subject to their respective licenses.
 ## Web research in the built-in agent
 
 `web_search` and basic `web_browser` page reading use Firecrawl, which needs a
-`FIRECRAWL_API_KEY`. To use [Parallel Search MCP](https://docs.parallel.ai/integrations/mcp/search-mcp)
-instead, which needs no account or API key, set `WEB_SEARCH_PROVIDER=parallel` in
-`.env.local` and restart. Parallel search returns source URLs, titles and relevant
-excerpts; its page reading returns markdown excerpts rather than full-page HTML or
-screenshots. Queries and requested URLs are sent to the selected provider. Anonymous
-access has service quotas; provider errors are returned without switching providers.
+`FIRECRAWL_API_KEY`. To use a provider that needs no account or API key, set
+`WEB_SEARCH_PROVIDER` in `.env.local` and restart: `parallel` for
+[Parallel Search MCP](https://docs.parallel.ai/integrations/mcp/search-mcp), or
+`keenable` for [Keenable](https://docs.keenable.ai). Keenable search returns
+source URLs, titles and markdown snippets, and its page reading returns the page
+as markdown. Parallel search returns URLs, titles and relevant excerpts, and its
+page reading returns markdown excerpts. Queries and requested URLs are sent to the
+selected provider. Anonymous access has per-IP quotas; provider errors are returned
+without switching providers. An optional `KEENABLE_API_KEY` only lifts Keenable's
+anonymous rate limits; Keenable works without it.
 
 Leaving `WEB_SEARCH_PROVIDER` empty or setting `firecrawl` keeps Firecrawl, and
 `disabled` turns basic search and page reading off. A tool call can pick
-`provider: "firecrawl"`, and `"parallel"` only once Parallel is enabled. Search
-locale and time filters, screenshots, browser actions, structured extraction,
-full-page formats, mapping, crawling and batch scraping always need Firecrawl and its key.
+`provider: "firecrawl"`, and `"parallel"`/`"keenable"` only once that provider is
+enabled. Search locale and time filters, screenshots, browser actions, structured
+extraction, full-page formats, mapping, crawling and batch scraping always need
+Firecrawl and its key.
 
 Related search and page-reading calls reuse an opaque conversation ID. Clearing
 the chat starts a new ID; the project ID and chat text are never used as that ID.

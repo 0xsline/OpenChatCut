@@ -18,6 +18,7 @@ import {
   throwIfNormalizationAborted,
 } from './media-normalization-admission.ts';
 import { ffmpegThreadArgs, spawnMediaProcess } from './media-process.ts';
+export type { NormalizationInfo } from './media-normalization-info.ts';
 import { GOP_SAMPLE_SECONDS } from './preview-proxy.ts';
 import {
   displayDimensions,
@@ -283,6 +284,7 @@ export interface NormalizeStreamPlan {
   transcodeAudio: boolean;
 }
 
+export { normalizationInfo } from './media-normalization-info.ts';
 export function resolveStreamPlan(
   meta: Pick<ProbeMeta, 'videoCodec' | 'audioCodec' | 'hasAudio'> & Pick<Partial<ProbeMeta>, 'resolutionChanges'>,
   optimizeOutput: boolean,
@@ -332,6 +334,7 @@ export function normalizeReason(
     const sizes = meta.resolutionChanges.map((size) => `${size.width}x${size.height}`).join(' -> ');
     compatibility.push(`resolution changes mid-stream (${sizes})`);
   }
+  if (forceCfr) return 'constant frame rate conversion requested';
   if (!compatibleVideoCodec(meta.videoCodec)) {
     compatibility.push(`video codec ${meta.videoCodec || 'unknown'} is not browser-aligned`);
   }
@@ -460,24 +463,21 @@ export async function encodeNormalized(
   signal?: AbortSignal,
 ): Promise<void> {
   const ffmpeg = ffmpegBin();
-  // Resolve the encoder before building decode args: NVIDIA NVENC requires
-  // `-hwaccel cuda`, not the platform-default d3d11va, or encode fails with
-  // "CreateInputBuffer failed" once the 64x64 probe bug is fixed.
-  const preferred = await resolveH264Encoder(ffmpeg);
-  throwIfNormalizationAborted(signal);
   const audioArgs = !meta.hasAudio ? [] : streamPlan.transcodeAudio
     ? ['-c:a', 'aac', '-b:a', VIDEO_AUDIO_BITRATE]
     : ['-c:a', 'copy'];
   const outputArgs = ['-avoid_negative_ts', 'make_zero', '-movflags', '+faststart', outputPath];
   if (!streamPlan.transcodeVideo) {
-    const decodeArgs = await resolveHwDecodeArgs(ffmpeg, preferred);
     throwIfNormalizationAborted(signal);
     await run(ffmpeg, [
-      ...normalizeInputArgs(decodeArgs, inputPath, meta.hasAudio),
+      ...normalizeInputArgs([], inputPath, meta.hasAudio),
       '-c:v', 'copy', ...audioArgs, ...outputArgs,
     ], FFMPEG_TIMEOUT_MS, signal);
     return;
   }
+  // Only video transcoding needs an encoder or hardware decoder probe.
+  const preferred = await resolveH264Encoder(ffmpeg);
+  throwIfNormalizationAborted(signal);
   await encodeTranscodedVideo(
     ffmpeg,
     { inputPath, hasAudio: meta.hasAudio },

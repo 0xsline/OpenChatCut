@@ -1,6 +1,8 @@
 import { useT } from '../../i18n/locale';
 import { theme } from '../../theme';
-import { selectAgentModel } from '../../agent/model-selection';
+import {
+  codexReasoningOverrideFor, selectAgentModel, type AgentModelChoice, type CodexReasoningOverride,
+} from '../../agent/model-selection';
 import { isRetiredModel, retirementFor } from '../../../shared/model-retirements';
 import { Icon } from '../icons';
 import { ComposerPopover } from './ComposerPopover';
@@ -49,10 +51,41 @@ function ChoiceLogo({ backend }: { backend: 'api' | 'codex' | 'copilot' | 'claud
   );
 }
 
-export function ComposerModelPicker({ anchor, onClose, view }: {
+export function CodexReasoningPicker({ model, override, onChange }: {
+  readonly model: AgentModelChoice | undefined;
+  readonly override?: CodexReasoningOverride;
+  readonly onChange: (value: CodexReasoningOverride | undefined) => void;
+}) {
+  const t = useT();
+  if (model?.backend !== 'codex' || !model.codexReasoningEfforts?.length) return null;
+  const effort = codexReasoningOverrideFor(model, override);
+  return (
+    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '6px 8px', fontSize: 11.5, color: theme.text }}>
+      <span>{t('推理强度')}</span>
+      <select
+        value={effort === undefined ? '' : effort === null ? 'default' : `effort:${effort}`}
+        onChange={(event) => {
+          const value = event.target.value;
+          onChange(value ? { modelId: model.id, effort: value === 'default' ? null : value.slice('effort:'.length) } : undefined);
+        }}
+        style={{ minWidth: 0, maxWidth: '70%', background: theme.panel, color: theme.text, border: `1px solid ${theme.border}`, borderRadius: 4, padding: '3px 5px', font: 'inherit' }}
+      >
+        <option value="">{t('沿用设置（{name}）', { name: model.reasoningEffort || t('模型默认') })}</option>
+        <option value="default">{t('模型默认')}</option>
+        {model.codexReasoningEfforts.map((value) => <option key={value} value={`effort:${value}`}>{value}</option>)}
+      </select>
+    </label>
+  );
+}
+
+export function ComposerModelPicker({
+  anchor, onClose, view, codexReasoningOverride, onCodexReasoningOverrideChange,
+}: {
   readonly anchor: HTMLElement | null;
   readonly onClose: () => void;
   readonly view: ComposerModelView;
+  readonly codexReasoningOverride?: CodexReasoningOverride;
+  readonly onCodexReasoningOverrideChange: (value: CodexReasoningOverride | undefined) => void;
 }) {
   const t = useT();
   // Retired models leave the picker; the active one stays so a saved selection
@@ -61,11 +94,16 @@ export function ComposerModelPicker({ anchor, onClose, view }: {
     choice.id === view.modelState.activeId || !isRetiredModel(choice.model)
   ));
   return (
-    <ComposerPopover width={278} anchor={anchor} onClose={onClose}>
+    <ComposerPopover width={278} anchor={anchor} onClose={onClose} role="dialog" ariaLabel={t('本条对话使用的模型')}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 10.5, color: theme.textDim, padding: '4px 8px 6px' }}>
         <span>{t('本条对话使用的模型')}</span>
         <span title={view.contextTitle} style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{view.contextLabel}</span>
       </div>
+      <CodexReasoningPicker
+        model={view.activeModel}
+        override={codexReasoningOverride}
+        onChange={onCodexReasoningOverrideChange}
+      />
       {view.modelState.choices.length === 0 && (
         <div style={{ padding: '7px 9px 9px', color: theme.textDim, fontSize: 11.5, lineHeight: 1.5 }}>
           {view.modelState.loaded ? t('请先在设置中配置一个模型厂商。') : t('正在读取模型配置…')}

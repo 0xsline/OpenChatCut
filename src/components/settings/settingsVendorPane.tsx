@@ -6,10 +6,7 @@ import { VendorIcon } from './vendorIcons';
 import { Icon } from '../icons';
 import { CodexAccountCard } from './CodexAccountCard';
 import type { CodexAgentModel } from '../../../shared/codex-agent';
-import type { CodexSettingsController } from './useCodexSettings';
 import { copilotReasoningOptions } from './copilotReasoning';
-import type { CopilotSettingsController } from './useCopilotSettings';
-import type { ClaudeCodeSettingsController } from './useClaudeCodeSettings';
 import { ClaudeCodeVendorPane } from './ClaudeCodeVendorPane';
 import { FalModelNote } from './FalModelNote';
 import { shouldRenderModelPicker } from './codexReasoning';
@@ -25,6 +22,9 @@ import { LocalAsrPane } from './LocalAsrPane';
 import { LocalModelPackPane } from './LocalModelPackPane';
 import { SemanticModelPackPane } from './SemanticModelPackPane';
 import { SettingsNoteAction } from './SettingsNoteAction.tsx';
+import { StorageLocationStatus } from './StorageLocationStatus';
+import type { FieldCtx } from './settingsFieldContext';
+export type { FieldCtx } from './settingsFieldContext';
 import {
   fieldPlaceholder, isModelField, modelValue, selectOptionLabel, selectOptions, vendorConfigured,
   type KeyStatusResponse, type SelectOption, type SettingsField, type SettingsVendorPage,
@@ -36,23 +36,6 @@ import {
 } from './settingsVendorPane.styles';
 export { ON, WARN } from './settingsVendorPane.styles';
 
-/** Field rendering shared context: server status + temporary storage + plain text switch + temporary storage/clear callback. */
-export interface FieldCtx {
-  status: KeyStatusResponse | null;
-  values: Values;
-  reveal: boolean;
-  onStage: (field: SettingsField, raw: string) => void;
-  onToggleClear: (field: SettingsField) => void;
-  modelOptions: Record<string, readonly string[]>;
-  onModelsDiscovered: (name: string, models: readonly string[]) => void;
-  codex: CodexSettingsController;
-  copilot: CopilotSettingsController;
-  claudeCode: ClaudeCodeSettingsController;
-  /** Re-read /api/keys and push the result to the agent runtime (used by connection-style pages after login/logout). */
-  refreshStatus: () => Promise<void>;
-  /** Show another settings page, addressed by its vendor key (e.g. 'local/asr'). */
-  openPage: (route: string) => void;
-}
 const CAPABILITY_OVERRIDE_FIELD: SettingsField = {
   name: MODEL_CAPABILITY_OVERRIDES_KEY, label: '模型能力', kind: 'text', defaultLabel: '',
 };
@@ -102,6 +85,7 @@ export function VendorPane({ page, hint, ctx }: {
         <div style={{ fontSize: 11.5, color: theme.textDim, marginTop: 3, paddingLeft: 26 }}>{t(hint)}</div>
       </div>
       <section style={fieldCardBox}>
+        {page.key === 'storage/projects' && <StorageLocationStatus status={ctx.status} refresh={ctx.refreshStatus} />}
         {page.note && <div style={pageNote}>{t(page.note)}</div>}
         {page.noteAction && <SettingsNoteAction config={page.noteAction} onOpenPage={ctx.openPage} />}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: page.note ? 9 : 0 }}>
@@ -114,7 +98,7 @@ export function VendorPane({ page, hint, ctx }: {
             onChange={(value) => ctx.onStage(CAPABILITY_OVERRIDE_FIELD, value)} />
         )}
       </section>
-      {page.vendor !== 'fal' && <TestConnectionRow page={page} ctx={ctx} />}
+      {page.key !== 'storage/projects' && <TestConnectionRow page={page} ctx={ctx} />}
     </div>
   );
 }

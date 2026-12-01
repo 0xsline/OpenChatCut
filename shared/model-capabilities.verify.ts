@@ -55,6 +55,19 @@ for (const [upstream, modelId] of [['deepseek', 'deepseek-v4-flash'], ['kimi', '
 }
 assert.deepEqual(listVisionModels('cheaperinference', 'gpt-5.4-mini'), ['gpt-5.4-mini'],
   'only the configured gateway model is offered for vision');
+
+// OpenDesign Go is another gateway onto upstream catalog models: its default
+// must keep tools and vision instead of falling back to false.
+const opendesignDefault = identity('opendesign-go', 'deepseek-v4.1-flash');
+assert.deepEqual(
+  resolveModelCapabilities(opendesignDefault),
+  resolveModelCapabilities(identity('requesty', 'deepseek-v4.1-flash')),
+  'OpenDesign Go inherits its known upstream model capabilities',
+);
+assert.equal(resolveModelCapabilities(opendesignDefault).supportsTools.value, true,
+  'the editing agent keeps its tool catalog');
+assert.deepEqual(listVisionModels('opendesign-go', 'deepseek-v4.1-flash'), ['deepseek-v4.1-flash'],
+  'a configured multimodal gateway model is offered for vision');
 assert.equal(resolveModelCapabilities(identity('cheaperinference', 'unknown-custom-model')).supportsTools.value, false,
   'unknown gateway models keep the conservative fallback');
 assert.equal(resolveModelCapabilities(cheaperDefault, [{ ...cheaperDefault, supportsTools: false }]).supportsTools.value,

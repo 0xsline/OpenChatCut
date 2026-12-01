@@ -15,14 +15,16 @@ export function DirectoryImportActions(props: DirectoryImportActionsProps) {
   const pickFolder = props.onPickFolder;
   const watchFolder = props.onWatchFolder;
   return <>
-    {pickFolder && <button onClick={() => props.run(pickFolder)}>
+    {pickFolder && <button title={typeof window !== 'undefined' && window.openChatCutDesktop?.importLocalMedia
+      ? t('桌面端优先引用本地文件；这是一次性导入，不会监听后续变化。')
+      : t('一次性导入文件夹，不会监听后续变化。')} onClick={() => props.run(pickFolder)}>
       <Icon name="folderPlus" size={16} />{t('导入文件夹…')}
     </button>}
-    {watchFolder && (props.watchingFolder
+    {watchFolder && (props.watchingFolder || props.watchBusy
       ? <button onClick={() => props.run(props.onStopWatch)}>
         <Icon name="x" size={15} />{props.watchBusy
-          ? t('停止正在准备的监听文件夹「{dir}」', { dir: props.watchingFolder })
-          : t('停止监听文件夹「{dir}」', { dir: props.watchingFolder })}
+          ? t('取消准备监听文件夹')
+          : t('停止监听文件夹「{dir}」', { dir: props.watchingFolder ?? '' })}
       </button>
       : <button disabled={props.watchBusy} onClick={() => props.run(watchFolder)}>
         <Icon name="folder" size={15} />{props.watchBusy

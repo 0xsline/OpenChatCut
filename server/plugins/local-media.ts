@@ -11,6 +11,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import { isAgentLocalMediaRequest } from '../../shared/agent-local-media.ts';
+import { isAgentLocalTextRequest } from '../../shared/agent-local-text.ts';
+import { readLocalTextFile } from '../agent-local-text.ts';
 import {
   isDirectoryImportProjectId,
   normalizeDirectoryImportHashes,
@@ -23,11 +25,34 @@ import { readBody, sendError, sendJson } from './upload-route-http.ts';
 
 export const LOCAL_MEDIA_BROWSE_PATH = '/api/local-media/browse';
 export const LOCAL_MEDIA_IMPORT_PATH = '/api/local-media/import';
+export const LOCAL_TEXT_READ_PATH = '/api/local-media/read-text';
 
 const MAX_IMPORT_PATHS = 100;
 /** A browse request is tiny, but an import carries the pool's whole content-hash
  *  list for dedup, which outgrows the 64 KiB upload default on a large project. */
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
+const MAX_TEXT_JSON_BYTES = 16 * 1024;
+
+/** Drain oversized text requests so a 413 can reach the client, without retaining
+ * more than the small request budget (readBody destroys the socket on overflow). */
+function readTextBody(req: IncomingMessage): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_TEXT_JSON_BYTES) {
+        chunks.length = 0;
+        reject(new UploadTooLargeError(MAX_TEXT_JSON_BYTES));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+    req.on('aborted', () => reject(new Error('request aborted')));
+  });
+}
 
 const ROOTS_NOT_CONFIGURED = 'local media access needs an explicit AGENT_IMPORT_ROOTS '
   + 'allowlist in a browser editor: set it to comma-separated absolute directories and '
@@ -124,6 +149,32 @@ async function handleImport(req: IncomingMessage, res: ServerResponse): Promise<
   }
 }
 
+async function handleReadText(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  if (req.method !== 'POST') {
+    req.resume();
+    sendError(res, 405, 'method not allowed — use POST');
+    return;
+  }
+  if (!authorized(req, res) || !allowlisted(req, res)) return;
+  try {
+    const body: unknown = JSON.parse((await readTextBody(req)).toString('utf8') || '{}');
+    if (!isAgentLocalTextRequest(body)) {
+      sendJson(res, 400, { error: 'invalid local text request', code: 'INVALID_REQUEST' });
+      return;
+    }
+    const result = await readLocalTextFile(body);
+    const status = !('error' in result) ? 200
+      : ['PATH_OUTSIDE_IMPORT_ROOTS', 'PERMISSION_DENIED'].includes(result.code) ? 403
+      : result.code === 'FILE_NOT_FOUND' ? 404 : result.code === 'FILE_TOO_LARGE' ? 413
+      : result.code === 'FILE_CHANGED' ? 409 : result.code === 'READ_FAILED' ? 500 : 400;
+    sendJson(res, status, result);
+  } catch (error) {
+    if (error instanceof UploadTooLargeError) sendError(res, 413, 'request body too large');
+    else if (error instanceof SyntaxError) sendError(res, 400, 'invalid local text JSON body');
+    else sendError(res, 500, 'unable to read local text file');
+  }
+}
+
 /** Vite ignores a rejected middleware promise, so turn handler bugs into a 500
  *  instead of an unhandled rejection that stalls the request. */
 function serve(
@@ -131,8 +182,8 @@ function serve(
   req: IncomingMessage,
   res: ServerResponse,
 ): void {
-  void handler(req, res).catch((error) => {
-    sendError(res, 500, error instanceof Error ? error.message : String(error));
+  void handler(req, res).catch(() => {
+    sendError(res, 500, 'unable to process local media request');
   });
 }
 
@@ -142,6 +193,7 @@ export function localMediaPlugin(): Plugin {
     configureServer(server) {
       server.middlewares.use(LOCAL_MEDIA_BROWSE_PATH, (req, res) => serve(handleBrowse, req, res));
       server.middlewares.use(LOCAL_MEDIA_IMPORT_PATH, (req, res) => serve(handleImport, req, res));
+      server.middlewares.use(LOCAL_TEXT_READ_PATH, (req, res) => serve(handleReadText, req, res));
     },
   };
 }

@@ -51,6 +51,7 @@ export interface ServerRunSendEnvironment {
     readonly cursor: MutableRef<number>;
     readonly runProject: MutableRef<string | null>;
     readonly terminalRun: MutableRef<string | null>;
+    readonly frozenRun: MutableRef<string | null>;
     readonly staleRecoveryRun: MutableRef<string | null>;
     readonly assistantText: MutableRef<string>;
     readonly assistantThinking: MutableRef<string>;

@@ -32,6 +32,7 @@ export interface ServerCodexTurnInput {
   readonly instructions: string;
   readonly schemas: readonly AgentToolSchema[];
   readonly model: string;
+  readonly reasoningEffort?: string | null;
   readonly askOnly: boolean;
   readonly projectId: string;
   readonly maxInputTokens: number;
@@ -276,7 +277,9 @@ export async function executeServerCodexTurn(
         await (deps.runTurn ?? runServerCodexTurn)({
           requestId, system: instructions, prompt,
           projectId: input.projectId, askOnly: input.askOnly,
-          model: input.model, tools,
+          model: input.model,
+          ...(input.reasoningEffort ? { reasoningEffort: input.reasoningEffort } : {}),
+          tools,
         }, emit, controller.signal);
         await Promise.all(toolTasks);
       }),

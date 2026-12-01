@@ -74,6 +74,13 @@ export async function continuePausedServerRun(environment: ServerRunSendEnvironm
   text: string, options: AgentSendOptions): Promise<boolean> {
   let stored = readStoredServerRun(environment.projectId);
   if (!stored) return false;
+  // A frozen run keeps the hard send guard while React sees running=false. The
+  // composer therefore submits here, so retain the instruction instead of
+  // letting submit clear it without a trace (#274).
+  if (environment.refs.frozenRun?.current === stored.runId) {
+    retainUnsentInstruction(environment, text, '该任务正在等待核对，消息尚未发送。');
+    return true;
+  }
   if (environment.refs.running.current) return true;
   const { refs, projectId } = environment;
   if (!refs.enabled.current || !refs.ready.current || !text.trim()) return true;

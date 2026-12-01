@@ -1,3 +1,6 @@
+import { DirectoryScanLimitError } from '../shared/directory-scan.ts';
+import { NormalizeLowSpaceError } from '../server/media-normalization-space.ts';
+import { NormalizeMediaProbeError } from '../server/media-normalization-runner.ts';
 export type DirectoryWatchOperation = 'start' | 'activate' | 'acknowledge' | 'stop';
 
 const PUBLIC_MESSAGES: Record<DirectoryWatchOperation, string> = {
@@ -7,7 +10,14 @@ const PUBLIC_MESSAGES: Record<DirectoryWatchOperation, string> = {
   stop: 'unable to stop directory watch',
 };
 
-function publicStartMessage(error: unknown): string {
+export function publicDirectoryWatchError(error: unknown, fallback = 'unable to continue directory watch'): string {
+  if (error instanceof NormalizeLowSpaceError) {
+    return `Not enough destination space for media compatibility processing: need approximately ${error.requiredBytes} additional bytes `
+      + `(including safety headroom), ${error.availableBytes} bytes available. Free space or choose another media directory and retry.`;
+  }
+  if (error instanceof NormalizeMediaProbeError) {
+    return 'video compatibility check failed; the media could not be read. Check the source file and media tools, then retry.';
+  }
   const code = (error as NodeJS.ErrnoException | undefined)?.code;
   if (code === 'ENOENT' || code === 'ENOTDIR') {
     return 'selected folder was not found';
@@ -22,15 +32,15 @@ function publicStartMessage(error: unknown): string {
     if (error.message === 'the media destination cannot overlap the import directory') {
       return 'selected folder overlaps the media storage directory; choose a separate source folder';
     }
-    if (error.name === 'DirectoryScanLimitError') {
-      return 'selected folder has too many files or too many nested folders';
-    }
+    if (error instanceof DirectoryScanLimitError) return error.message;
   }
-  return PUBLIC_MESSAGES.start;
+  return fallback;
 }
 
 function publicMessage(operationName: DirectoryWatchOperation, error: unknown): string {
-  return operationName === 'start' ? publicStartMessage(error) : PUBLIC_MESSAGES[operationName];
+  return operationName === 'start' || error instanceof DirectoryScanLimitError
+    || error instanceof NormalizeLowSpaceError || error instanceof NormalizeMediaProbeError
+    ? publicDirectoryWatchError(error, PUBLIC_MESSAGES[operationName]) : PUBLIC_MESSAGES[operationName];
 }
 
 export interface DirectoryWatchWarningEmitter {

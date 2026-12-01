@@ -7,6 +7,9 @@ const ffmpegStatic = require('ffmpeg-static') as string | null;
 const ffprobeInstaller = require('@ffprobe-installer/ffprobe') as { path?: string };
 
 const ASAR_SEGMENT = `${sep}app.asar${sep}`;
+// Electron adds `resourcesPath`; the app project type-checks this file without electron
+// types, so read it through one named narrowing instead of the global declaration.
+const resourcesPath = (process as NodeJS.Process & { readonly resourcesPath?: string }).resourcesPath ?? '';
 const UNPACKED_SEGMENT = `${sep}app.asar.unpacked${sep}`;
 
 /**
@@ -144,8 +147,8 @@ export function whisperCliBin(): string {
   const relative = join('whisper-cli', platformKey, `whisper-cli${suffix}`);
   const candidates = [
     join(import.meta.dirname, '..', 'public', relative),
-    join(process.resourcesPath ?? '', 'dist', relative),
-    join(process.resourcesPath ?? '', relative),
+    join(resourcesPath, 'dist', relative),
+    join(resourcesPath, relative),
   ];
   for (const candidate of candidates) {
     if (existsSync(candidate)) return candidate;
@@ -164,8 +167,8 @@ export function sileroVadBin(): string {
   const relative = join('models', 'silero-vad', 'ggml-silero-v6.2.0.bin');
   const candidates = [
     join(import.meta.dirname, '..', 'public', relative),
-    join(process.resourcesPath ?? '', 'dist', relative),
-    join(process.resourcesPath ?? '', relative),
+    join(resourcesPath, 'dist', relative),
+    join(resourcesPath, relative),
   ];
   for (const candidate of candidates) {
     if (existsSync(candidate)) return candidate;

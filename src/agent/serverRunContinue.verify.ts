@@ -47,7 +47,7 @@ function setup() {
     context: ref({ getDoc: () => doc }), options: ref({ onRunStart: async (input: { runId: string }) => {
       assert.equal(input.runId, runId); restored++; return { tools: [], draftDoc: doc, baseDoc: doc };
     } }), settings: ref({}), abort: ref(null), cursor: ref(9), assistantText: ref('已完成前半段'),
-    assistantThinking: ref(''), terminalRun: ref(null), staleRecoveryRun: ref(null) },
+    assistantThinking: ref(''), terminalRun: ref(null), staleRecoveryRun: ref(null), frozenRun: ref<string | null>(null) },
     setRunning: () => undefined,
     updateMessages: (update: (current: DisplayMessage[]) => DisplayMessage[]) => { messages.splice(0, messages.length, ...update(messages)); },
     appendMessage: (message: DisplayMessage) => { messages.push(message); },
@@ -199,4 +199,18 @@ try {
   assert.equal(readStoredServerRun(projectId)?.continuationTurns?.length, 1);
   releaseServerRunOwnership(projectId, runId);
 } finally { globalThis.fetch = originalFetch; }
-console.log('serverRunContinue.verify: same-run send, restore-before-start, unknown-claim gate and durable idempotent retry passed');
+
+// A frozen run keeps the hard send guard while React sees running=false, so the
+// composer still submits; the instruction must be retained instead of vanishing.
+{
+  const frozen = setup();
+  frozen.environment.refs.frozenRun.current = runId;
+  await sendServerRun(frozen.environment, '冻结期间输入的新指令');
+  assert.equal(posts.length, 0, 'a frozen run must not start a continuation');
+  assert.ok(
+    frozen.messages.some((message) => message.role === 'note' && message.text.includes('冻结期间输入的新指令')),
+    'the unsent instruction is retained in the transcript',
+  );
+}
+
+console.log('serverRunContinue.verify: same-run send, restore-before-start, unknown-claim gate, frozen retention and durable idempotent retry passed');

@@ -84,7 +84,9 @@ export function collectRunEvidence(
     return {
       toolCallId,
       name,
-      decision: unresolvedClaim && !isFrozenVerdict(decision.verdict)
+      // A pure read the server grants `redispatch` for is safe to repeat; only
+      // side-effecting claims must stay outcome-unknown.
+      decision: unresolvedClaim && decision.verdict !== 'redispatch' && !isFrozenVerdict(decision.verdict)
         ? { ...decision, verdict: 'outcome-unknown' as const,
           reason: `工具 ${name} 已取得执行权限，但还没有可补交的结果。` }
         : decision,

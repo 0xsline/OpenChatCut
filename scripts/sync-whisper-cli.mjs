@@ -19,6 +19,15 @@
 //
 // Output: public/whisper-cli/<platform>/whisper-cli[.exe]
 import { createHash } from 'node:crypto';
+import {
+  LEGACY_DIGEST_SUFFIX, PROVENANCE_SUFFIX,
+  copySharedLibrariesBeside, darwinProvisionedProblem, darwinSiblingLibrariesProblem, isWhisperSharedLibraryName, relocateDarwinRpaths,
+} from './whisper-darwin.mjs';
+
+export {
+  LEGACY_DIGEST_SUFFIX, PROVENANCE_SUFFIX,
+  copySharedLibrariesBeside, darwinProvisionedProblem, darwinSiblingLibrariesProblem, isWhisperSharedLibraryName, relocateDarwinRpaths,
+};
 import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -112,8 +121,6 @@ function sha256Of(buffer) {
 
 /** Any real whisper-cli build is ~0.8-1 MB; this only rejects stubs and truncations. */
 export const MIN_WHISPER_BINARY_BYTES = 64 * 1024;
-export const PROVENANCE_SUFFIX = '.provenance.json';
-const LEGACY_DIGEST_SUFFIX = '.sha256';
 
 /** Reject an archive before it is written anywhere. Pure. */
 export function archiveProblem(bytes, spec) {
@@ -316,11 +323,29 @@ async function copyServerBeside(sourceBin, targetDir) {
   await copyExecutable(from, join(targetDir, name));
 }
 
+/**
+ * Darwin source builds link whisper-cli against libwhisper / libggml with an
+ * absolute LC_RPATH into the cmake build tree. Shipping only the executable
+ * (issue mirrored by Windows #120) leaves a packaged binary that looks for
+ * `/private/tmp/.../build/bin/libwhisper.1.dylib` and fails at load. Copy the
+ * shared libraries beside the CLI the same way flattenExecutableDir keeps
+ * Windows DLLs / Linux .so files with the archive layout.
+ */
+async function shipSourceRuntime(sourceBin, targetDir) {
+  await copyExecutable(sourceBin, join(targetDir, specExecutableName(sourceBin)));
+  await copyServerBeside(sourceBin, targetDir);
+  await copySharedLibrariesBeside(sourceBin, targetDir);
+  await relocateDarwinRpaths(targetDir);
+}
+
+function specExecutableName(sourceBin) {
+  return sourceBin.endsWith('.exe') ? 'whisper-cli.exe' : 'whisper-cli';
+}
+
 async function provisionFromOverride(override, binPath, targetDir, spec) {
   console.log(`[whisper-cli] using override ${override}`);
   await mkdir(targetDir, { recursive: true });
-  await copyExecutable(override, binPath);
-  await copyServerBeside(override, targetDir);
+  await shipSourceRuntime(override, targetDir);
   return await installedRecord(binPath, 'override', spec, { overridePath: override });
 }
 
@@ -328,8 +353,7 @@ async function provisionFromSource(binPath, targetDir, spec, platformKey) {
   const srcDir = join(BUILD_CACHE, 'whisper.cpp');
   const cli = await buildFromSource(srcDir, BUILD_CACHE);
   await mkdir(targetDir, { recursive: true });
-  await copyExecutable(cli, binPath);
-  await copyServerBeside(cli, targetDir);
+  await shipSourceRuntime(cli, targetDir);
   console.log(`[whisper-cli] built ${platformKey} from source -> ${binPath}`);
   return await installedRecord(binPath, 'build', spec);
 }
@@ -365,7 +389,16 @@ async function inspectProvisioned(binPath, spec) {
     binary,
     probe,
   };
-  return { ...snapshot, problem: provisionedProblem(snapshot) };
+  let problem = provisionedProblem(snapshot);
+  // Darwin source builds can still pass `--help` when the cmake build cache is
+  // on this machine (absolute LC_RPATH). Run the dylib check even when the only
+  // other defect is a missing provenance record: otherwise the adopt branch
+  // below would keep exactly the binary this check exists to reject.
+  if (process.platform === 'darwin') {
+    const darwinProblem = await darwinProvisionedProblem(binPath);
+    if (darwinProblem) problem = darwinProblem;
+  }
+  return { ...snapshot, problem };
 }
 
 async function main() {
@@ -383,8 +416,11 @@ async function main() {
       return;
     }
     // Release-asset platforms re-fetch a few megabytes; source-build platforms
-    // would pay a full compile, so a binary that still runs is adopted.
-    if (!spec.asset && !state.record && adoptable(state)) {
+    // would pay a full compile, so a binary that still runs is adopted — but
+    // only when the sole defect is a missing provenance record. A darwin tree
+    // missing sibling dylibs must re-ship, even if `--help` works via the
+    // absolute cmake build rpath on this machine.
+    if (!spec.asset && state.problem === 'no provenance record' && adoptable(state)) {
       await writeProvenance(binPath, await installedRecord(binPath, 'adopted', spec, { version: null }));
       console.log(`[whisper-cli] adopted the existing ${platformKey} binary at ${binPath} (it runs; no provenance existed)`);
       return;

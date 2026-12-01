@@ -7,7 +7,10 @@ import { ffprobeBin } from './media-binaries.ts';
 import { spawnMediaProcess } from './media-process.ts';
 import { resolveUploadFile, uploadDir } from './media-dir.ts';
 import { mediaReferenceManifestPath } from './media-references.ts';
-import { normalizeMediaFile, type NormalizeMediaFileResult } from './media-normalization-runner.ts';
+import type { NormalizeMediaFileResult } from './media-normalization-runner.ts';
+import { downscaleDirectoryImage, imagePreviewName } from './directory-watch-image-preview.ts';
+import { importDirectoryLocalMedia, normalizeDirectoryVideo } from './directory-watch-media.ts';
+export { IMPORT_IMAGE_MAX_LONG_SIDE, downscaleDirectoryImage, imagePreviewName } from './directory-watch-image-preview.ts';
 import { normalizationAbortError, throwIfNormalizationAborted } from './media-normalization.ts';
 import {
   createTransparentMovProxy,
@@ -66,8 +69,20 @@ export interface DirectoryImportDependencies {
     signal?: AbortSignal,
   ) => Promise<DirectoryMediaProbe>;
   readonly unlink: (path: string) => Promise<void>;
+  /**
+   * Writes a downscaled preview next to an oversized still image and returns
+   * its path, or null when the image is already small enough.
+   */
+  readonly downscaleImage?: (storedPath: string, signal: AbortSignal) => Promise<string | null>;
 }
 
+/**
+ * Long-side cap for imported still images. Phone photos (24–50 MP) are decoded
+ * in full by the preview player and the still renderer; a few of them on one
+ * timeline exhausted renderer memory, timed out frame renders and crashed the
+ * editor. 4096 px still covers 4K output with headroom. The original file is
+ * kept on disk under its stored name.
+ */
 export interface DirectoryCandidateRequest {
   readonly sourcePath: string;
   readonly root: string;
@@ -101,30 +116,6 @@ export class DirectoryDestinationChangedError extends Error {
   }
 }
 
-function importDirectoryLocalMedia(sourcePath: string, name: string): Promise<LocalMediaImport> {
-  return importLocalMedia(sourcePath, name);
-}
-function normalizeDirectoryVideo(
-  inputPath: string,
-  publicSrc: string,
-  signal: AbortSignal,
-): Promise<NormalizeMediaFileResult> {
-  const sourceName = basename(publicSrc);
-  const outputPath = join(
-    uploadDir(), `${basename(sourceName, extname(sourceName))}.normalized.mp4`,
-  );
-  return normalizeMediaFile({
-    inputPath,
-    publicSrc,
-    outputPath,
-    preserveInput: true,
-    signal,
-    publishR2: false,
-    uploadsDirectory: uploadDir(),
-  });
-}
-
-
 
 const DEFAULT_DEPENDENCIES: DirectoryImportDependencies = {
   realpath,
@@ -137,6 +128,7 @@ const DEFAULT_DEPENDENCIES: DirectoryImportDependencies = {
   normalizeVideo: normalizeDirectoryVideo,
   probeMedia: probeDirectoryMedia,
   unlink,
+  downscaleImage: downscaleDirectoryImage,
 };
 
 function fingerprintOf(info: Stats): DirectoryFileFingerprint {
@@ -202,6 +194,10 @@ function cleanupCandidates(
   const directories = new Set([pinnedDirectory, resolve(dependencies.uploadDirectory())]);
   const names = new Set([storedName]);
   if (kind === 'video') names.add(`${basename(storedName, extname(storedName))}.mp4`);
+  if (kind === 'image') {
+    names.add(imagePreviewName(storedName, false));
+    names.add(imagePreviewName(storedName, true));
+  }
   if (extname(storedName).toLowerCase() === '.mov') {
     names.add(`${basename(storedName, '.mov')}.alpha.webm`);
   }
@@ -333,6 +329,25 @@ async function resolveDirectoryPublication(
   const storedPath = dependencies.resolveUpload(imported.storedName);
   if (!storedPath) throw new Error('referenced directory media is offline');
   if (kind !== 'video') {
+    if (kind === 'image' && dependencies.downscaleImage) {
+      // A preview failure (an unsupported codec such as some HEIC files) falls
+      // back to the original, exactly as before this preview existed.
+      const previewPath = await checked(
+        dependencies.downscaleImage(storedPath, request.signal).catch((error: unknown) => {
+          if (error instanceof DirectoryImportCancelledError) throw error;
+          return null;
+        }),
+        request.cancelled,
+      );
+      if (previewPath) {
+        await assertPinnedDestination(request.pinnedUploadDirectory, dependencies, request.cancelled);
+        const probe = await checked(
+          dependencies.probeMedia(previewPath, kind, request.signal), request.cancelled,
+        );
+        const srcDirectory = imported.src.slice(0, imported.src.lastIndexOf('/') + 1);
+        return { src: `${srcDirectory}${basename(previewPath)}`, storedName: imported.storedName, probe };
+      }
+    }
     const probe = await checked(
       dependencies.probeMedia(storedPath, kind, request.signal), request.cancelled,
     );
