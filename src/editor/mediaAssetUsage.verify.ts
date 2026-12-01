@@ -406,14 +406,15 @@ assert.equal(removed.timelines[0]!.selectedId, linkedB.id);
 
 verifyMulticamAssetRemoval({ doc, assetA, assetB, otherAsset, clip });
 
-const [storeSource, poolSource, timelineMediaActionsSource] = await Promise.all([
+const [storeSource, poolSource, dialogsSource, timelineMediaActionsSource] = await Promise.all([
   readFile(new URL('./storeCommandBuilder.ts', import.meta.url), 'utf8'),
   readFile(new URL('../media/MediaPoolPanel.tsx', import.meta.url), 'utf8'),
+  readFile(new URL('../media/MediaPoolDialogs.tsx', import.meta.url), 'utf8'),
   readFile(new URL('../components/timeline/useTimelineMediaActions.ts', import.meta.url), 'utf8'),
 ]);
 assert.match(storeSource, /sourceAssetId:\s*asset\.id/, 'new timeline clips must retain their pool-master identity');
 assert.match(poolSource, /usedAssetIds/, 'the media pool must receive used-asset state');
-assert.match(poolSource, /此素材正在剪辑中，确定删除吗？/, 'deleting an in-use asset must explain the destructive cascade');
+assert.match(dialogsSource, /此素材正在剪辑中，确定删除吗？/, 'deleting an in-use asset must explain the destructive cascade');
 assert.match(
   timelineMediaActionsSource,
   /if\s*\(!result\.changed\)/,
