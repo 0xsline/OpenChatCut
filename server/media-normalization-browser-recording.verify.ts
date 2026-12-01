@@ -40,7 +40,10 @@ function ffprobeJson(path: string, args: string[]): Record<string, unknown> {
 function stripDefaultDuration(bytes: Buffer): Buffer {
   const id = Buffer.from([0x23, 0xe3, 0x83]);
   const at = bytes.indexOf(id);
-  assert.ok(at >= 0, 'fixture should contain a DefaultDuration element to strip');
+  // ffmpeg's WebM muxer usually writes DefaultDuration, but some builds (ffmpeg
+  // 6.0 on darwin) already omit it — the fixture is then in the MediaRecorder
+  // shape without stripping.
+  if (at < 0) return bytes;
   const sizeByte = bytes[at + 3]!;
   assert.ok(sizeByte & 0x80, 'DefaultDuration size should use a one-byte EBML length');
   const total = id.length + 1 + (sizeByte & 0x7f);
