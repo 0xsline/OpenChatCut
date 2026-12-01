@@ -9,7 +9,7 @@ import { resolveServerRunToolCatalog } from './tool-policy.ts';
 import { serverToolCatalogForGeneration } from './tool-catalog-generation.ts';
 import { serverProviderOptions } from './model.ts';
 import { validateCreateInput } from './request.ts';
-import { resolveRunExecution } from './execution-input.ts';
+import { resolveRunExecution, runRequestDigests } from './execution-input.ts';
 import { LLM_PROVIDER_PRESETS, normalizeLlmProvider } from '../../shared/llm-providers.ts';
 import { answerUnexecutedToolCalls } from './unexecuted-tool-calls.ts';
 import {
@@ -111,6 +111,16 @@ for (const preset of LLM_PROVIDER_PRESETS) {
 }
 assert.equal(resolveRunExecution({ backend: 'codex', provider: 'retired-provider' }, validatedRequest,
   'http://localhost:5199', false).provider, 'openai', 'Codex keeps its own provider attribution');
+const codexExecution = resolveRunExecution({ backend: 'codex', reasoningEffort: 'max' },
+  validatedRequest, 'http://localhost:5199', false);
+const codexDefault = resolveRunExecution({ backend: 'codex' }, validatedRequest, 'http://localhost:5199', false);
+assert.equal(codexExecution.reasoningEffort, 'max');
+assert.equal(codexDefault.reasoningEffort, undefined, 'omitting an effort leaves the Codex default in charge');
+assert.notEqual(
+  runRequestDigests(validatedRequest, codexExecution, false, 'gen').requestShapeHash,
+  runRequestDigests(validatedRequest, codexDefault, false, 'gen').requestShapeHash,
+  'idempotent run admission includes an explicit Codex effort',
+);
 assert.equal(validatedRequest.runId, validRequest.runId);
 assert.equal(validatedRequest.capability, validRequest.capability);
 assert.equal(validatedRequest.cacheMode, 'long');

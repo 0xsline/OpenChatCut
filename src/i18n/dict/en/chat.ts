@@ -224,6 +224,7 @@ export default {
   '选择模型': 'Choose model',
   '当前模型：{name}': 'Current model: {name}',
   '本条对话使用的模型': 'Model used for this chat',
+  '沿用设置（{name}）': 'Use setting ({name})',
   '上下文：{used} / {limit}': 'Context: {used} / {limit}',
   '系统 {system} · 工具 {tools}（{toolCount} 个）· 历史 {history}': 'System {system} · tools {tools} ({toolCount}) · history {history}',
   '缓存读取 {tokens}': 'Cache read {tokens}',

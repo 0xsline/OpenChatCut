@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import type { AgentContext } from '../../agent/context';
 import type { AgentController } from '../../agent/useAgent';
+import type { CodexReasoningOverride } from '../../agent/model-selection';
 import { useAgentState } from '../../agent/useAgentState';
 import { enhanceAgentPrompt } from '../../agent/agent-session';
 import { useServerRun } from '../../agent/useServerRun';
@@ -55,6 +56,7 @@ export function useChatAgentController(
   ctx: AgentContext,
   projectId: string,
   _serverRunEnabled = true,
+  codexReasoningOverride?: CodexReasoningOverride,
 ): AgentController {
   const state = useAgentState(ctx);
   const serverRunRef = useRef<AgentController['send']>(() => Promise.resolve());
@@ -67,6 +69,7 @@ export function useChatAgentController(
   );
   const run = useServerRun(ctx, projectId, {
     enabled: true,
+    codexReasoningOverride,
     session: bridge.session,
     onRunPrepare: bridge.onRunPrepare,
     onRunAbandon: bridge.onRunAbandon,
