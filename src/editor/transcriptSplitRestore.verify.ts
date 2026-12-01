@@ -124,6 +124,17 @@ const renderedSpans = (it: TimelineItem): string =>
   assert.equal(byId(out, 'b').startFrame, 400, 'gap boundary respected — the follower is not dragged');
 }
 {
+  // A gap smaller than the growth is not a boundary: the clip the grown edge would
+  // overlap moves by the delta; a clip past the new end stays where it is.
+  const a = item({ durationInFrames: 270, deletedWordIdx: [0], transcript: words(10) });
+  const b = { ...item({ id: 'b', startFrame: 280, durationInFrames: 60 }), transcript: undefined, deletedWordIdx: undefined };
+  const c = { ...item({ id: 'c', startFrame: 400, durationInFrames: 60 }), transcript: undefined, deletedWordIdx: undefined };
+  const out = reduce(stateOf([a, b, c]), { type: 'toggleWord', id: 'a', idx: 0 });
+  assert.equal(byId(out, 'a').durationInFrames, 297, 'restore applied');
+  assert.equal(byId(out, 'b').startFrame, 307, 'an overlapping follower is pushed by the growth delta');
+  assert.equal(byId(out, 'c').startFrame, 400, 'a clip past the new end is not dragged');
+}
+{
   // clearEdits takes the same ripple path.
   const a = item({ durationInFrames: 270, deletedWordIdx: [0], transcript: words(10) });
   const b = { ...item({ id: 'b', startFrame: 270, durationInFrames: 60 }), transcript: undefined, deletedWordIdx: undefined };

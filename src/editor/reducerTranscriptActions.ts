@@ -3,15 +3,15 @@ import { hasOperationalTranscript } from '../transcript/types';
 import { newTranscriptGeneration } from '../transcript/identity';
 import { fillerIndices } from '../transcript/edit';
 import type { Action } from './reducerActions';
-import { contiguousFollowers, editedDuration } from './reducerTimelineHelpers';
+import { editedDuration } from './reducerTimelineHelpers';
 
 /**
  * Transcript-driven length change for a word-driven clip. Growing the clip's right edge
- * pushes the contiguous same-track chain that starts at its old end (butt-joined
- * followers) by the delta — the same ripple the speed slider performs via
- * `contiguousFollowers` — so a lengthening edit (un-deleting a word, clearing edits,
- * widening a gap cap) is never silently discarded by the overlap guard. Shrinking
- * leaves the vacated space as a gap, byte-identical to the pre-existing behaviour.
+ * pushes every same-track item the new edge would overlap (contiguous followers and any
+ * clip starting inside the grown range) by the delta, so a lengthening edit (un-deleting
+ * a word, clearing edits, widening a gap cap) is never silently discarded by the overlap
+ * guard. Items past the new end keep their position, so a user gap stays a boundary.
+ * Shrinking leaves the vacated space as a gap, byte-identical to the pre-existing behaviour.
  */
 function withEditedDuration(
   s: TimelineState,
@@ -23,8 +23,13 @@ function withEditedDuration(
   if (!target) return s;
   const durationInFrames = editedDuration({ ...target, ...patch }, deleted, s.fps);
   const oldEnd = target.startFrame + target.durationInFrames;
-  const delta = target.startFrame + durationInFrames - oldEnd;
-  const pushed = delta > 0 ? contiguousFollowers(s.items, target.track, oldEnd) : null;
+  const newEnd = target.startFrame + durationInFrames;
+  const delta = newEnd - oldEnd;
+  const pushed = delta > 0
+    ? new Set(s.items
+      .filter((it) => it.id !== id && it.track === target.track && it.startFrame >= oldEnd && it.startFrame < newEnd)
+      .map((it) => it.id))
+    : null;
   return {
     ...s,
     items: s.items.map((it) => {
