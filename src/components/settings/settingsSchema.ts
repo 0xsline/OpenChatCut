@@ -147,7 +147,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
           { key: 'image/wavespeed', vendor: 'wavespeed', title: 'WaveSpeed', fields: [
             secret('WAVESPEED_API_KEY', 'API Key'),
             text('WAVESPEED_BASE_URL', 'Base URL', '默认 https://api.wavespeed.ai'),
-            modelText('WAVESPEED_IMAGE_MODEL', '生图模型', 'wavespeed-ai/flux-dev'),
+            modelText('WAVESPEED_IMAGE_MODEL', '生图模型', 'bytedance/seedream-v5.5'),
           ] },
           byteplusPage('image', modelText('BYTEPLUS_IMAGE_MODEL', '生图模型', 'seedream-4-5-251128',
             '测试连接后可直接选择接口返回的模型，也可以手动填写模型 ID。', true), 'BytePlus · Seedream'),
@@ -312,6 +312,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
         route: WEB_SEARCH_PROVIDER_FIELD,
         vendors: [
           { key: 'web/firecrawl', vendor: 'firecrawl', title: 'Firecrawl',
+            note: '同一个 Key 也给「在线图库」兜底：官方图库没搜到的图片由 Firecrawl 补上，未配置 Pixabay 时也会补视频。它不是图库的 provider / platforms 值，搜图时不用填写。',
             fields: [secret('FIRECRAWL_API_KEY', 'API Key')] },
         ] },
       { key: 'publish', title: '发布到社交平台', hint: 'publish_to_social · 把导出的成片发布到 TikTok、Instagram、YouTube 等平台。',
