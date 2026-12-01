@@ -42,7 +42,7 @@ export function resolveRunExecution(
     backend,
     provider: effectiveProvider,
     model: effectiveModel,
-    ...(backend === 'copilot' && typeof body.reasoningEffort === 'string'
+    ...((backend === 'codex' || backend === 'copilot') && typeof body.reasoningEffort === 'string'
       && /^[A-Za-z0-9_-]{1,64}$/.test(body.reasoningEffort)
       ? { reasoningEffort: body.reasoningEffort } : {}),
     openAiApiMode,
@@ -77,7 +77,7 @@ export function runRequestDigests(
       context: input.context,
       provider: execution.provider,
       model: execution.model,
-      ...(execution.backend === 'copilot'
+      ...(execution.backend === 'copilot' || (execution.backend === 'codex' && execution.reasoningEffort)
         ? { backend: execution.backend, reasoningEffort: execution.reasoningEffort ?? null } : {}),
       ...(execution.backend === 'claude-code'
         ? { approvalMode: execution.approvalMode ?? null } : {}),

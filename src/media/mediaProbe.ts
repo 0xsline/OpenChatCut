@@ -8,7 +8,12 @@ export interface MediaMetadata {
 
 const IMAGE_SECONDS = 5;
 const GIF_SECONDS_FALLBACK = 5;
-const VIDEO_EXTENSIONS = ['.mp4', '.m4v', '.mov', '.webm'];
+// Keep these aligned with the server normalize-media video path: an empty or
+// generic MIME type is common for camera files selected or dropped on Windows.
+const VIDEO_EXTENSIONS = [
+  '.mp4', '.m4v', '.mov', '.webm', '.mkv', '.avi', '.mpeg', '.mpg',
+  '.mts', '.m2ts', '.ts', '.3gp', '.3g2', '.wmv',
+];
 const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.avif', '.heic', '.heif'];
 const AUDIO_EXTENSIONS = ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac'];
 

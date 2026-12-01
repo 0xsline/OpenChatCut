@@ -358,7 +358,10 @@ async function executeRunTurns(
     const outcome = await runServerTurnWithRetry(run, turn + 1, signal, () =>
       plan.backend === 'codex'
         ? (async () => (await import('./codex-turn'))
-          .executeServerCodexTurn(subprocessTurnInput))()
+          .executeServerCodexTurn({
+            ...subprocessTurnInput,
+            reasoningEffort: input.reasoningEffort,
+          }))()
         : plan.backend === 'claude-code'
           ? (async () => (await import('./claude-code-turn'))
             .executeServerClaudeCodeTurn(subprocessTurnInput))()

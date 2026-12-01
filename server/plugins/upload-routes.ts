@@ -7,8 +7,8 @@ import {
   presignGetUpload, presignPutUpload, r2Config, r2PresignEnabled, UploadTooLargeError,
 } from '../r2.ts';
 import {
-  isSafeUploadName, resolveOrHydrateUploadFile, serveDiskFile, syncLegacyUploads,
-  uploadReadDirs,
+  isSafeUploadName, isClientStreamAbort, resolveOrHydrateUploadFile, serveDiskFile, syncLegacyUploads,
+  uploadReadDirs, type ResolvedUploadFile,
 } from '../media-dir.ts';
 import { isIsolatedDevProfile } from '../runtime-profile.ts';
 import { listMediaReferences } from '../media-references.ts';
@@ -44,16 +44,35 @@ async function serveR2Media(
   logger: Logger,
   dependencies: UploadRouteDependencies,
 ): Promise<void> {
+  let resolved: ResolvedUploadFile | null;
   try {
-    const resolved = await dependencies.resolveUpload(name);
-    if (!resolved) {
-      sendError(res, 404, `media not found: ${name}`);
-      return;
-    }
-    if (!resolved.cached) logger.info(`[R2 回源] ${name} (${resolved.bytes} bytes)`);
-    res.setHeader(MEDIA_AUTHORITY_HEADER, 'server');
+    resolved = await dependencies.resolveUpload(name);
+  } catch (error) {
+    // Hydration talks to R2: its failures are upstream faults, never a client
+    // stream abort, so they must reach the 502 branch and the error log.
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error(`[R2 回源] ${name}: ${message}`);
+    if (!res.headersSent) {
+      if (error instanceof UploadTooLargeError) sendError(res, 413, message);
+      else sendError(res, 502, `R2 read failed: ${message}`);
+    } else res.end();
+    return;
+  }
+  if (!resolved) {
+    sendError(res, 404, `media not found: ${name}`);
+    return;
+  }
+  if (!resolved.cached) logger.info(`[R2 回源] ${name} (${resolved.bytes} bytes)`);
+  res.setHeader(MEDIA_AUTHORITY_HEADER, 'server');
+  try {
     await serveDiskFile(req, res, resolved.file);
   } catch (error) {
+    if (isClientStreamAbort(error)) {
+      // The requester tore the connection down mid-stream (seek, preview
+      // scrub, cancelled read) — expected during ASR/preview, not a fault.
+      logger.info(`[R2 回源] ${name}: client aborted mid-download`);
+      return;
+    }
     const message = error instanceof Error ? error.message : String(error);
     logger.error(`[R2 回源] ${name}: ${message}`);
     if (!res.headersSent) {
@@ -81,7 +100,14 @@ function handleMediaRead(
   if (!local) { void serveR2Media(name, req, res, logger, dependencies); return; }
   res.setHeader(MEDIA_AUTHORITY_HEADER, 'server');
   void serveDiskFile(req, res, local).catch((error: unknown) => {
-    logger.error(`[media-dir] ${name}: ${error instanceof Error ? error.message : String(error)}`);
+    if (isClientStreamAbort(error)) {
+      // The requester tore the connection down mid-stream (seek, preview
+      // scrub, cancelled ASR read) — expected, not a server fault.
+      logger.info(`[media-dir] ${name}: client aborted mid-download`);
+      return;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error(`[media-dir] ${name}: ${message}`);
     if (!res.headersSent) sendError(res, 500, 'media read failed');
     else res.end();
   });

@@ -136,10 +136,28 @@ console.log('capabilities.verify: ok');
 applyLiveModels({ WEB_SEARCH_PROVIDER: 'disabled' });
 assert.match(capabilitiesPrompt(ALL_OFF), /page reading are disabled by the server/);
 applyLiveModels({});
-assert.match(capabilitiesPrompt(ALL_OFF), /use Firecrawl and require FIRECRAWL_API_KEY\. Anonymous Parallel Search MCP is used only when the user sets WEB_SEARCH_PROVIDER=parallel/,
-  'Parallel stays opt-in when the setting is empty');
+assert.match(capabilitiesPrompt(ALL_OFF), /use Firecrawl and require FIRECRAWL_API_KEY\. The anonymous Parallel Search MCP and keyless Keenable are used only when the user sets WEB_SEARCH_PROVIDER=parallel or keenable/,
+  'keyless providers stay opt-in when the setting is empty');
 applyLiveModels({ WEB_SEARCH_PROVIDER: 'firecrawl' });
 assert.match(capabilitiesPrompt(ALL_OFF), /explicitly use Firecrawl and require FIRECRAWL_API_KEY/);
 applyLiveModels({ WEB_SEARCH_PROVIDER: 'parallel' });
 assert.match(capabilitiesPrompt(ALL_OFF), /explicitly use anonymous Parallel/);
+applyLiveModels({ WEB_SEARCH_PROVIDER: 'keenable' });
+assert.match(capabilitiesPrompt(ALL_OFF), /explicitly use Keenable without a search key/);
 applyLiveModels({});
+
+// ── stock routing names the tool's real argument and explains Firecrawl's fallback ──
+applyLiveKeyStatus({ PEXELS_API_KEY: { configured: true } });
+const stock = capabilitiesPrompt({ ...ALL_OFF, stock: true });
+assert.ok(stock.includes('Pexels(platforms=pexels) — use it directly'),
+  'stock routing names platforms=, the argument search_stock_media accepts');
+assert.ok(!stock.includes('Pexels(provider=pexels)'),
+  'no stock routing tag names a provider arg the tool does not accept');
+
+applyLiveKeyStatus({ FIRECRAWL_API_KEY: { configured: true } });
+const firecrawlStock = capabilitiesPrompt({ ...ALL_OFF, stock: true });
+assert.ok(firecrawlStock.includes('only FIRECRAWL_API_KEY is configured'),
+  'a Firecrawl-only stock setup explains its fallback role instead of listing no provider');
+assert.ok(firecrawlStock.includes('do not pass platforms=firecrawl'),
+  'Firecrawl is not advertised as a platforms value');
+applyLiveKeyStatus({});
