@@ -6,10 +6,9 @@
 // so instead of spending credits. Local Whisper is answered from disk: the
 // whisper-cli binary plus at least one downloaded model tier.
 import { stat } from 'node:fs/promises';
-import { join } from 'node:path';
 import { ASR_MODELS } from '../shared/asr-models.ts';
-import { resolveGgmlPath } from '../shared/asr-ggml-cache.ts';
 import { whisperCliBin } from './media-binaries.ts';
+import { inspectAsrModel } from './plugins/asr-models.ts';
 import { modelCacheDir } from './plugins/hf-proxy.ts';
 import type { ProbeDef } from './key-probes.ts';
 
@@ -36,24 +35,36 @@ async function fileReady(path: string): Promise<boolean> {
   }
 }
 
-/** Local Whisper readiness: binary + at least one downloaded tier (ONNX or GGML). */
+/** Local Whisper readiness: each engine's own verified files, never one metadata file. */
 export async function inspectLocalAsr(): Promise<LocalVerdict> {
   const cache = modelCacheDir();
   const binaryReady = await fileReady(whisperCliBin());
-  const tiers: string[] = [];
+  const onnxTiers: string[] = [];
+  const nativeTiers: string[] = [];
   for (const entry of ASR_MODELS) {
-    const onnx = await fileReady(join(cache, entry.modelId, ...entry.files[0]!.path.split('/')));
-    const ggml = entry.ggmlFile ? await fileReady(resolveGgmlPath(cache, entry.ggmlFile.fileName)) : false;
-    if (onnx || ggml) tiers.push(entry.id);
+    // Size+hash of every file: an aborted download that completed only the
+    // leading metadata files must not be reported as usable.
+    const inspection = await inspectAsrModel(entry, cache);
+    if (inspection.onnxDownloaded) onnxTiers.push(entry.id);
+    if (inspection.ggmlDownloaded) nativeTiers.push(entry.id);
   }
-  if (tiers.length === 0) {
+  if (onnxTiers.length === 0 && nativeTiers.length === 0) {
     return {
       ok: false,
       error: `本地模型未下载 · 请在 本地模型 → 本地转写 下载（缓存目录 ${cache}）`,
     };
   }
-  const engine = binaryReady ? 'whisper-cli 已就绪' : 'whisper-cli 未找到（浏览器端 ONNX 仍可用）';
-  return { ok: true, note: `本地转写可用 · ${engine} · 已下载模型:${tiers.join(', ')}` };
+  if (!binaryReady && onnxTiers.length === 0) {
+    return {
+      ok: false,
+      error: `whisper-cli 未找到，且没有浏览器可用的 ONNX 模型（已下载 GGML:${nativeTiers.join(', ')}）`,
+    };
+  }
+  const engines: string[] = [];
+  if (binaryReady && nativeTiers.length > 0) engines.push(`whisper-cli:${nativeTiers.join(', ')}`);
+  if (onnxTiers.length > 0) engines.push(`浏览器 ONNX:${onnxTiers.join(', ')}`);
+  if (!binaryReady) engines.push('whisper-cli 未找到（仅浏览器端可用）');
+  return { ok: true, note: `本地转写可用 · ${engines.join(' · ')}` };
 }
 
 export const localAsrProbe: ProbeDef = {
