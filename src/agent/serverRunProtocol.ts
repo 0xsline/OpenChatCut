@@ -15,6 +15,7 @@ import type { AgentSend, AgentSendOptions } from './useAgentRun';
 import type { AnyAction } from '../editor/store';
 import type { ProjectDoc } from '../editor/types';
 import type { DisplayMessage, LiveTool } from './agent-session';
+import type { CodexReasoningOverride } from './model-selection';
 import type { AgentContextUsage } from './context-compaction';
 
 
@@ -93,6 +94,7 @@ export interface ServerRunSession {
 
 export interface ServerRunOptions {
   readonly enabled: boolean;
+  readonly codexReasoningOverride?: CodexReasoningOverride;
   readonly session?: ServerRunSession;
   readonly onRunPrepare?: (input: ServerRunPreparation) => void | Promise<void>;
   readonly onRunAbandon?: (runId: string) => void | Promise<void>;

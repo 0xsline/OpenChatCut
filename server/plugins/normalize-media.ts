@@ -2,6 +2,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import { basename, extname, join } from 'node:path';
+import { stat } from 'node:fs/promises';
+import type { NormalizationInfo } from '../media-normalization-info.ts';
 import {
   isSafeUploadName, resolveUploadFile, resolveUploadReference, uploadDir,
 } from '../media-dir.ts';
@@ -12,8 +14,10 @@ import {
 } from '../media-normalization.ts';
 import {
   normalizeMediaFile,
+  previewNormalizeMediaFile,
   NormalizeMediaProbeError,
 } from '../media-normalization-runner.ts';
+import { NormalizeLowSpaceError, type ReadNormalizeSpace } from '../media-normalization-space.ts';
 
 export {
   createNormalizeAdmission,
@@ -39,6 +43,12 @@ const VIDEO_EXTENSIONS: Record<string, true> = {
   '.avi': true,
   '.mpeg': true,
   '.mpg': true,
+  '.mts': true,
+  '.m2ts': true,
+  '.ts': true,
+  '.3gp': true,
+  '.3g2': true,
+  '.wmv': true,
 };
 const PASSTHROUGH_EXTENSIONS: Record<string, true> = {
   '.jpg': true,
@@ -60,6 +70,7 @@ const PASSTHROUGH_EXTENSIONS: Record<string, true> = {
 
 export interface NormalizeMediaPluginOptions {
   readonly admission?: NormalizeAdmission;
+  readonly readSpace?: ReadNormalizeSpace;
   readonly encoderHook?: (
     context: NormalizeEncodeContext,
     encode: () => Promise<void>,
@@ -67,6 +78,7 @@ export interface NormalizeMediaPluginOptions {
 }
 
 interface NormalizeRequestBody {
+  readonly preview?: boolean;
   readonly src?: string;
   readonly force?: boolean;
   readonly optimize?: boolean;
@@ -140,6 +152,14 @@ function sendNormalizeError(
   error: unknown,
   log: (message: string) => void,
 ): void {
+  if (error instanceof NormalizeLowSpaceError) {
+    sendJson(res, 507, {
+      error: error.message, code: error.code, destination: error.destination,
+      requiredBytes: error.requiredBytes, availableBytes: error.availableBytes,
+      normalization: error.normalization,
+    });
+    return;
+  }
   if (error instanceof NormalizeAdmissionFullError) {
     sendJson(res, 429, { error: error.message, code: 'NORMALIZE_QUEUE_FULL' });
     return;
@@ -168,7 +188,7 @@ interface NormalizeRouteContext {
 async function normalizeVideoRequest(context: NormalizeRouteContext): Promise<void> {
   const abort = bindRequestAbort(context.req, context.res);
   try {
-    const result = await normalizeMediaFile({
+    const options = {
       inputPath: context.inputPath,
       publicSrc: context.src,
       outputPath: context.outputPath,
@@ -179,18 +199,30 @@ async function normalizeVideoRequest(context: NormalizeRouteContext): Promise<vo
       targetFps: context.body.targetFps,
       signal: abort.signal,
       admission: context.options.admission,
+      readSpace: context.options.readSpace,
       encoderHook: context.options.encoderHook,
       publishR2: true,
       uploadsDirectory: uploadDir(),
-      logInfo: (message) => context.logger.info(message),
-      logError: (message) => context.logger.error(message),
-    });
+      logInfo: (message: string) => context.logger.info(message),
+      logError: (message: string) => context.logger.error(message),
+    };
+    if (context.body.preview === true) {
+      const preview = await previewNormalizeMediaFile(options);
+      if (!abort.signal.aborted) sendJson(context.res, 200, { ok: true, ...preview });
+      return;
+    }
+    const result = await normalizeMediaFile(options);
     if (!abort.signal.aborted) {
       sendJson(context.res, 200, {
         ok: true,
         path: result.path,
         normalized: result.normalized,
         reason: result.reason,
+        required: result.required,
+        mode: result.mode,
+        sourceBytes: result.sourceBytes,
+        estimatedAdditionalBytes: result.estimatedAdditionalBytes,
+        reused: result.reused,
         bytes: result.bytes,
         bytesBefore: result.bytesBefore,
         width: result.width,
@@ -230,12 +262,13 @@ async function handleNormalizeRequest(
     return;
   }
   const extension = extname(name).toLowerCase();
-  if (isPassthrough(name)) {
-    sendJson(res, 200, { ok: true, path: src, normalized: false, reason: 'not a video master' });
-    return;
-  }
-  if (!(extension in VIDEO_EXTENSIONS) && !body.force) {
-    sendJson(res, 200, { ok: true, path: src, normalized: false, reason: 'skip non-video extension' });
+  if (isPassthrough(name) || (!(extension in VIDEO_EXTENSIONS) && !body.force)) {
+    const info: NormalizationInfo = {
+      required: false, mode: 'source', sourceBytes: (await stat(inputPath)).size,
+      estimatedAdditionalBytes: 0, reused: false,
+      reason: isPassthrough(name) ? 'not a video master' : 'skip non-video extension',
+    };
+    sendJson(res, 200, { ok: true, path: src, normalized: false, ...info });
     return;
   }
   const referenced = resolveUploadReference(name);

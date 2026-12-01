@@ -8,8 +8,8 @@ assert.equal(storageGroup.title, '默认工程位置');
 assert.deepEqual(
   storageGroup.vendors.filter((vendor) => vendor.vendor === 'localdisk')
     .flatMap((vendor) => vendor.fields.map((field) => field.name)),
-  ['OPENCHATCUT_DATA_DIR'],
-  'the UI must expose one default project location instead of separate media/import roots',
+  ['OPENCHATCUT_DATA_DIR', 'MEDIA_DIR'],
+  'project database and generated/uploaded media locations must be independently visible',
 );
 assert.equal(
   storageCategory?.groups.some((group) => group.key === 'local-files'),
@@ -17,4 +17,4 @@ assert.equal(
   'Agent path allowlists are advanced configuration, not a second storage-location setting',
 );
 
-process.stdout.write('settingsStorage.verify: one default project location passed\n');
+process.stdout.write('settingsStorage.verify: project and media locations passed\n');

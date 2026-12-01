@@ -19,6 +19,15 @@
 //
 // Output: public/whisper-cli/<platform>/whisper-cli[.exe]
 import { createHash } from 'node:crypto';
+import {
+  LEGACY_DIGEST_SUFFIX, PROVENANCE_SUFFIX,
+  copySharedLibrariesBeside, darwinProvisionedProblem, darwinSiblingLibrariesProblem, isWhisperSharedLibraryName, relocateDarwinRpaths,
+} from './whisper-darwin.mjs';
+
+export {
+  LEGACY_DIGEST_SUFFIX, PROVENANCE_SUFFIX,
+  copySharedLibrariesBeside, darwinProvisionedProblem, darwinSiblingLibrariesProblem, isWhisperSharedLibraryName, relocateDarwinRpaths,
+};
 import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -105,8 +114,6 @@ function sha256Of(buffer) {
 
 /** Any real whisper-cli build is ~0.8-1 MB; this only rejects stubs and truncations. */
 export const MIN_WHISPER_BINARY_BYTES = 64 * 1024;
-export const PROVENANCE_SUFFIX = '.provenance.json';
-const LEGACY_DIGEST_SUFFIX = '.sha256';
 
 /** Reject an archive before it is written anywhere. Pure. */
 export function archiveProblem(bytes, spec) {
@@ -317,85 +324,6 @@ async function copyServerBeside(sourceBin, targetDir) {
  * shared libraries beside the CLI the same way flattenExecutableDir keeps
  * Windows DLLs / Linux .so files with the archive layout.
  */
-export function isWhisperSharedLibraryName(name) {
-  return /^(libwhisper|libggml)/.test(name);
-}
-
-export async function copySharedLibrariesBeside(sourceBin, targetDir) {
-  const { copyFile, lstat, readlink, readdir, symlink } = await import('node:fs/promises');
-  const sourceDir = dirname(sourceBin);
-  for (const name of await readdir(sourceDir)) {
-    if (!isWhisperSharedLibraryName(name)) continue;
-    const from = join(sourceDir, name);
-    const to = join(targetDir, name);
-    await rm(to, { recursive: true, force: true });
-    const st = await lstat(from);
-    if (st.isSymbolicLink()) {
-      await symlink(await readlink(from), to);
-    } else {
-      await copyFile(from, to);
-      await chmod(to, 0o755);
-    }
-  }
-}
-
-/** Pure: a darwin provisioned dir must keep libwhisper beside whisper-cli. */
-export function darwinSiblingLibrariesProblem(names) {
-  if (!names.some((name) => /^libwhisper(\.|$)/.test(name))) {
-    return 'darwin whisper-cli is missing libwhisper*.dylib beside the binary';
-  }
-  if (!names.some((name) => /^libggml(\.|$)/.test(name))) {
-    return 'darwin whisper-cli is missing libggml*.dylib beside the binary';
-  }
-  return null;
-}
-
-/**
- * Replace absolute cmake build rpaths with @loader_path so the shipped
- * dylibs resolve next to the executable on any machine.
- */
-export async function relocateDarwinRpaths(targetDir) {
-  if (process.platform !== 'darwin') return;
-  const { execFile } = await import('node:child_process');
-  const { promisify } = await import('node:util');
-  const { lstat, readdir } = await import('node:fs/promises');
-  const run = promisify(execFile);
-  for (const name of await readdir(targetDir)) {
-    if (name.endsWith(PROVENANCE_SUFFIX) || name.endsWith(LEGACY_DIGEST_SUFFIX)) continue;
-    const full = join(targetDir, name);
-    let st;
-    try {
-      st = await lstat(full);
-    } catch {
-      continue;
-    }
-    // Operate on real Mach-O files only; symlinks share the target's load commands.
-    if (!st.isFile() || st.isSymbolicLink()) continue;
-    let stdout = '';
-    try {
-      ({ stdout } = await run('otool', ['-l', full], { maxBuffer: 8 << 20 }));
-    } catch {
-      continue;
-    }
-    const rpaths = [...stdout.matchAll(/\n\s+path\s+(\S+)\s+\(offset/g)].map((m) => m[1]);
-    for (const rp of rpaths) {
-      if (rp === '@loader_path' || rp === '@executable_path') continue;
-      try {
-        await run('install_name_tool', ['-delete_rpath', rp, full]);
-      } catch {
-        // Already gone or not rewriteable; keep going.
-      }
-    }
-    if (!rpaths.includes('@loader_path')) {
-      try {
-        await run('install_name_tool', ['-add_rpath', '@loader_path', full]);
-      } catch (error) {
-        throw new Error(`failed to add @loader_path rpath to ${full}: ${error.message}`);
-      }
-    }
-  }
-}
-
 async function shipSourceRuntime(sourceBin, targetDir) {
   await copyExecutable(sourceBin, join(targetDir, specExecutableName(sourceBin)));
   await copyServerBeside(sourceBin, targetDir);
@@ -456,15 +384,12 @@ async function inspectProvisioned(binPath, spec) {
   };
   let problem = provisionedProblem(snapshot);
   // Darwin source builds can still pass `--help` when the cmake build cache is
-  // on this machine (absolute LC_RPATH). Require sibling dylibs so a packaged
-  // copy cannot ship a binary that only works on the build host.
-  if (!problem && process.platform === 'darwin') {
-    const { readdir } = await import('node:fs/promises');
-    try {
-      problem = darwinSiblingLibrariesProblem(await readdir(dirname(binPath)));
-    } catch {
-      problem = 'darwin whisper-cli directory is unreadable';
-    }
+  // on this machine (absolute LC_RPATH). Run the dylib check even when the only
+  // other defect is a missing provenance record: otherwise the adopt branch
+  // below would keep exactly the binary this check exists to reject.
+  if (process.platform === 'darwin') {
+    const darwinProblem = await darwinProvisionedProblem(binPath);
+    if (darwinProblem) problem = darwinProblem;
   }
   return { ...snapshot, problem };
 }

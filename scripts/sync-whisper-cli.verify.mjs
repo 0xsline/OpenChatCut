@@ -264,4 +264,24 @@ assert.match(VERSION, /^v\d+\.\d+\.\d+$/);
   assert.equal(isWhisperSharedLibraryName('whisper-cli.provenance.json'), false);
 }
 
+// A statically linked override has no dylib dependencies: siblings are not
+// required, and requiring them rejected a binary that runs.
+assert.equal(
+  darwinSiblingLibrariesProblem(['whisper-cli', 'whisper-server'], ['/usr/lib/libSystem.B.dylib']),
+  null,
+  'a statically linked binary does not need libwhisper/libggml beside it',
+);
+assert.match(
+  darwinSiblingLibrariesProblem(['whisper-cli', 'libwhisper.1.dylib'], ['@rpath/libwhisper.1.dylib']),
+  /missing libggml/,
+  'a dynamically linked binary still needs every dylib otool lists',
+);
+assert.equal(
+  darwinSiblingLibrariesProblem(
+    ['whisper-cli', 'libwhisper.1.dylib', 'libggml.0.dylib'],
+    ['@rpath/libwhisper.1.dylib', '@rpath/libggml.0.dylib'],
+  ),
+  null,
+);
+
 console.log('sync-whisper-cli.verify: layout keeps its libraries, and provisioning verifies instead of trusting existsSync');

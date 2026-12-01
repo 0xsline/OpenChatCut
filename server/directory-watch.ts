@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Dirent } from 'node:fs';
-import { readdir, realpath } from 'node:fs/promises';
-import { basename, join } from 'node:path';
-import type { DirectoryImportDisposition, DirectoryImportedFile, DirectoryImportEvent, DirectoryWatchStartResult } from '../shared/directory-import.ts';
+import { opendir, readdir, realpath } from 'node:fs/promises';
+import { basename } from 'node:path';
+import type { DirectoryImportDisposition, DirectoryImportedFile, DirectoryImportEvent, DirectoryWatchStartResult, DirectoryWatchProgressEvent } from '../shared/directory-import.ts';
 import {
   canonicalCurrentUploadDirectory,
   DirectoryDestinationChangedError,
@@ -14,16 +14,18 @@ import {
   type DirectoryFileFingerprint,
   type PreparedDirectoryImport,
 } from './directory-watch-import.ts';
-import { createDirectoryWatchHandle, DirectoryScanLimitError, type DirectoryEntry, type DirectoryWatchHandle } from './directory-watch-handle.ts';
+import { createDirectoryWatchHandle, type DirectoryEntry, type DirectoryWatchHandle } from './directory-watch-handle.ts';
 export { createDirectoryWatchHandle, DirectoryScanLimitError } from './directory-watch-handle.ts';
 export type { DirectoryEntry, DirectoryWatchHandle } from './directory-watch-handle.ts';
-export const DIRECTORY_SCAN_MAX_FILES = 400;
-export const DIRECTORY_SCAN_MAX_DEPTH = 12;
+export { DIRECTORY_SCAN_MAX_FILES, DIRECTORY_SCAN_MAX_DEPTH, DIRECTORY_SCAN_MAX_ENTRIES } from '../shared/directory-scan.ts';
+import { scanImportDirectory, type ScanCandidate } from './directory-scan.ts';
+export { scanImportDirectory } from './directory-scan.ts';
 
 type WatchPhase = 'created' | 'starting' | 'inactive' | 'active' | 'stopping' | 'stopped';
 
 export interface DirectoryWatchDependencies {
   readonly readdir: (path: string) => Promise<readonly DirectoryEntry[]>;
+  readonly iterateEntries?: (path: string) => AsyncIterable<DirectoryEntry>;
   readonly watch: (path: string, listener: () => void) => DirectoryWatchHandle;
   readonly realpath: (path: string) => Promise<string>;
   readonly canonicalUploadDirectory: () => Promise<string>;
@@ -41,6 +43,7 @@ export interface DirectoryWatchSessionOptions {
   readonly existingContentHashes: readonly string[];
   readonly onImported: (event: DirectoryImportEvent) => boolean;
   readonly onFatalError?: (error: unknown) => void;
+  readonly onProgress?: (progress: DirectoryWatchProgressEvent) => void;
   readonly onFileError?: (error: unknown) => void;
 }
 
@@ -49,13 +52,12 @@ interface Publication {
   readonly state: 'uncommitted' | 'reserved' | 'committed' | 'rejected';
 }
 
-interface ScanCandidate {
-  readonly path: string;
-  readonly name: string;
-}
-
 const DEFAULT_DEPENDENCIES: DirectoryWatchDependencies = {
   readdir: (path) => readdir(path, { withFileTypes: true }) as Promise<Dirent[]>,
+  iterateEntries: async function* (path) {
+    const directory = await opendir(path);
+    for await (const entry of directory) yield entry;
+  },
   watch: (path, listener) => createDirectoryWatchHandle(path, listener),
   realpath,
   canonicalUploadDirectory: canonicalCurrentUploadDirectory,
@@ -68,46 +70,6 @@ const DEFAULT_DEPENDENCIES: DirectoryWatchDependencies = {
   removeFiles: (paths) => removeDirectoryImportFiles(paths),
   randomId: randomUUID,
 };
-
-export async function scanImportDirectory(
-  root: string,
-  dependencies: Pick<DirectoryWatchDependencies, 'readdir'>,
-  cancelled: () => boolean = () => false,
-  reportFileError: (error: unknown) => void = () => undefined,
-): Promise<readonly ScanCandidate[]> {
-  const queue: Array<{ path: string; depth: number }> = [{ path: root, depth: 0 }];
-  const candidates: ScanCandidate[] = [];
-  for (let index = 0; index < queue.length; index += 1) {
-    if (cancelled()) throw new DirectoryImportCancelledError();
-    const current = queue[index];
-    let entries: readonly DirectoryEntry[];
-    try {
-      entries = await dependencies.readdir(current.path);
-    } catch (error) {
-      if (cancelled()) throw new DirectoryImportCancelledError();
-      if (index === 0) throw error;
-      reportFileError(error);
-      continue;
-    }
-    if (cancelled()) throw new DirectoryImportCancelledError();
-    for (const entry of [...entries].sort((left, right) => left.name.localeCompare(right.name))) {
-      if (entry.isSymbolicLink()) continue;
-      const path = join(current.path, entry.name);
-      if (entry.isDirectory()) {
-        if (current.depth >= DIRECTORY_SCAN_MAX_DEPTH) {
-          throw new DirectoryScanLimitError('depth', DIRECTORY_SCAN_MAX_DEPTH);
-        }
-        queue.push({ path, depth: current.depth + 1 });
-      } else if (entry.isFile()) {
-        candidates.push({ path, name: entry.name });
-        if (candidates.length > DIRECTORY_SCAN_MAX_FILES) {
-          throw new DirectoryScanLimitError('files', DIRECTORY_SCAN_MAX_FILES);
-        }
-      }
-    }
-  }
-  return candidates.sort((left, right) => left.path.localeCompare(right.path));
-}
 
 export class DirectoryWatchSession {
   readonly watchId: string;
@@ -128,6 +90,14 @@ export class DirectoryWatchSession {
   private reconciledGeneration = -1;
   private dirty = false;
   private closeError: unknown;
+  private progress: Omit<DirectoryWatchProgressEvent, 'watchId' | 'projectId'> = {
+    phase: 'scanning', scannedEntries: 0, mediaFiles: 0, completedFiles: 0, totalFiles: 0, failedFiles: 0,
+  };
+
+  private reportProgress(update: Partial<typeof this.progress>): void {
+    this.progress = { ...this.progress, ...update };
+    this.options.onProgress?.({ ...this.progress, watchId: this.watchId, projectId: this.projectId });
+  }
 
   constructor(
     options: DirectoryWatchSessionOptions,
@@ -304,13 +274,17 @@ export class DirectoryWatchSession {
     const cancelled = (): boolean => !this.isCurrent(generation, signal);
     const staged: Array<{ candidate: ScanCandidate; prepared: PreparedDirectoryImport }> = [];
     try {
+      this.reportProgress({ phase: 'scanning', scannedEntries: 0, mediaFiles: 0, completedFiles: 0, totalFiles: 0, failedFiles: 0 });
       await this.validateEnvironment(generation, signal);
       const candidates = await scanImportDirectory(
         this.options.root,
         this.dependencies,
         cancelled,
         (error) => this.reportFileError(error),
+        (progress) => this.reportProgress(progress),
+        true,
       );
+      this.reportProgress({ phase: 'importing', totalFiles: candidates.length });
       if (candidates.length) {
         await this.dependencies.settleWrites();
         this.assertCurrent(generation, signal);
@@ -345,6 +319,7 @@ export class DirectoryWatchSession {
           }
           if (this.isPerFileError(error)) {
             this.reportFileError(error);
+            this.reportProgress({ failedFiles: this.progress.failedFiles + 1, completedFiles: this.progress.completedFiles + 1 });
             continue;
           }
           throw error;
@@ -353,6 +328,7 @@ export class DirectoryWatchSession {
           staged.push({ candidate, prepared: result.prepared });
         }
         this.assertCurrent(generation, signal);
+        this.reportProgress({ completedFiles: this.progress.completedFiles + 1 });
         if (result.status === 'retry') {
           retryImmediately ||= result.retryImmediately;
         } else if (result.status === 'unsupported' || result.status === 'duplicate') {
@@ -377,15 +353,15 @@ export class DirectoryWatchSession {
         );
       }
       this.assertCurrent(generation, signal);
+      this.reportProgress({ phase: 'ready' });
       return retryImmediately;
     } catch (error) {
       if (staged.length) {
-        const cleanups = staged.map(({ prepared }) =>
-          this.dependencies.removeFiles(prepared.createdPaths));
-        const results = await Promise.allSettled(cleanups);
-        const failures = results
-          .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
-          .map((result) => result.reason);
+        const failures: unknown[] = [];
+        for (const { prepared } of staged) {
+          try { await this.dependencies.removeFiles(prepared.createdPaths); }
+          catch (cleanupError) { failures.push(cleanupError); }
+        }
         if (failures.length) {
           throw new AggregateError([error, ...failures], 'directory reconcile cleanup failed');
         }
@@ -471,14 +447,14 @@ export class DirectoryWatchSession {
     await this.runner?.catch(() => undefined);
     const abandoned = [...this.publications.entries()]
       .filter(([, publication]) => publication.state === 'uncommitted');
-    const results = await Promise.allSettled(
-      abandoned.map(async ([importId, publication]) => {
+    const failures: unknown[] = [];
+    for (const [importId, publication] of abandoned) {
+      try {
         await this.dependencies.removeFiles(publication.paths);
         if (this.publications.get(importId) === publication) this.publications.set(importId, { ...publication, state: 'rejected' });
-      }),
-    );
+      } catch (error) { failures.push(error); }
+    }
     this.phase = 'stopped';
-    const failures = results.filter((result) => result.status === 'rejected');
     if (failures.length) throw new AggregateError(failures, 'failed to close directory watch');
   }
 
