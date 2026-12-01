@@ -173,7 +173,8 @@ try {
   assert.equal(first.status, 200);
   const firstBody = await first.text();
 
-  const cache = previewCachePath('verify-tone.wav', await stat(tone).then((s) => ({ size: s.size, mtimeMs: s.mtimeMs })), 'peaks', 'json');
+  // #282 versioned the waveform cache name; the verify must follow production.
+  const cache = previewCachePath('verify-tone.wav', await stat(tone).then((s) => ({ size: s.size, mtimeMs: s.mtimeMs })), 'waveform-v2.peaks', 'json');
   assert.ok(await stat(cache).then((s) => s.isFile(), () => false), 'the completed build is cached');
 
   const second = await waveform('/media/uploads/verify-tone.wav');
