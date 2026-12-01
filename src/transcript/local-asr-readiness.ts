@@ -5,8 +5,11 @@
 // export. Requiring both before either could run blocked an installed desktop
 // model behind a browser download it never reads (#168), and blocked every
 // browser-only install once its tier gained a companion.
+import { asrModelEntry } from '../../shared/asr-models';
 import { t } from '../i18n/locale';
 import { TranscriptionError } from './assemblyai';
+import { selectedAsrTier } from './deviceProfile';
+import { desktopNativeInferenceEnabled } from './desktop-inference-preference';
 import type { AsrConfig } from './local-asr-types';
 
 export type LocalAsrEngine = 'native' | 'browser';
@@ -28,9 +31,16 @@ export function asrEngineReady(model: LocalAsrModelStatus, engine: LocalAsrEngin
   return ready ?? model.downloaded === true;
 }
 
-/** Whether any tier is loadable here — whisper.cpp's file or the browser's ONNX export. */
+/** Whether the tier the runtime will actually load can run here. */
 export function anyLocalAsrReady(models: readonly LocalAsrModelStatus[]): boolean {
-  return models.some((model) => asrEngineReady(model, 'native') || asrEngineReady(model, 'browser'));
+  // The runtime loads one tier (selectedAsrTier) and one engine. Counting any
+  // tier/engine made the banner claim readiness the run did not have: only
+  // Small installed with Base selected, or a GGML-only tier in a browser.
+  const tier = selectedAsrTier(models);
+  const status = models.find((model) => model.modelId === asrModelEntry(tier)?.modelId);
+  if (!status) return false;
+  return asrEngineReady(status, 'browser')
+    || (desktopNativeInferenceEnabled() && asrEngineReady(status, 'native'));
 }
 
 /** Fired after a Settings download/delete so readers re-check readiness. */
