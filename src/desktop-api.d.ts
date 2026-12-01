@@ -28,6 +28,7 @@ import type {
   DirectoryImportDisposition,
   DirectoryImportEvent,
   DirectoryWatchStartResult,
+  DirectoryWatchProgressEvent,
 } from '../shared/directory-import';
 import type { TranscriptWindowPayload } from '../shared/transcript-window';
 interface DesktopExportDirectoryGrant {
@@ -79,10 +80,12 @@ declare global {
         disposition: DirectoryImportDisposition,
       ): Promise<void>;
       stopImportDirectoryWatch(watchId: string): Promise<void>;
+      cancelImportDirectoryWatchStart(projectId: string): Promise<void>;
+      subscribeImportDirectoryProgress(listener: (event: DirectoryWatchProgressEvent) => void): () => void;
       importAgentPaths(request: AgentPathImportRequest): Promise<AgentPathImportResult>;
       readLocalTextFile(request: AgentLocalTextRequest): Promise<AgentLocalTextResult>;
       subscribeImportDirectory(listener: (event: DirectoryImportEvent) => void): () => void;
-      windowAction(action: 'close' | 'minimize' | 'toggle-maximize' | 'apply-ui-scale'): Promise<void>;
+      windowAction(action: 'close' | 'minimize' | 'toggle-maximize' | 'apply-ui-scale' | 'restart-storage'): Promise<void>;
       zoomStep(step: number | 'reset'): Promise<void>;
       subscribeUiScale(listener: (scale: number) => void): () => void;
       openTranscriptWindow(payload: TranscriptWindowPayload): Promise<void>;

@@ -12,6 +12,8 @@ import {
 } from '../persist/projectStore';
 import type { ProjectSaveResult } from '../persist/projectStoreCoordinators';
 import { showAppToast } from '../ui/appToast';
+import { registerStorageSaveBarrier } from '../persist/storageRelocation';
+import { flushChatWritesChecked } from '../persist/chat-persist';
 import type { EditorCommands } from './store';
 import type { ProjectDoc, TimelineState } from './types';
 
@@ -171,6 +173,11 @@ export function useEditorProjectPersistence({
   onHome,
 }: EditorProjectPersistenceOptions): { handleHome: () => Promise<void> } {
   const flushBeforeLeave = useEditorAutosave(projectId, doc);
+  useEffect(() => registerStorageSaveBarrier(async () => {
+    if (!await flushBeforeLeave()) return false;
+    await flushChatWritesChecked(projectId);
+    return true;
+  }), [flushBeforeLeave, projectId]);
   flushBeforeLeaveRef.current = flushBeforeLeave;
   useGenerationJobResume(projectId, commands, stateRef, docRef);
   useActiveTimelineSeek(doc.activeTimelineId, playerRef);

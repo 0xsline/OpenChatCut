@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { access, copyFile, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
@@ -22,6 +22,7 @@ import {
   type NormalizeEncodeContext,
 } from './normalize-media.ts';
 import { postNormalize, probeVideoFixture, waitFor } from './normalize-media-verify-helpers.ts';
+import { isIsolatedDevProfile, runtimeProfile } from '../runtime-profile.ts';
 
 assert.equal(parseFrameRate('30/1'), 30);
 assert.ok(Math.abs((parseFrameRate('30000/1001') ?? 0) - 29.97002997) < 0.000001);
@@ -135,7 +136,8 @@ const restoreEnv = (name: string, value: string | undefined) => {
   if (value === undefined) delete process.env[name];
   else process.env[name] = value;
 };
-const testDir = await mkdtemp(join(tmpdir(), 'openchatcut-ingest-policy-'));
+const testDir = isIsolatedDevProfile() ? runtimeProfile().mediaDir : await mkdtemp(join(tmpdir(), 'openchatcut-ingest-policy-'));
+await mkdir(testDir, { recursive: true });
 let server: ViteDevServer | undefined;
 let releaseEncoderGate: (() => void) | undefined;
 try {
@@ -255,6 +257,7 @@ try {
 
   server = await createServer({
     configFile: false,
+    envDir: testDir,
     logLevel: 'silent',
     plugins: [
       uploadMultipartPlugin(),
@@ -266,6 +269,50 @@ try {
   const address = server.httpServer?.address();
   if (!address || typeof address === 'string') throw new Error('ingest policy verification server has no TCP address');
   const origin = `http://127.0.0.1:${address.port}`;
+
+  // Real requests through every early-return branch must honor the preview contract.
+  for (const extension of ['png', 'custom']) {
+    const name = `passthrough.${extension}`;
+    await writeFile(join(testDir, name), 'fixture');
+    for (const preview of [true, false]) {
+      const response = await postNormalize(origin, name, { preview });
+      const data = await response.json();
+      assert.equal(response.status, 200, JSON.stringify(data));
+      assert.equal(data.required, false);
+      assert.equal(data.mode, 'source');
+      assert.equal(data.sourceBytes, 7);
+      assert.equal(data.estimatedAdditionalBytes, 0);
+      assert.equal(data.reused, false);
+      assert.equal(typeof data.reason, 'string');
+      assert.equal(data.path, `/media/uploads/${name}`);
+    }
+  }
+  for (const extension of ['mts', 'm2ts', 'ts', '3gp', '3g2', 'wmv']) {
+    const name = `camera.${extension}`;
+    await writeFile(join(testDir, name), 'invalid camera video');
+    for (const preview of [true, false]) {
+      const response = await postNormalize(origin, name, { preview });
+      const data = await response.json();
+      assert.equal(response.status, 422, `${name}: ${JSON.stringify(data)}`);
+      assert.equal(data.code, 'MEDIA_PROBE_FAILED', 'camera files must actually be probed');
+    }
+  }
+  const transportSource = join(testDir, 'camera-real.mts');
+  const transport = spawnSync(ffmpegBin(), [
+    '-nostdin', '-v', 'error', '-y', '-i', sourcePath, '-c', 'copy', '-f', 'mpegts', transportSource,
+  ], { encoding: 'utf8' });
+  assert.equal(transport.status, 0, transport.stderr);
+  const transportPreview = await postNormalize(origin, 'camera-real.mts', { preview: true });
+  const transportPlan = await transportPreview.json();
+  assert.equal(transportPreview.status, 200, JSON.stringify(transportPlan));
+  assert.equal(transportPlan.mode, 'remux');
+  assert.equal(transportPlan.required, true);
+  const transportResponse = await postNormalize(origin, 'camera-real.mts');
+  const transportResult = await transportResponse.json();
+  assert.equal(transportResponse.status, 200, JSON.stringify(transportResult));
+  assert.equal(transportResult.path, '/media/uploads/camera-real.mp4');
+  assert.equal(transportResult.mode, 'remux');
+  observedTempPaths.length = 0;
 
   for (const [body, status] of [
     ['{', 400],

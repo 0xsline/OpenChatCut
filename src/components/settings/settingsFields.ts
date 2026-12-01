@@ -59,6 +59,10 @@ export interface KeyStatusResponse {
   /** Set by the save response when the change only lands on the next launch
    *  (project storage folder: the runtime profile resolves at startup). */
   restartRequired?: boolean;
+  storage?: {
+    desktop: boolean; dataDir: string; mediaDir: string; availableBytes: number | null;
+    pending: { destination: string; destinationMedia: string; state: 'queued' | 'committing' | 'failed'; error?: string } | null;
+  };
 }
 export const secret = (name: string, label: string): SettingsField => ({ name, label, kind: 'secret' });
 export const text = (

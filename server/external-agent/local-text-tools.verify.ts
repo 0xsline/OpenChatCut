@@ -30,6 +30,13 @@ try {
   assert.deepEqual(policyForTool(name), { effect: 'read', recovery: 'pure' });
   const path = join(fixture, '中文 分镜.txt');
   await writeFile(path, '甲😀乙\n丙');
+  // An external MCP agent has no OS folder grant: without an explicit root it
+  // must not read arbitrary local text (the desktop IPC path stays user-driven).
+  assert.equal(
+    (await executeOfflineTool(name, { path }, {} as AgentContext) as Record<string, unknown>).code,
+    'IMPORT_ROOTS_NOT_CONFIGURED',
+    'MCP reads require an explicit import root',
+  );
   seedKeystore({ AGENT_IMPORT_ROOTS: fixture });
   assert.doesNotThrow(() => assertOfflineToolAllowed(name, { path }, 'http://localhost'));
   assert.equal(validateAgentToolInvocation(schema, { path, limit: 2 }, [schema]).ok, true);
@@ -50,8 +57,7 @@ try {
   assert.equal((await executeOfflineTool(name, { path, offset: 1 }, ctx) as Record<string, unknown>).code, 'INVALID_REQUEST');
   await writeFile(path, Buffer.from([0xff]));
   assert.equal((await executeOfflineTool(name, { path, offset: 2, revision: result.revision }, ctx) as Record<string, unknown>).code, 'FILE_CHANGED');
-  assert.equal((await executeOfflineTool(name, { path: join(fixture, 'missing.txt') }, ctx) as Record<string, unknown>).code, 'FILE_NOT_FOUND');
-  const globals = globalThis as unknown as { window?: unknown };
+  assert.equal((await executeOfflineTool(name, { path: join(fixture, 'missing.txt') }, ctx) as Record<string, unknown>).code, 'FILE_NOT_FOUND');  const globals = globalThis as unknown as { window?: unknown };
   const previousWindow = globals.window;
   globals.window = { openChatCutDesktop: { readLocalTextFile: async () => ({
     path, content: 'IPC content', contentTrust: 'untrusted',
