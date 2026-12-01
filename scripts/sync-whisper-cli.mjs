@@ -77,8 +77,15 @@ export const PLATFORMS = {
   },
 };
 
-async function fetchArchive(url) {
-  const response = await fetch(url);
+export async function fetchArchive(url) {
+  let response = await fetch(url);
+  if (response.status === 618) {
+    // Request a fresh release redirect after a transient HTTP 618 response.
+    await response.body?.cancel();
+    const retryUrl = new URL(url);
+    retryUrl.searchParams.set('openchatcut-retry', String(Date.now()));
+    response = await fetch(retryUrl.href, { cache: 'no-store' });
+  }
   if (!response.ok) throw new Error(`download failed ${response.status} for ${url}`);
   return new Uint8Array(await response.arrayBuffer());
 }
