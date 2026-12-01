@@ -8,7 +8,7 @@ import {
 } from '../r2.ts';
 import {
   isSafeUploadName, isClientStreamAbort, resolveOrHydrateUploadFile, serveDiskFile, syncLegacyUploads,
-  uploadReadDirs,
+  uploadReadDirs, type ResolvedUploadFile,
 } from '../media-dir.ts';
 import { isIsolatedDevProfile } from '../runtime-profile.ts';
 import { listMediaReferences } from '../media-references.ts';
@@ -44,14 +44,27 @@ async function serveR2Media(
   logger: Logger,
   dependencies: UploadRouteDependencies,
 ): Promise<void> {
+  let resolved: ResolvedUploadFile | null;
   try {
-    const resolved = await dependencies.resolveUpload(name);
-    if (!resolved) {
-      sendError(res, 404, `media not found: ${name}`);
-      return;
-    }
-    if (!resolved.cached) logger.info(`[R2 回源] ${name} (${resolved.bytes} bytes)`);
-    res.setHeader(MEDIA_AUTHORITY_HEADER, 'server');
+    resolved = await dependencies.resolveUpload(name);
+  } catch (error) {
+    // Hydration talks to R2: its failures are upstream faults, never a client
+    // stream abort, so they must reach the 502 branch and the error log.
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error(`[R2 回源] ${name}: ${message}`);
+    if (!res.headersSent) {
+      if (error instanceof UploadTooLargeError) sendError(res, 413, message);
+      else sendError(res, 502, `R2 read failed: ${message}`);
+    } else res.end();
+    return;
+  }
+  if (!resolved) {
+    sendError(res, 404, `media not found: ${name}`);
+    return;
+  }
+  if (!resolved.cached) logger.info(`[R2 回源] ${name} (${resolved.bytes} bytes)`);
+  res.setHeader(MEDIA_AUTHORITY_HEADER, 'server');
+  try {
     await serveDiskFile(req, res, resolved.file);
   } catch (error) {
     if (isClientStreamAbort(error)) {
