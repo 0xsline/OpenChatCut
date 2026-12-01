@@ -25,16 +25,19 @@ const {
 // Synchronize this list when adding other capability pages.
 const EXPECTED_PAGES = [
   ...LLM_PROVIDER_PRESETS.map((preset) => `llm/${preset.id}`),
-  'image/openai', 'image/gemini', 'image/minimax', 'image/wavespeed', 'image/byteplus', 'image/xai',
+  'image/openai', 'image/gemini', 'image/minimax', 'image/wavespeed', 'image/byteplus', 'image/xai', 'image/agnes',
+  'image/fal', 'video/fal', 'video/gemini-omni', 'transcription/local',
+  'sound/elevenlabs', 'sound/sonilo',
   'voice/elevenlabs', 'voice/openai', 'voice/gemini', 'voice/mistral', 'voice/cartesia',
   'voice/doubao', 'voice/minimax', 'voice/inworld', 'voice/fishaudio', 'voice/speechify',
-  'video/seedance', 'video/kling', 'video/hailuo', 'video/byteplus', 'video/xai', 'video/ofox',
+  'video/seedance', 'video/kling', 'video/hailuo', 'video/byteplus', 'video/xai', 'video/ofox', 'video/agnes',
   'music/mureka', 'music/minimax', 'music/atlas', 'music/sonilo',
   'stock/pexels', 'stock/pixabay', 'stock/unsplash', 'stock/freesound',
   'transcription/assemblyai', 'transcription/openai', 'transcription/mistral',
   'transcription/deepgram', 'transcription/groq', 'transcription/elevenlabs', 'transcription/cartesia',
   'sandbox/e2b',
   'web/firecrawl',
+  'web/keenable',
   'publish/upload-post',
   'storage/r2', 'storage/local',
 ];
@@ -198,9 +201,60 @@ assert.match(networkMessage(Object.assign(new Error('The operation was aborted d
   }
 }
 
+// 7d. Runcrate uses the generic OpenAI-compatible probe: Bearer key on /models.
+{
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; auth: string | null }> = [];
+  globalThis.fetch = async (input, init) => {
+    calls.push({ url: String(input), auth: new Headers(init?.headers).get('authorization') });
+    return Response.json({
+      data: [{ id: 'zai-org/GLM-5.3' }, { id: 'deepseek-ai/DeepSeek-V4.1-Flash' }],
+    });
+  };
+  try {
+    const ok = await runProbe('llm/runcrate', { LLM_RUNCRATE_API_KEY: 'rc-test' });
+    assert.equal(ok.ok, true);
+    assert.deepEqual(ok.models, ['deepseek-ai/DeepSeek-V4.1-Flash', 'zai-org/GLM-5.3']);
+    assert.deepEqual(calls, [
+      { url: 'https://api.runcrate.ai/v1/models', auth: 'Bearer rc-test' },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
 
-// 8. Local storage directory probe: empty group needs = can be tested if not filled in (not set = default directory); the relative path is configured
-// Level failure (postCheck copy, no HTTP prefix); success copy goes to okText. Neither case touched the plate.
+// 7e. Keenable tests without a key: the public path plus the app-identifier header;
+// an optional saved key switches to the authenticated path, which only lifts limits.
+{
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; title: string | null; key: string | null }> = [];
+  globalThis.fetch = async (input, init) => {
+    const headers = new Headers(init?.headers);
+    calls.push({ url: String(input), title: headers.get('X-Keenable-Title'), key: headers.get('X-API-Key') });
+    return Response.json({ query: 'OpenChatCut connection test', results: [] });
+  };
+  try {
+    const keyless = await runProbe('web/keenable', {});
+    assert.equal(keyless.ok, true, 'keyless Keenable passes the connection test');
+    assert.deepEqual(calls, [{
+      url: 'https://api.keenable.ai/v1/search/public',
+      title: 'OpenChatCut',
+      key: null,
+    }]);
+    calls.length = 0;
+    const keyed = await runProbe('web/keenable', { KEENABLE_API_KEY: 'keen-test' });
+    assert.equal(keyed.ok, true);
+    assert.deepEqual(calls, [{
+      url: 'https://api.keenable.ai/v1/search',
+      title: 'OpenChatCut',
+      key: 'keen-test',
+    }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+// 8. Local storage directory probe: empty group needs = can be tested if not filled in (not set = default directory); the relative path is configured// Level failure (postCheck copy, no HTTP prefix); success copy goes to okText. Neither case touched the plate.
 {
   const unset = await runProbe('storage/local', {});
   assert.equal(unset.ok, true);

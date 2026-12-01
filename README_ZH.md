@@ -72,7 +72,22 @@
 **OfoxAI：一个平台，连接文本、图像与视频 AI**
 
 OfoxAI 是统一的 AI API 平台，汇集文本、图像和视频模型，支持 Seedance、MiniMax（海螺）、Wan 等视频模型系列。从 AI 应用与智能体开发，到创意构思、图像生成和视频素材制作，通过一个平台选择适合的模型。
+
 [探索 OfoxAI 模型与 API →](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=openchatcut)
+
+<br />
+
+<p align="center">
+  <a href="https://apixo.ai/zh?utm_source=github&utm_medium=sponsorship&utm_campaign=0xsline&utm_content=openchatcut_logo"><img src="assets/readme-pic/apixo-seedream-zh.svg" width="170" alt="APIXO AI" /></a>
+</p>
+
+**[APIXO AI](https://apixo.ai/zh?utm_source=github&utm_medium=sponsorship&utm_campaign=0xsline&utm_content=openchatcut_text_brand)：一站式 AI 图片与视频创作平台**
+
+从封面配图到视频素材，在 **APIXO AI** 一站生成。无需编程，打开网页即可创作；也可通过 API 接入应用与自动化工作流。
+
+**[Seedream 5.5](https://apixo.ai/zh/models/seedream-5-5?utm_source=github&utm_medium=sponsorship&utm_campaign=0xsline&utm_content=openchatcut_text_model) 文生图 API 限时官价七折，$0.014/张起**。优惠自动生效，无需优惠码。
+
+[探索 APIXO AI 模型与优惠 →](https://apixo.ai/zh/deals/black-friday?utm_source=github&utm_medium=sponsorship&utm_campaign=0xsline&utm_content=openchatcut_text_deals)
 
 <br />
 
@@ -288,11 +303,52 @@ http://localhost:5199
 `~/.openchatcut/dev-profiles/` 下的独立配置；只有明确需要旧版共享开发存储时，
 才使用 `npm run dev:shared`。
 
+### 使用 Docker 运行
+
+需要 Docker 与 Compose v2.24 或更新版本（macOS/Windows 使用 Docker Desktop，Linux 使用 Docker Engine）。镜像基于 Node.js 24 构建源码，运行与 `npm run dev` 相同的 Web 编辑器。
+
+```bash
+git clone https://github.com/0xsline/OpenChatCut.git
+cd OpenChatCut
+docker compose up -d --build
+```
+
+然后在同一台机器上打开 `http://localhost:5199`。首次构建需要下载依赖和运行时资源（MediaPipe 模型、whisper.cpp、Remotion 无头 Chromium），会花几分钟；之后的构建会复用缓存层。
+
+常用命令：
+
+```bash
+docker compose logs -f          # 查看服务日志
+docker compose down             # 停止；数据保留在卷中
+docker compose up -d --build    # `git pull` 后重新构建并启动
+```
+
+**API Key 与设置。** 在编辑器的 **设置** 中填写 Key，它们会保存在数据卷中，重启或重新构建后依然有效。也可以 `cp .env.example .env.local` 后填写需要的 Key；该文件存在时 Compose 会把它传给容器（在设置中保存的值优先）。不要在其中设置 `MEDIA_DIR`、`OPENCHATCUT_DATA_DIR` 等宿主机路径：容器内并不存在这些路径。
+
+**数据。** 项目、版本、导入的素材、生成任务、已保存的设置、MCP token 和自定义技能都保存在 `openchatcut-data` 卷中，挂载于 `/home/node/.openchatcut`。`docker compose down` 会保留它，`docker compose down -v` 会删除它。备份方式：
+
+```bash
+docker run --rm -v openchatcut_openchatcut-data:/data -v "$PWD":/backup busybox tar czf /backup/openchatcut-data.tgz -C /data .
+```
+
+**端口与网络访问。** 容器只在 `127.0.0.1:5199` 上发布编辑器。编辑器接口把到达的请求当作本机请求信任，并且编辑器需要浏览器[安全上下文](https://developer.mozilla.org/zh-CN/docs/Web/Security/Defenses/Secure_Contexts)，因此请在运行 Docker 的机器上打开。需要其他宿主机端口时，用 `OPENCHATCUT_HOST_PORT=8080 docker compose up -d` 启动并打开 `http://localhost:8080`。不要把端口映射改为 `0.0.0.0` 或局域网地址。
+
+**Agent 本地素材导入。** 浏览器版编辑器中，Agent 的本地路径工具需要白名单。要让 Agent 访问宿主机目录，在 [`docker-compose.yml`](docker-compose.yml) 中取消 `./media-import:/import:ro` 卷和 `AGENT_IMPORT_ROOTS: /import` 的注释，然后执行 `docker compose up -d`。通过编辑器上传素材不需要这一步。
+
+**外部 Agent（通过 MCP 使用 Claude Code / Codex）。** MCP 端点同样是 `http://localhost:5199/api/external-mcp/mcp`。需要固定 token 时，在 `docker-compose.yml` 或 `.env.local` 中设置 `OPENCHATCUT_MCP_TOKEN`；否则自动生成的 token 会保存在数据卷中。依赖本机 CLI 的内置 Agent 后端（OpenAI · Codex、Claude Code、GitHub Copilot）未安装在镜像中；容器内请使用 API Key 方式的模型服务商，或改用桌面版 / 源码运行来使用这些后端。
+
+**说明。**
+
+- 容器使用 CPU 渲染和编码（没有 VideoToolbox/NVENC）；如果导出与其他任务争抢资源，可调整 `OPENCHATCUT_RENDER_CONCURRENCY`。
+- 中国大陆可使用 npm 镜像构建：`docker compose build --build-arg NPM_REGISTRY=https://registry.npmmirror.com/`。
+
 ### 内置 Agent 登录方式
 
 - **API Key**：打开**设置 → Agent 模型**，选择厂商并保存 API Key 与模型；密钥始终留在服务端。
 - **ChatGPT 订阅**：先安装官方 Codex CLI 0.146.0 或更高版本，再进入**设置 → Agent 模型 → OpenAI · Codex**。可使用浏览器或设备代码登录、读取账号可用模型，并按模型选择推理强度（或保留模型默认值），再在聊天区的模型选择器中切换到 Codex。OpenChatCut 使用独立的 Codex 配置目录；凭据存储、令牌续期与退出均由官方 CLI 负责，OAuth 令牌不会暴露给浏览器。
 - **Claude 订阅**：OpenChatCut 不接收 Claude OAuth 凭据；请通过下文的本机 MCP 连接使用 Claude Code。内置 Agent 仍可通过 Anthropic API Key 使用 Claude。
+
+在 **设置 → Agent 模型** 中选择 **OpenDesign Go**，可为编辑智能体配置 OpenDesign 的 Go 套餐。[查看套餐](https://go.open-design.ai/)并[创建工作区 API Key](https://open-design.ai/help/cloud-api/)，再保存自己的 Key 和工作区可用的准确模型 ID。预设使用 `https://amr-link.open-design.ai/v1` 的 Chat Completions，默认模型为 `deepseek-v4.1-flash`。图片、视频、转写和视觉服务需另行配置兼容服务。
 
 内置 Agent 的模型循环始终在本机服务端运行。聊天、草稿和提案可跨页面刷新和本地服务重启保留。时间线修改仍通过活动编辑器中经过校验且可撤销的命令完成。
 
@@ -459,7 +515,7 @@ OPENCHATCUT_EDITOR_URL=https://your-editor.example.com
 |---|---|
 | 前端 | React 19、TypeScript 6、Vite 8 |
 | 编辑核心 | 不可变时间线状态、命令层、提案式应用 |
-| Agent | Vercel AI SDK 7（Anthropic、OpenAI、Gemini、Kimi、Qwen、GLM、DeepSeek、MiniMax、小米 MiMo、Mistral、xAI Grok（API Key 或 SuperGrok/X Premium+ 订阅登录）、OpenRouter、OrcaRouter、OFox、Requesty、Cheaper Inference 与兼容接口）、Agent Skills、MCP SDK |
+| Agent | Vercel AI SDK 7（Anthropic、OpenAI、Gemini、Kimi、Qwen、GLM、DeepSeek、MiniMax、小米 MiMo、Mistral、xAI Grok（API Key 或 SuperGrok/X Premium+ 订阅登录）、OpenRouter、OrcaRouter、OFox、Requesty、Cheaper Inference、Runcrate 与兼容接口）、Agent Skills、MCP SDK |
 | 预览与视觉 | Remotion Player、WebGL / GLSL |
 | 服务端 | Vite / Electron 双宿主插件、服务端密钥仓 |
 | 持久化 | `~/.openchatcut` 下的本机共享工程库、IndexedDB 缓存、可配置本地素材目录、可选 Cloudflare R2 |
@@ -579,6 +635,23 @@ OpenChatCut 采用 [GNU Affero General Public License v3.0 或更高版本](LICE
 第三方组件与资产仍分别受其自身许可证约束。
 
 ---
+
+## 内置 Agent 的网页检索
+
+`web_search` 和基础 `web_browser` 阅读默认使用 Firecrawl，需要 `FIRECRAWL_API_KEY`。
+如需改用无需账号和 API Key 的服务商，在 `.env.local` 中设置 `WEB_SEARCH_PROVIDER` 并重启：
+`parallel` 使用 [Parallel Search MCP](https://docs.parallel.ai/integrations/mcp/search-mcp)，
+`keenable` 使用 [Keenable](https://docs.keenable.ai)。Keenable 搜索返回来源 URL、标题和
+Markdown 摘要，网页阅读返回 Markdown 正文；Parallel 搜索返回来源 URL、标题和相关摘录，
+网页阅读返回 Markdown 摘录。查询和目标 URL 会发送给选定的服务商。匿名服务有按 IP 的配额限制，
+服务商报错时不会自动切换到其他服务商。可选填 `KEENABLE_API_KEY` 仅用于提升 Keenable 的匿名限流，
+不填也能使用。
+
+`WEB_SEARCH_PROVIDER` 留空或设为 `firecrawl` 时使用 Firecrawl，设为 `disabled` 会关闭基础搜索与网页阅读。
+工具调用可以显式选择 `provider: "firecrawl"`；只有启用对应服务商后才能选择 `"parallel"` / `"keenable"`。
+搜索地区/语言/时间过滤、截图、浏览器动作、结构化提取、完整页面格式、站点映射、爬取和批量抓取
+始终需要 Firecrawl Key。相关搜索与网页阅读共用不透明的会话 ID；清空聊天后生成新 ID，
+不会使用工程 ID 或聊天文本作为会话 ID。
 
 ## 贡献
 

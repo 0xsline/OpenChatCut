@@ -95,34 +95,43 @@ export function browserFallbackReason(error: unknown): string {
  * `staticBrowserBlocker`.
  */
 function hasOverlappingVideoSources(
-  state: { id?: string; items: TimelineState['items'] },
+  state: { id?: string; items: TimelineState['items']; tracks?: TimelineState['tracks'] },
   project?: ProjectDoc,
 ): boolean {
   const nestedTimelines = new Map(project?.timelines.map((timeline) => [timeline.id, timeline]) ?? []);
   const intervals: Array<{ start: number; end: number }> = [];
 
   const visit = (
-    timeline: { id?: string; items: TimelineState['items'] },
+    timeline: { id?: string; items: TimelineState['items']; tracks?: TimelineState['tracks'] },
     offset: number,
     limit: number,
+    scale: number,
     path: ReadonlySet<string>,
   ) => {
     for (const item of timeline.items) {
-      const start = offset + item.startFrame;
-      const end = Math.min(limit, start + item.durationInFrames);
+      // A hidden track renders neither picture nor sound (TimelineComposition).
+      if (timeline.tracks?.[item.track]?.hidden === true) continue;
+      // Item frames are in this timeline's timebase; divide by `scale` to reach
+      // the root frame (nested sequences play at their playbackRate).
+      const start = offset + item.startFrame / scale;
+      const end = Math.min(limit, start + item.durationInFrames / scale);
       if (end <= start) continue;
       if (item.kind === 'video' && item.src) {
         intervals.push({ start, end });
       } else if (item.kind === 'sequence' && item.timelineId) {
         const nested = nestedTimelines.get(item.timelineId);
         if (nested && !path.has(nested.id)) {
-          visit(nested, start, end, new Set([...path, nested.id]));
+          // The child renders frame f at start + (f - srcInFrame) / playbackRate,
+          // and only [srcInFrame, srcInFrame + duration × rate) is visible.
+          const rate = Math.max(0.01, item.playbackRate ?? 1);
+          const srcIn = item.srcInFrame ?? 0;
+          visit(nested, start - srcIn / rate, end, rate, new Set([...path, nested.id]));
         }
       }
     }
   };
 
-  visit(state, 0, Number.POSITIVE_INFINITY, state.id ? new Set([state.id]) : new Set<string>());
+  visit(state, 0, Number.POSITIVE_INFINITY, 1, state.id ? new Set([state.id]) : new Set<string>());
   const events = intervals.flatMap(({ start, end }) => [
     { frame: start, delta: 1 },
     { frame: end, delta: -1 },

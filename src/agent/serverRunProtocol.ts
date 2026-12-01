@@ -15,6 +15,7 @@ import type { AgentSend, AgentSendOptions } from './useAgentRun';
 import type { AnyAction } from '../editor/store';
 import type { ProjectDoc } from '../editor/types';
 import type { DisplayMessage, LiveTool } from './agent-session';
+import type { CodexReasoningOverride } from './model-selection';
 import type { AgentContextUsage } from './context-compaction';
 
 
@@ -41,6 +42,14 @@ export interface ServerRunToolAction {
   readonly actions: AnyAction[];
   readonly baseDoc: ProjectDoc;
 }
+
+/**
+ * What happened to the project edits of one tool call. `none` when the call
+ * landed nothing (reads, proposal-only edits, tools outside the project);
+ * `queued` when its save failed and the edits wait in the run for the next
+ * landing, so repeating the call would apply them twice.
+ */
+export type ServerRunProjectWrite = 'none' | 'saved' | 'queued';
 
 export interface ServerRunRecovery {
   readonly tools: readonly Pick<
@@ -85,13 +94,16 @@ export interface ServerRunSession {
 
 export interface ServerRunOptions {
   readonly enabled: boolean;
+  readonly codexReasoningOverride?: CodexReasoningOverride;
   readonly session?: ServerRunSession;
   readonly onRunPrepare?: (input: ServerRunPreparation) => void | Promise<void>;
   readonly onRunAbandon?: (runId: string) => void | Promise<void>;
   readonly onRunStart?: (
     start: ServerRunStart,
   ) => ServerRunRecovery | void | Promise<ServerRunRecovery | void>;
-  readonly onToolAction?: (action: ServerRunToolAction) => void | Promise<void>;
+  readonly onToolAction?: (
+    action: ServerRunToolAction,
+  ) => ServerRunProjectWrite | void | Promise<ServerRunProjectWrite | void>;
   readonly onTerminal?: (
     terminal: ServerRunTerminal,
   ) => ServerRunTerminalResolution | false | Promise<ServerRunTerminalResolution | false>;

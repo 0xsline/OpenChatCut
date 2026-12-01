@@ -28,6 +28,7 @@ export interface ServerCodexTurnInput {
   readonly instructions: string;
   readonly schemas: readonly AgentToolSchema[];
   readonly model: string;
+  readonly reasoningEffort?: string | null;
   readonly askOnly: boolean;
   readonly projectId: string;
   readonly maxInputTokens: number;
@@ -253,6 +254,7 @@ export async function executeServerCodexTurn(
         projectId: input.projectId,
         askOnly: input.askOnly,
         model: input.model,
+        ...(input.reasoningEffort ? { reasoningEffort: input.reasoningEffort } : {}),
         tools: codexToolSpecs(schemas),
       },
       emit,

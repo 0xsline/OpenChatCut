@@ -1,4 +1,4 @@
-// Runnable check: `npx tsx src/persist/chat-persist.check.ts`.
+// Runnable check: `npx tsx --tsconfig tsconfig.app.json src/persist/chat-persist.verify.ts`.
 // Round-trip chat persistence through a minimal in-memory
 // IndexedDB shim, and asserts the boundary validator rejects corrupt data.
 import assert from 'node:assert';
@@ -23,6 +23,8 @@ function makeStore() {
 
 const { loadChat, loadChatResult, saveChat, clearChat, isPersistedChat, migrateProjectDoc, docFromTimeline } = await import('./projectStore');
 const { configureSharedKvBackend, resetSharedKvMemory } = await import('./sharedKv');
+const { flushChatWrites, flushChatWritesChecked, resetChatWriteQueues } = await import('./chat-persist');
+const { registerStorageSaveBarrier, flushBeforeStorageRelocation } = await import('./storageRelocation');
 
 // regression: migrateProjectDoc must PRESERVE designStyle (it rebuilds the doc
 // field-by-field, so an omitted field is silently dropped on every load).
@@ -71,6 +73,84 @@ configureSharedKvBackend({
 await assert.rejects(saveChat('p-fail', chat), /forced chat write failure/,
   'saveChat exposes persistence failures to awaited callers');
 resetSharedKvMemory();
+resetChatWriteQueues();
+
+// Storage restart must retry the actual latest failed write, not just drain a
+// queue whose ordering promise intentionally swallows errors for legacy callers.
+const stored = new Map<string, unknown>();
+let failWrites = true;
+let failReads = false;
+let writeAttempts = 0;
+configureSharedKvBackend({
+  get: async <T,>(key: string) => {
+    if (failReads) throw new Error('restart chat read failure');
+    return stored.get(key) as T | undefined;
+  },
+  set: async (key, value) => {
+    writeAttempts++;
+    if (failWrites) throw new Error('restart chat write failure');
+    stored.set(key, value);
+  },
+  delete: async (key) => { stored.delete(key); },
+  keys: async () => [...stored.keys()],
+  writeAgentRuntime: async () => { throw new Error('unused'); },
+  updateAgentRunLease: async () => { throw new Error('unused'); },
+});
+const unregister = registerStorageSaveBarrier(async () => {
+  await flushChatWritesChecked('p-restart');
+  return true;
+});
+try {
+  await assert.rejects(saveChat('p-restart', chat), /restart chat write failure/);
+  await flushChatWrites('p-restart'); // Preserve the existing non-throwing drain.
+  await assert.rejects(flushBeforeStorageRelocation(), /restart chat write failure/,
+    'a failed retry blocks the storage restart');
+  assert.strictEqual(writeAttempts, 2, 'a checked flush makes one retry before rejecting');
+
+  const latestChat = { messages: [{ role: 'user', text: 'latest unsaved chat' }], llm: [] };
+  await assert.rejects(saveChat('p-restart', latestChat), /restart chat write failure/);
+  failWrites = false;
+  await flushBeforeStorageRelocation();
+  assert.deepStrictEqual((await loadChat('p-restart'))?.messages, latestChat.messages,
+    'successful restart retry persists the newest snapshot rather than an older failed one');
+  assert.strictEqual(writeAttempts, 4);
+  await flushBeforeStorageRelocation();
+  assert.strictEqual(writeAttempts, 4, 'a successful write clears the retry state');
+
+  failWrites = true;
+  await assert.rejects(saveChat('p-restart', chat), /restart chat write failure/);
+  failWrites = false;
+  await clearChat('p-restart');
+  await flushBeforeStorageRelocation();
+  assert.strictEqual(await loadChat('p-restart'), null,
+    'a later clear supersedes a failed save and must not resurrect that chat');
+
+  failReads = true;
+  await assert.rejects(saveChat('p-generation-retry', chat), /restart chat read failure/);
+  failReads = false;
+  await flushChatWritesChecked('p-generation-retry');
+  assert.deepStrictEqual((await loadChat('p-generation-retry'))?.messages, chat.messages,
+    'retry starts a fresh save, including recovery from a failed session-generation read');
+} finally {
+  unregister();
+  resetSharedKvMemory();
+}
+
+// Home has no registered editor. A failed chat from another project still blocks.
+let homeWriteFails = true;
+configureSharedKvBackend({
+  get: async () => undefined,
+  set: async () => { if (homeWriteFails) throw new Error('home chat write failure'); },
+  delete: async () => undefined,
+  keys: async () => [],
+  writeAgentRuntime: async () => { throw new Error('unused'); },
+  updateAgentRunLease: async () => { throw new Error('unused'); },
+});
+await assert.rejects(saveChat('unmounted-project', chat), /home chat write failure/);
+await assert.rejects(flushBeforeStorageRelocation(), /home chat write failure/);
+homeWriteFails = false;
+await flushBeforeStorageRelocation();
+resetSharedKvMemory();
 
 // ── load 三态:"读不出来" 必须与 "没有聊天" 区分开 ─────────────────────────
 // 混淆两者会让 hydration 以空会话进入,随后一次常规持久化覆盖掉真实对话。
@@ -108,4 +188,4 @@ assert.strictEqual((await loadChatResult('p-corrupt')).status, 'unreadable',
   'stored bytes that fail shape validation are unreadable, not missing');
 resetSharedKvMemory();
 
-console.log('chat-persist.check: ok');
+console.log('chat-persist.verify: round trips, restart failure blocking, latest snapshot retry, and clear supersession passed');

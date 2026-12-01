@@ -124,6 +124,13 @@ export const LLM_PROVIDER_PRESETS = [
     defaultModel: 'openrouter/auto',
   },
   {
+    id: 'opendesign-go',
+    label: 'OpenDesign Go',
+    protocol: 'openai-compatible',
+    baseUrl: 'https://amr-link.open-design.ai/v1',
+    defaultModel: 'deepseek-v4.1-flash',
+  },
+  {
     id: 'ofox',
     label: 'OFox',
     protocol: 'openai-compatible',
@@ -152,6 +159,13 @@ export const LLM_PROVIDER_PRESETS = [
     defaultModel: 'gpt-5.4-mini',
   },
   {
+    id: 'runcrate',
+    label: 'Runcrate',
+    protocol: 'openai-compatible',
+    baseUrl: 'https://api.runcrate.ai/v1',
+    defaultModel: 'deepseek-ai/DeepSeek-V4.1-Flash',
+  },
+  {
     id: 'ollama',
     label: 'Ollama (Local)',
     protocol: 'openai-compatible',
@@ -164,6 +178,13 @@ export const LLM_PROVIDER_PRESETS = [
     protocol: 'openai-compatible',
     baseUrl: 'http://localhost:1234/v1',
     defaultModel: 'qwen2.5-coder-7b-instruct',
+  },
+  {
+    id: 'agnes',
+    label: 'Agnes AI',
+    protocol: 'openai-compatible',
+    baseUrl: 'https://apihub.agnes-ai.com/v1',
+    defaultModel: 'agnes-3.0-flash',
   },
 ] as const satisfies readonly LlmProviderPreset[];
 
