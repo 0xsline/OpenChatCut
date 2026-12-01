@@ -168,7 +168,7 @@ async function timelineSlicePath(reference: ServerGenerationReference): Promise<
     // serve, and the real extension is kept so the muxer still follows the
     // suffix. Only a fully encoded slice is renamed onto the cache name, so an
     // encode that dies (e.g. the 5-minute SIGKILL) publishes nothing.
-    const partial = join(directory, `.${filename}.part.${extension}`);
+    const partial = join(directory, `.${filename}.${randomUUID()}.part.${extension}`);
     const sourceStartSeconds = srcInFrame / fps;
     const sourceDurationSeconds = (srcOutFrame - srcInFrame) / fps;
     const common = [

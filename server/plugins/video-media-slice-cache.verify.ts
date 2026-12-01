@@ -46,7 +46,10 @@ try {
   assert.ok((duration(published) ?? 0) > 0, 'the rebuilt slice decodes');
 
   // 3. An encode that dies mid-write must publish nothing at the cache name.
-  await writeFile(stub, `#!${process.execPath}
+  // CreateProcess cannot execute a shebang stub, so Windows skips this half;
+  // the publish rule itself is platform-independent and covered on POSIX CI.
+  if (process.platform !== 'win32') {
+    await writeFile(stub, `#!${process.execPath}
 import { writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 if (!args.includes('-i')) process.exit(0);
@@ -68,6 +71,7 @@ process.exit(1);
     [],
     'a failed encode must publish nothing, not even a temp file',
   );
+  }
 } finally {
   if (previousFfmpeg === undefined) delete process.env.OPENCHATCUT_FFMPEG;
   else process.env.OPENCHATCUT_FFMPEG = previousFfmpeg;
