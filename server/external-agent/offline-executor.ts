@@ -91,6 +91,21 @@ export async function executeOfflineTool(
     ]);
     return browseLocalMediaResult(name, args, { browseLocalMedia });
   }
+  if (name === 'read_local_text_file') {
+    // The desktop IPC path may read any local file (the user picked it). An
+    // external MCP agent has no such grant, so it needs the explicit allowlist;
+    // otherwise this read tool would expose any .md/.json/.txt on the machine,
+    // including credential files, with no approval prompt.
+    const { agentImportRootsConfigured } = await import('../local-path-import.js');
+    if (!agentImportRootsConfigured()) {
+      return { error: 'read_local_text_file requires a local media folder (AGENT_IMPORT_ROOTS)', code: 'IMPORT_ROOTS_NOT_CONFIGURED' };
+    }
+    const [{ readLocalTextFileResult }, { readLocalTextFile }] = await Promise.all([
+      import('../../src/agent/tools/local-text-tools.js'),
+      import('../agent-local-text.js'),
+    ]);
+    return readLocalTextFileResult(args, { readLocalTextFile });
+  }
   if (name === 'export_jianying_draft') {
     const { executeOfflineJianyingExport } = await import('./offline-jianying-export.js');
     return executeOfflineJianyingExport(name, args, ctx);
