@@ -183,13 +183,27 @@ async function runDerivative<T>(
   }
 }
 
-function handleDerivativeError(
+/** A build the requester stopped waiting for (page reload, effect cleanup,
+ *  remount) is not a server fault: the derivative simply is not cached yet. */
+export function isDerivativeCancellation(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AbortError';
+}
+
+export function handleDerivativeError(
   res: ServerResponse,
   logError: (message: string) => void,
   label: string,
   error: unknown,
 ): void {
   if (res.destroyed || res.writableEnded) return;
+  if (isDerivativeCancellation(error)) {
+    // Answer retryably instead of 500 so a cold first load can recover and the
+    // log does not read like a server failure. A live client usually never sees
+    // this: the queue gives it a fresh build (see DerivativeQueue.release).
+    res.setHeader('Retry-After', '1');
+    sendJson(res, 503, { error: 'derivative not ready', retryable: true });
+    return;
+  }
   const message = error instanceof Error ? error.message : String(error);
   logError(`[${label}] ${message}`);
   sendJson(res, /spawn|ENOENT/i.test(message) ? 503 : 500, { error: message });
@@ -212,7 +226,7 @@ async function handleWaveform(req: IncomingMessage, res: ServerResponse, logErro
   try {
     const hit = await resolveReq(req, res);
     if (!hit) return;
-    const cache = previewCachePath(hit.name, hit.source, 'peaks', 'json');
+    const cache = previewCachePath(hit.name, hit.source, 'waveform-v2.peaks', 'json');
     if (!existsSync(cache)) {
       await runDerivative(req, res, cache, async (signal) => {
         if (existsSync(cache)) return;
@@ -220,8 +234,7 @@ async function handleWaveform(req: IncomingMessage, res: ServerResponse, logErro
         const body = !probeResult.hasAudio
           ? { peaks: [], peaksPerSecond: PEAKS_PER_SECOND, durationMs: probeResult.durationMs }
           : {
-              peaks: await computePeaks(hit.file, probeResult.durationMs, signal),
-              peaksPerSecond: PEAKS_PER_SECOND,
+              ...await computePeaks(hit.file, probeResult.durationMs, signal),
               durationMs: probeResult.durationMs,
             };
         await atomicPreviewBuild(cache, (tmp) => writeFile(tmp, JSON.stringify(body)));
