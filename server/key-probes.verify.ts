@@ -174,6 +174,24 @@ assert.match(networkMessage(Object.assign(new Error('The operation was aborted d
   }
 }
 
+// 7c. API Route uses the standard authenticated OpenAI-compatible model catalog.
+{
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; auth: string | null }> = [];
+  globalThis.fetch = async (input, init) => {
+    calls.push({ url: String(input), auth: new Headers(init?.headers).get('authorization') });
+    return Response.json({ data: [{ id: 'gpt-5.5' }] });
+  };
+  try {
+    const result = await runProbe('llm/api-route', { LLM_API_ROUTE_API_KEY: 'test-key' });
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.models, ['gpt-5.5']);
+    assert.deepEqual(calls, [{ url: 'https://global.api-route.com/v1/models', auth: 'Bearer test-key' }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
 // 7c. Cheaper Inference checks the key on /models and lists only the chat (type "text") models.
 {
   const originalFetch = globalThis.fetch;
@@ -298,7 +316,6 @@ assert.match(networkMessage(Object.assign(new Error('The operation was aborted d
     recorded.message.includes(`目录可写 · ${target}`),
     `expected the recorded root to be reported, got: ${recorded.message}`,
   );
-
   process.env.OPENCHATCUT_DATA_DIR = target;
   try {
     const pinned = await runProbe('storage/projects', { OPENCHATCUT_DATA_DIR: join(fixtureHome, 'Elsewhere') });

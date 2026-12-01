@@ -40,6 +40,10 @@ assert.equal(deepseekVision.supportsImages.value, true, 'DeepSeek vision input r
 assert.equal(deepseekVision.supportsImages.source, 'catalog');
 assert.ok(listVisionModels('deepseek').includes('deepseek-v4-flash-vision-exp'));
 
+const apiRouteDefault = resolveModelCapabilities(identity('api-route', 'gpt-5.5'));
+assert.equal(apiRouteDefault.supportsTools.value, true, 'API Route default keeps agent tools enabled');
+assert.equal(apiRouteDefault.supportsImages.value, true, 'API Route default accepts image input');
+assert.ok(listVisionModels('api-route').includes('gpt-5.5'));
 // The gateway's default must expose editing tools without a manual override.
 const cheaperDefault = identity('cheaperinference', 'gpt-5.4-mini');
 assert.deepEqual(
@@ -81,5 +85,4 @@ assert.equal(runcrateDefault.contextWindowTokens.value, 1_048_576);
 assert.ok(listVisionModels('runcrate').includes('moonshotai/Kimi-K3'));
 assert.equal(resolveModelCapabilities(identity('runcrate', 'unknown-custom-model')).supportsTools.value, false,
   'unknown Runcrate models keep the conservative fallback');
-
 console.log('model-capabilities.verify: snapshot prefix matching passed');

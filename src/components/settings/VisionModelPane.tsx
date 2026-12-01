@@ -47,9 +47,9 @@ const PROVIDER_LABELS: Record<LlmProvider, string> = {
   ofox: 'OFox',
   orcarouter: 'OrcaRouter',
   requesty: 'Requesty',
+  'api-route': 'API Route',
   cheaperinference: 'Cheaper Inference',
-  runcrate: 'Runcrate',
-  ollama: 'Ollama',
+  runcrate: 'Runcrate',  ollama: 'Ollama',
   lmstudio: 'LM Studio',
   agnes: 'Agnes AI',
 };

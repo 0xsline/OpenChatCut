@@ -92,7 +92,7 @@ const catalogProviders = modelsDevCatalog.providers as unknown as Partial<
 function catalogProviderId(provider: LlmProvider, modelId?: string): LlmProvider {
   // Gateways with namespaced/custom ids (Cheaper Inference, OpenDesign Go) are
   // resolved to the upstream provider that actually owns the model.
-  if ((provider === 'cheaperinference' || provider === 'opendesign-go') && modelId) {
+  if ((provider === 'cheaperinference' || provider === 'opendesign-go' || provider === 'api-route') && modelId) {
     const providers = [copilotProviderForModel(modelId), ...Object.keys(catalogProviders) as LlmProvider[]];
     // Exact ids win over snapshot prefixes, including non-Copilot model families.
     return providers.find((id) => catalogProviders[id]?.[modelId])
@@ -101,6 +101,7 @@ function catalogProviderId(provider: LlmProvider, modelId?: string): LlmProvider
   }
   return provider === 'xai-oauth' ? 'xai' : provider;
 }
+
 
 type OverridePatch = Partial<Omit<ModelCapabilityOverride, keyof ModelIdentity>>;
 
@@ -256,7 +257,7 @@ export function listVisionModels(
     return configuredModel && resolveModelCapabilities({ backend: 'api', provider, modelId: configuredModel }).supportsImages.value
       ? [configuredModel] : [];
   }
-  const catalog = catalogProviders[catalogProviderId(provider)] ?? {};
+  const catalog = catalogProviders[catalogProviderId(provider, configuredModel ?? (provider === 'api-route' ? 'gpt-5.5' : undefined))] ?? {};
   // The catalog still lists models the provider has shut down (models.dev has no
   // deprecation field), so the picker list drops them; a configured retired
   // model is appended below and therefore stays visible rather than vanishing.
