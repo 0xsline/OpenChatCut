@@ -36,6 +36,7 @@ import {
   localAsrPage,
 } from './settingsMediaProviders';
 import { AGENT_VENDOR_PAGES_WITH_VISION, PROXY_PAGE } from './settingsAgentProviders';
+import { SOUND_SETTINGS_GROUP } from './settingsSchemaSound';
 
 export type {
   FieldKind,
@@ -251,6 +252,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
               text('SONILO_BASE_URL', 'Base URL', '默认 https://api.sonilo.com'),
             ] },
         ] },
+      SOUND_SETTINGS_GROUP,
     ],
   },
   {
@@ -324,6 +326,8 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
             fields: [
               secret('UPLOAD_POST_API_KEY', 'API Key'),
               text('UPLOAD_POST_PROFILE', 'Profile', undefined, '在 Upload-Post 控制台创建、已连接社交账号的 Profile 名称。'),
+              text('UPLOAD_POST_BASE_URL', 'Base URL', '默认 https://api.upload-post.com',
+                '自建 / 代理部署时填写自己的 Upload-Post 地址。'),
             ] },
         ] },
     ],
