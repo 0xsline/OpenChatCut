@@ -37,6 +37,7 @@ import {
 } from './settingsMediaProviders';
 import { AGENT_VENDOR_PAGES_WITH_VISION, PROXY_PAGE } from './settingsAgentProviders';
 import { SOUND_SETTINGS_GROUP } from './settingsSchemaSound';
+import { WEB_SEARCH_VENDORS } from './settingsSchemaWeb';
 
 export type {
   FieldKind,
@@ -100,6 +101,7 @@ export const WEB_SEARCH_PROVIDER_FIELD: SettingsField = {
     { value: '', label: '默认（Firecrawl，需 Key）' },
     { value: 'firecrawl', label: 'Firecrawl（需 Key）' },
     { value: 'parallel', label: 'Parallel（免 Key）' },
+    { value: 'keenable', label: 'Keenable（免 Key）' },
     { value: 'disabled', label: '停用网页搜索' },
   ],
 };
@@ -310,13 +312,10 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
                 '默认模板不带 ffmpeg；转码 / 抽帧类任务需自建含 ffmpeg 的模板并填其 ID。'),
             ] },
         ] },
-      { key: 'web', title: '网页抓取', hint: 'web_browser · 抓取网页内容供 Agent 参考。',
+      { key: 'web', title: '网页抓取', hint: 'web_browser · web_search · 网页检索与抓取（Keenable 免 Key）。',
         route: WEB_SEARCH_PROVIDER_FIELD,
-        vendors: [
-          { key: 'web/firecrawl', vendor: 'firecrawl', title: 'Firecrawl',
-            note: '同一个 Key 也给「在线图库」兜底：官方图库没搜到的图片由 Firecrawl 补上，未配置 Pixabay 时也会补视频。它不是图库的 provider / platforms 值，搜图时不用填写。',
-            fields: [secret('FIRECRAWL_API_KEY', 'API Key')] },
-        ] },
+        vendors: WEB_SEARCH_VENDORS,
+      },
       { key: 'publish', title: '发布到社交平台', hint: 'publish_to_social · 把导出的成片发布到 TikTok、Instagram、YouTube 等平台。',
         vendors: [
           { key: 'publish/upload-post', vendor: 'uploadpost', title: 'Upload-Post',

@@ -8,6 +8,7 @@ import { proxyDispatcher } from './outbound-proxy.ts';
 import { getKey, KEY_NAMES, type KeyName } from './keystore.ts';
 import { r2Probe } from './r2.ts';
 import { mediaDirProbe, mediaDirPostCheck, mediaDirOkText } from './media-dir.ts';
+import { keenableProbe } from './key-probes-keenable.ts';
 import {
   AI_SDK_BASE_URL_FORMAT,
   resolveLlmBaseUrl,
@@ -412,18 +413,15 @@ export const PROBES: Record<string, ProbeDef> = {
   'transcription/groq': groqProbe,
   'transcription/elevenlabs': elevenLabsProbe,
   'transcription/cartesia': cartesiaProbe,
-  'sandbox/e2b': {
-    needs: [['E2B_API_KEY']],
-    run: (get) => fetch('https://api.e2b.dev/sandboxes', {
-      signal: t(), headers: { 'X-API-KEY': get('E2B_API_KEY') },
-    }),
-  },
+  'sandbox/e2b': { needs: [['E2B_API_KEY']], run: (get) => fetch('https://api.e2b.dev/sandboxes', { signal: t(), headers: { 'X-API-KEY': get('E2B_API_KEY') } }) },
   'web/firecrawl': {
     needs: [['FIRECRAWL_API_KEY']],
     run: (get) => fetch('https://api.firecrawl.dev/v2/team/credit-usage', {
       signal: t(), headers: bearer(get('FIRECRAWL_API_KEY')),
     }),
   },
+  // Keenable needs no account; see key-probes-keenable.ts.
+  'web/keenable': keenableProbe,
   // Read-only account endpoint; a fake key is a stable 401. Upload-Post keys
   // use the `Apikey` scheme, not `Bearer`.
   'publish/upload-post': {
