@@ -86,6 +86,23 @@ const falPage = (cap: 'image' | 'video'): SettingsVendorPage => ({
   ],
 });
 
+// Basic web research provider (web_search / web_browser). Parallel is the keyless
+// Search MCP compiled into the server; Firecrawl needs its API key. One select keeps
+// the value in the WEB_SEARCH_PROVIDER keystore slot, so a future provider (e.g.
+// Keenable) is one more option here and no wiring changes.
+export const WEB_SEARCH_PROVIDER_FIELD: SettingsField = {
+  name: 'WEB_SEARCH_PROVIDER',
+  label: '网页搜索提供商',
+  kind: 'select',
+  note: 'Parallel 免 Key 即可搜索网页；Firecrawl 需要 API Key。停用后 web_search / web_browser 直接报错。留空等同 Firecrawl。',
+  options: [
+    { value: '', label: '默认（Firecrawl，需 Key）' },
+    { value: 'firecrawl', label: 'Firecrawl（需 Key）' },
+    { value: 'parallel', label: 'Parallel（免 Key）' },
+    { value: 'disabled', label: '停用网页搜索' },
+  ],
+};
+
 export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
     key: 'agent', title: 'Agent 模型', icon: 'sparkles',
@@ -130,7 +147,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
           { key: 'image/wavespeed', vendor: 'wavespeed', title: 'WaveSpeed', fields: [
             secret('WAVESPEED_API_KEY', 'API Key'),
             text('WAVESPEED_BASE_URL', 'Base URL', '默认 https://api.wavespeed.ai'),
-            modelText('WAVESPEED_IMAGE_MODEL', '生图模型', 'wavespeed-ai/flux-dev'),
+            modelText('WAVESPEED_IMAGE_MODEL', '生图模型', 'bytedance/seedream-v5.5'),
           ] },
           byteplusPage('image', modelText('BYTEPLUS_IMAGE_MODEL', '生图模型', 'seedream-4-5-251128',
             '测试连接后可直接选择接口返回的模型，也可以手动填写模型 ID。', true), 'BytePlus · Seedream'),
@@ -292,8 +309,10 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
             ] },
         ] },
       { key: 'web', title: '网页抓取', hint: 'web_browser · 抓取网页内容供 Agent 参考。',
+        route: WEB_SEARCH_PROVIDER_FIELD,
         vendors: [
           { key: 'web/firecrawl', vendor: 'firecrawl', title: 'Firecrawl',
+            note: '同一个 Key 也给「在线图库」兜底：官方图库没搜到的图片由 Firecrawl 补上，未配置 Pixabay 时也会补视频。它不是图库的 provider / platforms 值，搜图时不用填写。',
             fields: [secret('FIRECRAWL_API_KEY', 'API Key')] },
         ] },
       { key: 'publish', title: '发布到社交平台', hint: 'publish_to_social · 把导出的成片发布到 TikTok、Instagram、YouTube 等平台。',
