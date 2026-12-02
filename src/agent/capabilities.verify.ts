@@ -39,7 +39,17 @@ assert.ok(!falRouted.includes('Seedance(model=seedance2)'), 'Fal does not impers
 assert.ok(falRouted.includes('No Fal model selected'), 'unset Fal default asks for a model');
 applyLiveModels({ FAL_IMAGE_MODEL: 'nano-banana-2' });
 const falDefault = capabilitiesPrompt({ ...ALL_OFF, image: true });
-assert.ok(falDefault.includes('Saved Fal default: nano-banana-2'), 'selected Fal model reaches the assistant');
+assert.ok(falDefault.includes('Saved Fal model: nano-banana-2'), 'selected Fal model reaches the assistant');
+applyLiveKeyStatus({ FAL_KEY: { configured: true }, AGNES_IMAGE_API_KEY: { configured: true } });
+applyLiveModels({ PREFERRED_IMAGE_VENDOR: 'agnes-image', FAL_IMAGE_MODEL: 'nano-banana-2' });
+const agnesNotFal = capabilitiesPrompt({ ...ALL_OFF, image: true });
+assert.ok(agnesNotFal.includes('user default: Agnes Image(model=agnes-image)'), 'Agnes stays the image default beside a Fal key');
+assert.ok(agnesNotFal.includes('Fal image models (only when calling model=fal'),
+  'the Fal catalog stays reachable beside another default, scoped to model=fal');
+applyLiveKeyStatus({ FAL_KEY: { configured: true }, AGNES_IMAGE_API_KEY: { configured: true }, IMAGE_API_KEY: { configured: true } });
+applyLiveModels({});
+assert.ok(capabilitiesPrompt({ ...ALL_OFF, image: true }).includes('Fal image models'),
+  'several image vendors and no saved default still list the Fal models');
 applyLiveModels({});
 
 // one minimax key lights all its vendor rows
@@ -120,4 +130,41 @@ assert.ok(ofox.includes('Image generation(submit_image · available: gpt-image(m
 applyLiveKeyStatus({});
 assert.ok(!capabilitiesPrompt({ ...ALL_OFF, video: true }).includes('OFox(model=ofox)'), 'unconfigured OFox stays hidden');
 
+applyLiveKeyStatus({ AGNES_IMAGE_API_KEY: { configured: true }, AGNES_VIDEO_API_KEY: { configured: true } });
+applyLiveModels({ PREFERRED_IMAGE_VENDOR: 'agnes-image', PREFERRED_VIDEO_VENDOR: 'agnes-video' });
+const agnes = capabilitiesPrompt({ ...ALL_OFF, image: true, video: true });
+assert.ok(agnes.includes('user default: Agnes Image(model=agnes-image) — use it without asking again'));
+assert.ok(agnes.includes('user default: Agnes Video(model=agnes-video) — use it without asking again'));
+applyLiveKeyStatus({});
+applyLiveModels({});
+
 console.log('capabilities.verify: ok');
+
+applyLiveModels({ WEB_SEARCH_PROVIDER: 'disabled' });
+assert.match(capabilitiesPrompt(ALL_OFF), /page reading are disabled by the server/);
+applyLiveModels({});
+assert.match(capabilitiesPrompt(ALL_OFF), /use Firecrawl and require FIRECRAWL_API_KEY\. The anonymous Parallel Search MCP and keyless Keenable are used only when the user sets WEB_SEARCH_PROVIDER=parallel or keenable/,
+  'keyless providers stay opt-in when the setting is empty');
+applyLiveModels({ WEB_SEARCH_PROVIDER: 'firecrawl' });
+assert.match(capabilitiesPrompt(ALL_OFF), /explicitly use Firecrawl and require FIRECRAWL_API_KEY/);
+applyLiveModels({ WEB_SEARCH_PROVIDER: 'parallel' });
+assert.match(capabilitiesPrompt(ALL_OFF), /explicitly use anonymous Parallel/);
+applyLiveModels({ WEB_SEARCH_PROVIDER: 'keenable' });
+assert.match(capabilitiesPrompt(ALL_OFF), /explicitly use Keenable without a search key/);
+applyLiveModels({});
+
+// ── stock routing names the tool's real argument and explains Firecrawl's fallback ──
+applyLiveKeyStatus({ PEXELS_API_KEY: { configured: true } });
+const stock = capabilitiesPrompt({ ...ALL_OFF, stock: true });
+assert.ok(stock.includes('Pexels(platforms=pexels) — use it directly'),
+  'stock routing names platforms=, the argument search_stock_media accepts');
+assert.ok(!stock.includes('Pexels(provider=pexels)'),
+  'no stock routing tag names a provider arg the tool does not accept');
+
+applyLiveKeyStatus({ FIRECRAWL_API_KEY: { configured: true } });
+const firecrawlStock = capabilitiesPrompt({ ...ALL_OFF, stock: true });
+assert.ok(firecrawlStock.includes('only FIRECRAWL_API_KEY is configured'),
+  'a Firecrawl-only stock setup explains its fallback role instead of listing no provider');
+assert.ok(firecrawlStock.includes('do not pass platforms=firecrawl'),
+  'Firecrawl is not advertised as a platforms value');
+applyLiveKeyStatus({});

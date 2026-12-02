@@ -1,12 +1,12 @@
 // checks:data-dir pure logic - path expansion, the pointer file round trip and its
-// degradation, the writability probe, and relocation safety. Every case runs inside a
+// fail-closed validation, the writability probe, and relocation safety. Every case runs inside a
 // temporary fixture home: nothing reads the developer's real storage root, and no
 // network request exists in this file.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   checkDataDir,
   dataDirPointerPath,
@@ -19,7 +19,7 @@ import {
   writeDataDirPointer,
 } from './data-dir.ts';
 
-const fixture = await mkdtemp(join(tmpdir(), 'openchatcut-data-dir-'));
+const fixture = await mkdtemp(join(fileURLToPath(new URL('../../', import.meta.url)), 'openchatcut-data-dir-'));
 try {
   const home = join(fixture, 'home');
   await mkdir(home, { recursive: true });
@@ -50,17 +50,16 @@ try {
   assert.equal(readDataDirPointer(home), null);
   await writeDataDirPointer(null, home);
 
-  // 3. A damaged pointer degrades to the default root instead of blocking startup:
-  // startup resolves the profile synchronously and has nowhere to report an error.
+  // 3. A damaged authoritative pointer must not open an old/default library.
   const pointer = dataDirPointerPath(home);
   await writeFile(pointer, 'not json at all');
-  assert.equal(readDataDirPointer(home), null);
+  assert.throws(() => readDataDirPointer(home), /指针损坏/);
   await writeFile(pointer, JSON.stringify({ version: 1 }));
-  assert.equal(readDataDirPointer(home), null);
+  assert.throws(() => readDataDirPointer(home), /指针损坏/);
   await writeFile(pointer, JSON.stringify({ version: 1, dataDir: 42 }));
-  assert.equal(readDataDirPointer(home), null);
+  assert.throws(() => readDataDirPointer(home), /指针损坏/);
   await writeFile(pointer, JSON.stringify({ version: 1, dataDir: 'relative/saves' }));
-  assert.equal(readDataDirPointer(home), null);
+  assert.throws(() => readDataDirPointer(home), /指针损坏/);
   await writeFile(pointer, JSON.stringify({ version: 1, dataDir: '~/Saves' }));
   assert.equal(readDataDirPointer(home), join(home, 'Saves'));
   await writeDataDirPointer(null, home);

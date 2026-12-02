@@ -6,6 +6,32 @@ import { buildDreamApiCall, type DreamApiCall, type DreamApiModel } from '../../
 
 export const DREAMAPI_BASE_URL = 'https://api.newportai.com';
 
+/** Validate and normalize a DreamAPI image request. Throws before any network call. */
+export function dreamApiImageInput(input: {
+  dreamapiModel?: string;
+  dreamapi?: Record<string, unknown>;
+  prompt?: string;
+  referencePaths?: string[];
+  aspectRatio?: string;
+  imageSize?: string;
+}) {
+  const dreamapi = input.dreamapi ?? {};
+  const call = buildDreamApiCall(input.dreamapiModel, dreamapi);
+  if (call.model.kind !== 'image') throw new Error(`${call.model.id} is not a DreamAPI image model`);
+  return {
+    dreamapiModel: call.model.id,
+    dreamapi,
+    dreamapiCall: call,
+    prompt: String(input.prompt ?? dreamapi.prompt ?? dreamapi.text ?? ''),
+    count: 1,
+    referencePaths: input.referencePaths ?? [],
+    aspectRatio: input.aspectRatio ?? '16:9',
+    imageSize: input.imageSize ?? '1K',
+    quality: 'high' as const,
+    outputFormat: 'png' as const,
+  };
+}
+
 type FetchImpl = (url: string, init?: RequestInit) => Promise<Response>;
 
 export interface DreamApiRunOptions {
@@ -40,7 +66,11 @@ async function localFile(value: string): Promise<{ path: string; name: string } 
     if (!path) throw new Error(`DreamAPI media file not found: ${value}`);
     return { path, name };
   }
-  if (value.startsWith('/')) return { path: value, name: basename(value) };
+  if (value.startsWith('/')) {
+    // Only the managed upload directory is a legal local reference; accepting
+    // any absolute path would let an agent exfiltrate arbitrary local files.
+    throw new Error('DreamAPI media references must be under /media/uploads/');
+  }
   return undefined;
 }
 

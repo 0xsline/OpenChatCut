@@ -43,12 +43,17 @@ const PROVIDER_LABELS: Record<LlmProvider, string> = {
   xai: 'xAI',
   'xai-oauth': 'xAI (订阅登录)',
   openrouter: 'OpenRouter',
+  'opendesign-go': 'OpenDesign Go',
   ofox: 'OFox',
   orcarouter: 'OrcaRouter',
   requesty: 'Requesty',
+  'api-route': 'API Route',
   cheaperinference: 'Cheaper Inference',
+  opper: 'Opper',
+  runcrate: 'Runcrate',
   ollama: 'Ollama',
   lmstudio: 'LM Studio',
+  agnes: 'Agnes AI',
 };
 
 export function VisionModelPane(): React.JSX.Element {

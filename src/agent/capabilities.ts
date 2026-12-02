@@ -33,8 +33,20 @@ let liveCaps: Record<CapabilityKey, boolean> | null = null;
 export function applyLiveCaps(caps: Partial<Record<CapabilityKey, boolean>>): void {
   liveCaps = { ...ALL_OFF, ...caps };
 }
+
+// The free on-device Whisper engine needs no key, so the server-side key
+// computation cannot see it: a downloaded ASR tier (GET /api/asr-models) is the
+// only proof it can run. Reported separately because a later applyLiveCaps from
+// Settings must not forget a model that is already on disk, and it never
+// downgrades a configured cloud provider.
+let localTranscriptionReady = false;
+export function applyLocalTranscriptionReady(ready: boolean): void {
+  localTranscriptionReady = ready;
+}
+
 export function currentCaps(): Record<CapabilityKey, boolean> {
-  return liveCaps ?? CONFIGURED_CAPS;
+  const caps = liveCaps ?? CONFIGURED_CAPS;
+  return localTranscriptionReady && !caps.transcription ? { ...caps, transcription: true } : caps;
 }
 
 // Per-KEY live status (GET /api/keys → keys, booleans only) — refines the manifest to
@@ -57,7 +69,7 @@ export function applyLiveModels(models: Record<string, string>): void {
 // Which vendors light up a capability: `arg` is the EXACT tool-arg value that selects
 // the vendor (and what PREFERRED_*_VENDOR stores); `need` = OR of AND-groups of key
 // names (mirrors keystore computeCaps). An empty AND-group marks a keyless local provider.
-interface ProviderRow { label: string; arg: string; argKey: 'model' | 'provider'; need: string[][] }
+interface ProviderRow { label: string; arg: string; argKey: 'model' | 'provider' | 'platforms'; need: string[][] }
 const CAP_PROVIDERS: Partial<Record<CapabilityKey, ProviderRow[]>> = {
   image: [
     { label: 'Fal.ai', arg: 'fal', argKey: 'model', need: [['FAL_KEY']] },
@@ -68,6 +80,7 @@ const CAP_PROVIDERS: Partial<Record<CapabilityKey, ProviderRow[]>> = {
     { label: 'BytePlus', arg: 'byteplus', argKey: 'model', need: [['BYTEPLUS_API_KEY']] },
     { label: 'xAI Grok', arg: 'grok-imagine', argKey: 'model', need: [['LLM_XAI_OAUTH_API_KEY'], ['LLM_XAI_API_KEY']] },
     { label: 'DreamAPI', arg: 'dreamapi', argKey: 'model', need: [['DREAMAPI_API_KEY']] },
+    { label: 'Agnes Image', arg: 'agnes-image', argKey: 'model', need: [['AGNES_IMAGE_API_KEY']] },
   ],
   voice: [
     { label: 'ElevenLabs', arg: 'elevenlabs', argKey: 'provider', need: [['ELEVENLABS_API_KEY']] },
@@ -89,8 +102,10 @@ const CAP_PROVIDERS: Partial<Record<CapabilityKey, ProviderRow[]>> = {
     { label: 'Kling', arg: 'kling', argKey: 'model', need: [['KLING_API_KEY']] },
     { label: 'Hailuo', arg: 'hailuo', argKey: 'model', need: [['MINIMAX_API_KEY']] },
     { label: 'xAI Grok', arg: 'grok-imagine-video', argKey: 'model', need: [['LLM_XAI_OAUTH_API_KEY'], ['LLM_XAI_API_KEY']] },
+    { label: 'Gemini Omni', arg: 'gemini-omni', argKey: 'model', need: [['GEMINI_API_KEY']] },
     { label: 'BytePlus', arg: 'byteplus', argKey: 'model', need: [['BYTEPLUS_API_KEY']] },
     { label: 'DreamAPI', arg: 'dreamapi', argKey: 'model', need: [['DREAMAPI_API_KEY']] },
+    { label: 'Agnes Video', arg: 'agnes-video', argKey: 'model', need: [['AGNES_VIDEO_API_KEY']] },
   ],
   music: [
     { label: 'Mureka', arg: 'mureka', argKey: 'provider', need: [['MUREKA_API_KEY']] },
@@ -103,10 +118,12 @@ const CAP_PROVIDERS: Partial<Record<CapabilityKey, ProviderRow[]>> = {
     { label: 'Sonilo', arg: 'sonilo', argKey: 'provider', need: [['SONILO_API_KEY']] },
   ],
   stock: [
-    { label: 'Pexels', arg: 'pexels', argKey: 'provider', need: [['PEXELS_API_KEY']] },
-    { label: 'Pixabay', arg: 'pixabay', argKey: 'provider', need: [['PIXABAY_API_KEY']] },
-    { label: 'Unsplash', arg: 'unsplash', argKey: 'provider', need: [['UNSPLASH_ACCESS_KEY']] },
-    { label: 'Freesound', arg: 'freesound', argKey: 'provider', need: [['FREESOUND_API_KEY']] },
+    // search_stock_media takes `platforms` (comma-separated), not `provider`; a
+    // routing tag naming the wrong argument was silently ignored by the tool.
+    { label: 'Pexels', arg: 'pexels', argKey: 'platforms', need: [['PEXELS_API_KEY']] },
+    { label: 'Pixabay', arg: 'pixabay', argKey: 'platforms', need: [['PIXABAY_API_KEY']] },
+    { label: 'Unsplash', arg: 'unsplash', argKey: 'platforms', need: [['UNSPLASH_ACCESS_KEY']] },
+    { label: 'Freesound', arg: 'freesound', argKey: 'platforms', need: [['FREESOUND_API_KEY']] },
   ],
   transcription: [
     { label: 'AssemblyAI', arg: 'assemblyai', argKey: 'provider', need: [['ASSEMBLYAI_API_KEY']] },
@@ -130,14 +147,24 @@ const PREFERRED_KEY: Partial<Record<CapabilityKey, string>> = {
 
 const rowTag = (r: ProviderRow): string => `${r.label}(${r.argKey}=${r.arg})`;
 
+function configuredProviders(cap: CapabilityKey): ProviderRow[] {
+  const rows = CAP_PROVIDERS[cap];
+  if (!rows || !liveKeys) return [];
+  const has = (name: string): boolean => Boolean(liveKeys?.[name]?.configured);
+  return rows.filter((row) => row.need.some((group) => group.every(has)));
+}
+
 function falModelSuffix(cap: CapabilityKey): string {
+  // Listed whenever Fal is configured, so a user with several image/video vendors
+  // and no saved default can still reach a Fal model. The ids are scoped to
+  // model=fal so they do not read as the only callable models beside a default.
   if ((cap !== 'image' && cap !== 'video') || !liveKeys?.FAL_KEY?.configured) return '';
   const models = FAL_MODELS.filter((model) => model.kind === cap);
   const preferred = liveModels?.[cap === 'image' ? 'FAL_IMAGE_MODEL' : 'FAL_VIDEO_MODEL'];
   const selected = models.find((model) => model.id === preferred);
-  return `\nFal ${cap} models (use model=fal and falModel=<id>): ${models.map((model) => `${model.label}=${model.id}`).join(', ')}. `
-    + (selected ? `Saved Fal default: ${selected.id}; honor it unless the user explicitly requests another model.`
-      : 'No Fal model selected: ask which model to use before submitting; do not silently default to Seedance.')
+  return `\nFal ${cap} models (only when calling model=fal; falModel=<id>): ${models.map((model) => `${model.label}=${model.id}`).join(', ')}. `
+    + (selected ? `Saved Fal model: ${selected.id}.`
+      : 'No Fal model selected: ask which Fal model to use before submitting; do not silently default to Seedance.')
     + ' Only the documented common inputs are supported; use the selected model constraints in the tool schema.';
 }
 
@@ -162,19 +189,30 @@ function doubaoSpeakerSuffix(): string {
     : '';
 }
 
+/**
+ * Firecrawl also fills visual stock searches: stock.ts asks it for images when
+ * the official image platforms return nothing, and for pixabay video when that
+ * platform is unconfigured. It is not a `platforms` value, so a key-only setup
+ * has no row in the stock list above and would otherwise look like "search is
+ * on but no source is configured".
+ */
+function stockFirecrawlSuffix(): string {
+  if (!liveKeys?.FIRECRAWL_API_KEY?.configured) return '';
+  if (configuredProviders('stock').length > 0) return '';
+  return '\nStock search: only FIRECRAWL_API_KEY is configured. Call search_stock_media without platforms —'
+    + ' Firecrawl fills eligible image searches and the pixabay video fallback; do not pass platforms=firecrawl.';
+}
+
 /** Routing suffix for an ON capability, mode-aware:
  * user default → use it; single vendor → use it;
  * several & manual (every change confirmed) → ask once via ask_followup_questions;
  * several & auto (user delegated) → agent picks and states the reason. */
 function providerSuffix(cap: CapabilityKey, mode: ApprovalMode): string {
-  const rows = CAP_PROVIDERS[cap];
-  if (!rows || !liveKeys) return '';
-  const has = (n: string): boolean => Boolean(liveKeys?.[n]?.configured);
-  const on = rows.filter((r) => r.need.some((group) => group.every(has)));
+  const on = configuredProviders(cap);
   if (on.length === 0) return '';
   const prefKey = PREFERRED_KEY[cap];
   const savedPref = prefKey ? (liveModels?.[prefKey] ?? '').trim() : '';
-  const pref = savedPref || (cap === 'transcription' ? 'assemblyai' : '');
+  const pref = savedPref || (cap === 'transcription' ? 'local' : '');
   const chosen = pref ? on.find((r) => r.arg === pref) : undefined;
   if (chosen) {
     const source = savedPref ? 'user default' : 'default';
@@ -195,9 +233,9 @@ const CAP_ROWS: { key: CapabilityKey; label: string; tool: string; fallback: str
   { key: 'music', label: 'Music generation', tool: 'submit_music', fallback: 'use list_audio/add_audio from the library, or ask the user to upload audio' },
   { key: 'sound', label: 'Sound generation', tool: 'submit_sound', fallback: 'use list_audio/add_audio from the sound-effects library' },
   { key: 'stock', label: 'Stock-media search', tool: 'search_stock_media', fallback: 'use push_asset to import a known public URL directly' },
-  { key: 'transcription', label: 'Transcription/talking-head editing', tool: 'transcribe_track', fallback: 'word-level deletion, filler cleanup, and automatic captions are unavailable' },
+  { key: 'transcription', label: 'Transcription/talking-head editing', tool: 'transcribe_track', fallback: 'word-level deletion, filler cleanup, and automatic captions stay unavailable until the free local Whisper model is downloaded in Settings → Local models → Local transcription (no key needed), or a cloud transcription provider is configured' },
   { key: 'sandbox', label: 'Sandbox execution (ffmpeg/node/python)', tool: 'run_code', fallback: 'skip run_code steps; probe_media does not need the sandbox and stays available' },
-  { key: 'web', label: 'Web extraction', tool: 'web_browser', fallback: 'ask the user to paste the page content' },
+  { key: 'web', label: 'Advanced web extraction', tool: 'web_map/web_crawl/web_batch_scrape and Firecrawl page formats', fallback: 'use basic web_search/web_browser excerpts, or ask the user to paste the page content' },
 ];
 
 /** System-prompt section listing which key-gated tools are on/off (local editing —
@@ -217,12 +255,21 @@ export function capabilitiesPrompt(
   return `\n\n# Available capabilities (based on configured API keys; local editing is always available without keys)\n`
     + `✅ Configured: ${on.length ? on.join(', ') : '(no key-gated capabilities)'}.\n`
     + falModelSuffix('image') + falModelSuffix('video')
-    + dreamApiSuffix('image') + dreamApiSuffix('video') + dreamApiSuffix('voice') + doubaoSpeakerSuffix() + '\n'
+    + dreamApiSuffix('image') + dreamApiSuffix('video') + dreamApiSuffix('voice') + doubaoSpeakerSuffix() + stockFirecrawlSuffix() + '\n'
     + `⬜ Not configured — do not promise these in a plan or call them; they return "not configured" and waste a turn:\n`
     + (off.length ? off.map((s) => `  - ${s}`).join('\n') : '  (none)')
     + '\nWhen an unavailable capability is needed, follow its fallback above or tell the user that the capability is not configured'
     + ' (guide them to Settings → the matching capability page to add a provider).'
+    + (liveModels?.WEB_SEARCH_PROVIDER === 'disabled'
+      ? '\nBasic web_search and web_browser page reading are disabled by the server. Do not call them.'
+      : liveModels?.WEB_SEARCH_PROVIDER === 'firecrawl'
+        ? '\nBasic web_search and web_browser explicitly use Firecrawl and require FIRECRAWL_API_KEY. Do not switch providers after an error.'
+        : liveModels?.WEB_SEARCH_PROVIDER === 'parallel'
+          ? '\nBasic web_search and web_browser page excerpts explicitly use anonymous Parallel Search MCP without a search key. Advanced page formats still require Firecrawl.'
+          : liveModels?.WEB_SEARCH_PROVIDER === 'keenable'
+            ? '\nBasic web_search and web_browser page reads explicitly use Keenable without a search key. Advanced page formats still require Firecrawl.'
+            : '\nBasic web_search and web_browser use Firecrawl and require FIRECRAWL_API_KEY. The anonymous Parallel Search MCP and keyless Keenable are used only when the user sets WEB_SEARCH_PROVIDER=parallel or keenable; do not pass provider="parallel" or "keenable" otherwise.')
     + '\nProvider choice: skill files only document per-provider usage details; the actual provider is decided by THIS list'
     + ' and its routing suffix (user default → single provider → ask once in manual mode → pick freely in auto mode).'
-    + ' Never use a provider that is not in the list above.';
+    + ' Never use a provider that is not in the list above; basic web search/page providers follow the server setting described above.';
 }

@@ -43,6 +43,7 @@ const clip = (id: string, durationInFrames: number, src = `/media/uploads/${id}.
 // ── The same race through the hooks the editor's pool import uses ──
 {
   const editor = makeDraft(project());
+  const plans: string[] = [];
   const hooks = poolImportHooks({
     commands: editor.commands,
     stateRef: { get current() { return editor.getState(); } },
@@ -51,7 +52,11 @@ const clip = (id: string, durationInFrames: number, src = `/media/uploads/${id}.
     placeholder: null,
     canonicalizedAsset: null,
     transcriptionGate: createImportTranscriptionGate(),
+    lifecycle: { onNormalization: (status) => plans.push(status.message) },
   });
+  hooks.onNormalization!({ phase: 'planned', message: 'planned compatibility work', required: true, mode: 'remux',
+    sourceBytes: 100, estimatedAdditionalBytes: 100, reused: false, reason: 'container' });
+  assert.deepEqual(plans, ['planned compatibility work'], 'pool lifecycle must forward the plan to import progress UI');
   const voice: MediaAsset = { id: 'voice', name: 'voice.wav', kind: 'audio', src: 'blob:voice', durationInFrames: 180 };
   hooks.onPlaceholder!(voice, 30);
   editor.commands.setProjectFps(24);

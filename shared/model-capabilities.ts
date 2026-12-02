@@ -1,5 +1,6 @@
 import modelsDevCatalog from '../assets/model-capabilities/models-dev.json' with { type: 'json' };
 import { LLM_PROVIDER_PRESETS, type LlmProvider } from './llm-providers.js';
+import { filterSelectableModels } from './model-retirements.js';
 
 export const MODEL_CAPABILITY_OVERRIDES_KEY = 'AGENT_MODEL_CAPABILITY_OVERRIDES';
 export type ModelBackend = 'api' | 'codex' | 'copilot' | 'claude-code';
@@ -89,7 +90,8 @@ const catalogProviders = modelsDevCatalog.providers as unknown as Partial<
 
 /** Subscription and gateway models reuse their known upstream catalog entries. */
 function catalogProviderId(provider: LlmProvider, modelId?: string): LlmProvider {
-  if (provider === 'cheaperinference' && modelId) {
+  // Gateways with namespaced/custom ids resolve to the upstream provider that owns the model.
+  if ((provider === 'cheaperinference' || provider === 'opendesign-go' || provider === 'api-route' || provider === 'opper') && modelId) {
     const providers = [copilotProviderForModel(modelId), ...Object.keys(catalogProviders) as LlmProvider[]];
     // Exact ids win over snapshot prefixes, including non-Copilot model families.
     return providers.find((id) => catalogProviders[id]?.[modelId])
@@ -98,6 +100,7 @@ function catalogProviderId(provider: LlmProvider, modelId?: string): LlmProvider
   }
   return provider === 'xai-oauth' ? 'xai' : provider;
 }
+
 
 type OverridePatch = Partial<Omit<ModelCapabilityOverride, keyof ModelIdentity>>;
 
@@ -249,12 +252,17 @@ export function listVisionModels(
   provider: LlmProvider,
   configuredModel?: string,
 ): readonly string[] {
-  if (provider === 'cheaperinference') {
+  if (provider === 'cheaperinference' || provider === 'opendesign-go' || provider === 'opper') {
     return configuredModel && resolveModelCapabilities({ backend: 'api', provider, modelId: configuredModel }).supportsImages.value
       ? [configuredModel] : [];
   }
-  const catalog = catalogProviders[catalogProviderId(provider)] ?? {};
-  const ids = Object.keys(catalog).filter((id) => (catalog[id]?.input ?? []).includes('image'));
+  const catalog = catalogProviders[catalogProviderId(provider, configuredModel ?? (provider === 'api-route' ? 'gpt-5.5' : undefined))] ?? {};
+  // The catalog still lists models the provider has shut down (models.dev has no
+  // deprecation field), so the picker list drops them; a configured retired
+  // model is appended below and therefore stays visible rather than vanishing.
+  const ids = filterSelectableModels(
+    Object.keys(catalog).filter((id) => (catalog[id]?.input ?? []).includes('image')),
+  );
   if (ids.length === 0 && provider !== 'ollama' && provider !== 'lmstudio') return [];
   if (configuredModel && !ids.includes(configuredModel)) return [...ids, configuredModel];
   return ids;

@@ -2,7 +2,7 @@ import type { MediaAsset, TimelineState } from '../editor/types';
 import { dreamApiModel } from '../../shared/dreamapi-models';
 
 export interface SubmitImageArgs {
-  model?: 'gpt-image-2' | 'nano-banana' | 'image-01' | 'wavespeed' | 'byteplus' | 'grok-imagine' | 'fal' | 'dreamapi';
+  model?: 'gpt-image-2' | 'nano-banana' | 'image-01' | 'wavespeed' | 'byteplus' | 'grok-imagine' | 'agnes-image' | 'fal' | 'dreamapi';
   /** Explicit curated Fal model ID; omitted uses the saved Fal default. */
   falModel?: string;
   /** DreamAPI catalog id. The label in Settings is prefixed with DreamAPI. */

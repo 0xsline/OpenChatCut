@@ -44,15 +44,18 @@ import {
   AGENT_PATH_IMPORT_CHANNEL,
   DIRECTORY_IMPORT_CHANNELS,
   isDirectoryImportEvent,
+  isDirectoryWatchProgressEvent,
   isDirectoryWatchStartResult,
   type DirectoryImportDisposition,
   type DirectoryImportEvent,
   type AgentPathImportRequest,
   type AgentPathImportResult,
   type DirectoryWatchStartResult,
+  type DirectoryWatchProgressEvent,
 } from '../shared/directory-import.ts';
 import { isTranscriptWindowPayload, TRANSCRIPT_WINDOW_CHANNELS, type TranscriptWindowPayload } from '../shared/transcript-window.ts';
 import { AGENT_LOCAL_MEDIA_CHANNEL, type AgentLocalMediaRequest, type AgentLocalMediaResult } from '../shared/agent-local-media.ts';
+import { AGENT_LOCAL_TEXT_CHANNEL, type AgentLocalTextRequest, type AgentLocalTextResult } from '../shared/agent-local-text.ts';
 
 export interface DesktopExportDirectoryGrant {
   readonly grantId: string;
@@ -103,10 +106,13 @@ export interface OpenChatCutDesktopApi {
     disposition: DirectoryImportDisposition,
   ): Promise<void>;
   stopImportDirectoryWatch(watchId: string): Promise<void>;
+  cancelImportDirectoryWatchStart(projectId: string): Promise<void>;
+  subscribeImportDirectoryProgress(listener: (event: DirectoryWatchProgressEvent) => void): () => void;
   importAgentPaths(request: AgentPathImportRequest): Promise<AgentPathImportResult>;
   browseLocalMedia(request: AgentLocalMediaRequest): Promise<AgentLocalMediaResult>;
+  readLocalTextFile(request: AgentLocalTextRequest): Promise<AgentLocalTextResult>;
   subscribeImportDirectory(listener: (event: DirectoryImportEvent) => void): () => void;
-  windowAction(action: 'close' | 'minimize' | 'toggle-maximize' | 'apply-ui-scale'): Promise<void>;
+  windowAction(action: 'close' | 'minimize' | 'toggle-maximize' | 'apply-ui-scale' | 'restart-storage'): Promise<void>;
   zoomStep(step: number | 'reset'): Promise<void>;
   subscribeUiScale(listener: (scale: number) => void): () => void;
   openTranscriptWindow(payload: TranscriptWindowPayload): Promise<void>;
@@ -161,12 +167,23 @@ const api: OpenChatCutDesktopApi = {
     ipcRenderer.invoke(AGENT_PATH_IMPORT_CHANNEL, request) as Promise<AgentPathImportResult>,
   browseLocalMedia: (request) =>
     ipcRenderer.invoke(AGENT_LOCAL_MEDIA_CHANNEL, request) as Promise<AgentLocalMediaResult>,
+  readLocalTextFile: (request) =>
+    ipcRenderer.invoke(AGENT_LOCAL_TEXT_CHANNEL, request) as Promise<AgentLocalTextResult>,
   acknowledgeImportDirectoryFile: (watchId, importId, disposition) =>
     ipcRenderer.invoke(
       DIRECTORY_IMPORT_CHANNELS.acknowledge, watchId, importId, disposition,
     ) as Promise<void>,
   stopImportDirectoryWatch: (watchId) =>
     ipcRenderer.invoke(DIRECTORY_IMPORT_CHANNELS.stop, watchId) as Promise<void>,
+  cancelImportDirectoryWatchStart: (projectId) =>
+    ipcRenderer.invoke(DIRECTORY_IMPORT_CHANNELS.cancelStart, projectId) as Promise<void>,
+  subscribeImportDirectoryProgress: (listener) => {
+    const handleProgress = (_event: IpcRendererEvent, value: unknown): void => {
+      if (isDirectoryWatchProgressEvent(value)) listener(value);
+    };
+    ipcRenderer.on(DIRECTORY_IMPORT_CHANNELS.progress, handleProgress);
+    return () => { ipcRenderer.removeListener(DIRECTORY_IMPORT_CHANNELS.progress, handleProgress); };
+  },
   subscribeImportDirectory: (listener) => {
     const handleImported = (_event: IpcRendererEvent, value: unknown): void => {
       if (isDirectoryImportEvent(value)) listener(value);

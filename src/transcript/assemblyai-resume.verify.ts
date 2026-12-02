@@ -21,6 +21,16 @@ import {
 import type { TranscriptWord } from './types';
 
 const originalFetch = globalThis.fetch;
+// This file verifies the AssemblyAI resume path; the runtime default is now
+// local Whisper, so select AssemblyAI explicitly instead of depending on it.
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: {
+    getItem: (key: string) => key === 'cc.transcriptionProvider' ? 'assemblyai' : null,
+    setItem: () => undefined,
+    removeItem: () => undefined,
+  },
+});
 const projectId = 'project-asr-verify';
 const providerStatus = (status: AssemblyAiProviderStatus | undefined): TranscriptionProviderStatus => {
   if (status === 'uploaded') return 'uploaded';

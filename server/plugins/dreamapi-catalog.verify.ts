@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { buildDreamApiCall, DREAMAPI_MODELS, DREAMAPI_MODEL_IDS } from '../../shared/dreamapi-models.ts';
-import { DREAMAPI_BASE_URL, runDreamApi } from './dreamapi-provider.ts';
+import { DREAMAPI_BASE_URL, prepareDreamApiCall, runDreamApi } from './dreamapi-provider.ts';
 
 assert.equal(new Set(DREAMAPI_MODEL_IDS).size, DREAMAPI_MODELS.length, 'DreamAPI model ids are unique');
 assert.ok(DREAMAPI_MODELS.length >= 36, 'catalog includes the DreamAPI skill models');
@@ -22,6 +22,19 @@ const lipsync = buildDreamApiCall('lipsync-2', {
 });
 assert.equal(lipsync.body.vocalAudioUrl, 'https://example.com/v.mp3');
 assert.equal((lipsync.body.videoParams as { video_enhance: number }).video_enhance, 1);
+
+// Security: a local media reference outside the managed uploads directory must
+// never be read and uploaded to DreamAPI.
+let policyFetches = 0;
+const noFetch: typeof fetch = async () => {
+  policyFetches += 1;
+  return Response.json({});
+};
+await assert.rejects(
+  () => prepareDreamApiCall('dreamimage-2', { prompt: 'edit', image: '/etc/passwd' }, 'k', noFetch),
+  /must be under \/media\/uploads\//,
+);
+assert.equal(policyFetches, 0, 'an out-of-root path is rejected before any upload request');
 
 let submitCount = 0;
 const fetchImpl: typeof fetch = async (url, init) => {

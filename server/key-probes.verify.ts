@@ -25,16 +25,19 @@ const {
 // Synchronize this list when adding other capability pages.
 const EXPECTED_PAGES = [
   ...LLM_PROVIDER_PRESETS.map((preset) => `llm/${preset.id}`),
-  'image/openai', 'image/gemini', 'image/minimax', 'image/wavespeed', 'image/byteplus', 'image/xai',
+  'image/openai', 'image/gemini', 'image/minimax', 'image/wavespeed', 'image/byteplus', 'image/xai', 'image/agnes',
+  'image/fal', 'video/fal', 'video/gemini-omni', 'transcription/local',
+  'sound/elevenlabs', 'sound/sonilo',
   'voice/elevenlabs', 'voice/openai', 'voice/gemini', 'voice/mistral', 'voice/cartesia',
   'voice/doubao', 'voice/minimax', 'voice/inworld', 'voice/fishaudio', 'voice/speechify',
-  'video/seedance', 'video/kling', 'video/hailuo', 'video/byteplus', 'video/xai', 'video/ofox',
+  'video/seedance', 'video/kling', 'video/hailuo', 'video/byteplus', 'video/xai', 'video/ofox', 'video/agnes',
   'music/mureka', 'music/minimax', 'music/atlas', 'music/sonilo',
   'stock/pexels', 'stock/pixabay', 'stock/unsplash', 'stock/freesound',
   'transcription/assemblyai', 'transcription/openai', 'transcription/mistral',
   'transcription/deepgram', 'transcription/groq', 'transcription/elevenlabs', 'transcription/cartesia',
   'sandbox/e2b',
   'web/firecrawl',
+  'web/keenable',
   'publish/upload-post',
   'storage/r2', 'storage/local',
 ];
@@ -171,6 +174,24 @@ assert.match(networkMessage(Object.assign(new Error('The operation was aborted d
   }
 }
 
+// 7c. API Route uses the standard authenticated OpenAI-compatible model catalog.
+{
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; auth: string | null }> = [];
+  globalThis.fetch = async (input, init) => {
+    calls.push({ url: String(input), auth: new Headers(init?.headers).get('authorization') });
+    return Response.json({ data: [{ id: 'gpt-5.5' }] });
+  };
+  try {
+    const result = await runProbe('llm/api-route', { LLM_API_ROUTE_API_KEY: 'test-key' });
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.models, ['gpt-5.5']);
+    assert.deepEqual(calls, [{ url: 'https://global.api-route.com/v1/models', auth: 'Bearer test-key' }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
 // 7c. Cheaper Inference checks the key on /models and lists only the chat (type "text") models.
 {
   const originalFetch = globalThis.fetch;
@@ -198,9 +219,85 @@ assert.match(networkMessage(Object.assign(new Error('The operation was aborted d
   }
 }
 
+// 7d. Opper checks the key on /v3/compat/models and leaves embedding models out of the chat list.
+{
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; auth: string | null }> = [];
+  globalThis.fetch = async (input, init) => {
+    calls.push({ url: String(input), auth: new Headers(init?.headers).get('authorization') });
+    return Response.json({
+      data: [
+        { id: 'claude-sonnet-4-6', opper: { kind: 'pool', type: 'llm' } },
+        { id: 'anthropic/claude-sonnet-4-6', opper: { kind: 'model', type: 'llm' } },
+        { id: 'gpt-5.4-mini', opper: { kind: 'pool', type: 'llm' } },
+        { id: 'openai/text-embedding-3-small', opper: { kind: 'model', type: 'embedding' } },
+      ],
+    });
+  };
+  try {
+    const ok = await runProbe('llm/opper', { LLM_OPPER_API_KEY: 'op_test' });
+    assert.equal(ok.ok, true);
+    assert.deepEqual(ok.models, ['anthropic/claude-sonnet-4-6', 'claude-sonnet-4-6', 'gpt-5.4-mini']);
+    assert.deepEqual(calls, [
+      { url: 'https://api.opper.ai/v3/compat/models', auth: 'Bearer op_test' },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
 
-// 8. Local storage directory probe: empty group needs = can be tested if not filled in (not set = default directory); the relative path is configured
-// Level failure (postCheck copy, no HTTP prefix); success copy goes to okText. Neither case touched the plate.
+// 7d. Runcrate uses the generic OpenAI-compatible probe: Bearer key on /models.
+{
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; auth: string | null }> = [];
+  globalThis.fetch = async (input, init) => {
+    calls.push({ url: String(input), auth: new Headers(init?.headers).get('authorization') });
+    return Response.json({ data: [{ id: 'zai-org/GLM-5.3' }, { id: 'deepseek-ai/DeepSeek-V4.1-Flash' }] });
+  };
+  try {
+    const ok = await runProbe('llm/runcrate', { LLM_RUNCRATE_API_KEY: 'rc-test' });
+    assert.equal(ok.ok, true);
+    assert.deepEqual(ok.models, ['deepseek-ai/DeepSeek-V4.1-Flash', 'zai-org/GLM-5.3']);
+    assert.deepEqual(calls, [
+      { url: 'https://api.runcrate.ai/v1/models', auth: 'Bearer rc-test' },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+// 7e. Keenable tests without a key: the public path plus the app-identifier header;
+// an optional saved key switches to the authenticated path, which only lifts limits.
+{
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; title: string | null; key: string | null }> = [];
+  globalThis.fetch = async (input, init) => {
+    const headers = new Headers(init?.headers);
+    calls.push({ url: String(input), title: headers.get('X-Keenable-Title'), key: headers.get('X-API-Key') });
+    return Response.json({ query: 'OpenChatCut connection test', results: [] });
+  };
+  try {
+    const keyless = await runProbe('web/keenable', {});
+    assert.equal(keyless.ok, true, 'keyless Keenable passes the connection test');
+    assert.deepEqual(calls, [{
+      url: 'https://api.keenable.ai/v1/search/public',
+      title: 'OpenChatCut',
+      key: null,
+    }]);
+    calls.length = 0;
+    const keyed = await runProbe('web/keenable', { KEENABLE_API_KEY: 'keen-test' });
+    assert.equal(keyed.ok, true);
+    assert.deepEqual(calls, [{
+      url: 'https://api.keenable.ai/v1/search',
+      title: 'OpenChatCut',
+      key: 'keen-test',
+    }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+// 8. Local storage directory probe: empty group needs = can be tested if not filled in (not set = default directory); the relative path is configured// Level failure (postCheck copy, no HTTP prefix); success copy goes to okText. Neither case touched the plate.
 {
   const unset = await runProbe('storage/local', {});
   assert.equal(unset.ok, true);
@@ -244,7 +341,6 @@ assert.match(networkMessage(Object.assign(new Error('The operation was aborted d
     recorded.message.includes(`目录可写 · ${target}`),
     `expected the recorded root to be reported, got: ${recorded.message}`,
   );
-
   process.env.OPENCHATCUT_DATA_DIR = target;
   try {
     const pinned = await runProbe('storage/projects', { OPENCHATCUT_DATA_DIR: join(fixtureHome, 'Elsewhere') });

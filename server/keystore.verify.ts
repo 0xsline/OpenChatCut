@@ -14,6 +14,16 @@ import { parseEnvText } from '../desktop/env-file.ts';
 
 const isolatedSeed = Object.fromEntries(KEY_NAMES.map((name) => [name, '']));
 
+// ── Keenable: secret key whitelisted but never echoed; optional key only lifts rate limits ──
+assert.ok((KEY_NAMES as readonly string[]).includes('KEENABLE_API_KEY'), 'KEENABLE_API_KEY is whitelisted (settable via POST /api/keys)');
+assert.ok(!NON_SECRET_NAMES.has('KEENABLE_API_KEY'), 'KEENABLE_API_KEY stays SECRET (never reaches the browser)');
+seedKeystore({ ...isolatedSeed, KEENABLE_API_KEY: 'keen-secret-x' } as Record<string, string>);
+const keenableStatus = keyStatus();
+assert.equal(keenableStatus.keys.KEENABLE_API_KEY.configured, true, 'Keenable key reported as configured');
+assert.ok(!JSON.stringify(keenableStatus).includes('keen-secret-x'), 'Keenable secret appears NOWHERE in the serialized status');
+seedKeystore({ ...isolatedSeed, WEB_SEARCH_PROVIDER: 'keenable' } as Record<string, string>);
+assert.equal(keyStatus().models.WEB_SEARCH_PROVIDER, 'keenable', 'keenable routing choice is echoed as non-secret config');
+
 // ── Legacy unit group migration: only migrate if the current provider has no proprietary configuration; if there is any proprietary value, skip it altogether ──
 {
   const mk = (entries: Record<string, string>) => {
@@ -107,12 +117,24 @@ assert.equal(st.caps.music, false, 'no mureka key → music capability off');
 const serialized = JSON.stringify(st);
 assert.ok(!serialized.includes('secret-abc') && !serialized.includes('px-1'), 'status leaks NO key value to the browser');
 assert.equal(getKey('LLM_API_KEY'), 'secret-abc', 'getKey returns the live value server-side');
+seedKeystore({ ...isolatedSeed } as Record<string, string>);
+assert.equal(keyStatus().caps.transcription, true, 'unset preferred provider defaults to local Whisper (keyless)');
 seedKeystore({ ...isolatedSeed, PREFERRED_TRANSCRIPTION_PROVIDER: 'local' } as Record<string, string>);
 assert.equal(keyStatus().caps.transcription, true, 'selected local Whisper keeps keyless transcription available');
+seedKeystore({ ...isolatedSeed, PREFERRED_TRANSCRIPTION_PROVIDER: 'assemblyai' } as Record<string, string>);
+assert.equal(keyStatus().caps.transcription, false, 'explicit AssemblyAI without a key is unavailable');
 assert.equal(keyStatus().caps.video, false, 'unconfigured OFox leaves existing video capability off');
 seedKeystore({ ...isolatedSeed, LLM_OFOX_API_KEY: 'ofox-test-key' });
 assert.equal(keyStatus().caps.video, true, 'OFox alone enables video generation');
 assert.equal(keyStatus().caps.image, false, 'OFox does not enable unimplemented image generation');
+// Basic web research: Parallel is keyless, so the capability must not key off Firecrawl alone.
+seedKeystore({ ...isolatedSeed, WEB_SEARCH_PROVIDER: 'parallel' });
+assert.equal(keyStatus().caps.web, true, 'keyless Parallel makes web tools available with no key');
+seedKeystore({ ...isolatedSeed, WEB_SEARCH_PROVIDER: 'firecrawl' });
+assert.equal(keyStatus().caps.web, false, 'explicit Firecrawl without a key stays unconfigured');
+seedKeystore({ ...isolatedSeed, FIRECRAWL_API_KEY: 'fc-test-key', WEB_SEARCH_PROVIDER: 'disabled' });
+assert.equal(keyStatus().caps.web, false, 'disabling the web provider turns it off even with a Firecrawl key');
+assert.ok(!JSON.stringify(keyStatus()).includes('fc-test-key'), 'web capability status leaks no key value');
 seedKeystore({ ...isolatedSeed, FAL_KEY: 'fal-secret', FAL_IMAGE_MODEL: 'nano-banana-2', FAL_VIDEO_MODEL: 'seedance-2.5' } as Record<string, string>);
 const falStatus = keyStatus();
 assert.equal(falStatus.models.FAL_IMAGE_MODEL, 'nano-banana-2');
@@ -150,7 +172,7 @@ const MODEL_ROUTING_NAMES = [
   MODEL_CAPABILITY_OVERRIDES_KEY,
   'FAL_IMAGE_MODEL', 'FAL_VIDEO_MODEL',
   'DREAMAPI_IMAGE_MODEL', 'DREAMAPI_VIDEO_MODEL', 'DREAMAPI_VOICE_MODEL',
-  'GEMINI_IMAGE_MODEL', 'IMAGE_BASE_URL', 'GEMINI_BASE_URL',
+  'GEMINI_IMAGE_MODEL', 'GEMINI_OMNI_VIDEO_MODEL', 'IMAGE_BASE_URL', 'GEMINI_BASE_URL',
   'ELEVENLABS_TTS_MODEL', 'ELEVENLABS_SOUND_MODEL',
   'OPENAI_TTS_MODEL', 'GEMINI_TTS_MODEL', 'MISTRAL_TTS_MODEL', 'CARTESIA_TTS_MODEL',
   'OPENAI_TRANSCRIPTION_MODEL', 'MISTRAL_TRANSCRIPTION_MODEL', 'DEEPGRAM_TRANSCRIPTION_MODEL',
@@ -160,6 +182,7 @@ const MODEL_ROUTING_NAMES = [
   'ATLASCLOUD_API_BASE', 'ATLASCLOUD_MUSIC_MODEL',
   'WAVESPEED_IMAGE_MODEL', 'BYTEPLUS_IMAGE_MODEL', 'BYTEPLUS_VIDEO_MODEL',
   'XAI_IMAGE_MODEL', 'XAI_VIDEO_MODEL', 'OFOX_VIDEO_MODEL',
+  'AGNES_IMAGE_BASE_URL', 'AGNES_IMAGE_MODEL', 'AGNES_VIDEO_BASE_URL', 'AGNES_VIDEO_MODEL',
   'INWORLD_TTS_MODEL', 'FISHAUDIO_TTS_MODEL', 'SPEECHIFY_TTS_MODEL',
   'PREFERRED_IMAGE_VENDOR', 'PREFERRED_VOICE_VENDOR', 'PREFERRED_VIDEO_VENDOR', 'PREFERRED_MUSIC_VENDOR',
   'PREFERRED_TRANSCRIPTION_PROVIDER', 'TRANSCRIPTION_LANGUAGE', 'TRANSCRIPTION_DIARIZATION', 'AUTO_TRANSCRIBE_INGEST', 'UI_SCALE', 'UI_SCALE_BASE', 'UI_LOCALE',
@@ -170,6 +193,7 @@ const MODEL_ROUTING_NAMES = [
   'AGENT_IMPORT_ROOTS', // Agent local-path import whitelist (comma-separated absolute dirs)
   'OPENCHATCUT_SKILLS_DIR', // User skill files directory (''=~/.openchatcut/skills)
   'PROXY_URL', // Outbound network proxy (''=use HTTPS_PROXY/HTTP_PROXY env)
+  'WEB_SEARCH_PROVIDER', // Basic web research routing ('' | parallel | firecrawl | disabled)
 ] as const;
 for (const name of MODEL_ROUTING_NAMES) {
   assert.ok((KEY_NAMES as readonly string[]).includes(name), `${name} is whitelisted (settable via POST /api/keys)`);
@@ -192,8 +216,9 @@ assert.deepStrictEqual(
 );
 
 // seed one SECRET + one non-secret on top of the state above (seeds accumulate in-process)
-seedKeystore({ ...isolatedSeed, LLM_API_KEY: 'sec-x', MINIMAX_TTS_MODEL: 'speech-2.8-hd' } as Record<string, string>);
+seedKeystore({ ...isolatedSeed, LLM_API_KEY: 'sec-x', MINIMAX_TTS_MODEL: 'speech-2.8-hd', WEB_SEARCH_PROVIDER: 'disabled' } as Record<string, string>);
 const st2 = keyStatus();
+assert.equal(st2.models['WEB_SEARCH_PROVIDER'], 'disabled', 'web routing/disable choice is echoed as non-secret config');
 assert.equal(st2.models['MINIMAX_TTS_MODEL'], 'speech-2.8-hd', 'non-secret model value echoed in models');
 assert.equal(st2.models['KLING_VIDEO_MODEL'], '', 'unset non-secret name echoes empty string');
 assert.ok(!('LLM_API_KEY' in st2.models), 'SECRET key has no field in models at all');
