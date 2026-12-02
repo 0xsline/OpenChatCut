@@ -1,3 +1,4 @@
+import { FAL_MODELS } from '../../../shared/fal-models';
 // Set the information architecture of the panel (first-level classification → second-level capability group → third-level provider page → fields) and pure display logic.
 // Three columns: Left tree = Category → Capability; Middle column = Vendor list under this capability; Right column = Configuration page of the selected vendor.
 // Agent LLM saves independent API URLs, API Keys and models for each vendor; the capability to generate classes can be additionally provided
@@ -36,8 +37,6 @@ import {
 } from './settingsMediaProviders';
 import { AGENT_VENDOR_PAGES_WITH_VISION, PROXY_PAGE } from './settingsAgentProviders';
 import { SOUND_SETTINGS_GROUP } from './settingsSchemaSound';
-import { dreamApiPage } from './settingsSchemaDreamApi';
-import { falPage } from './settingsSchemaFal';
 import { WEB_SEARCH_VENDORS } from './settingsSchemaWeb';
 
 export type {
@@ -70,6 +69,22 @@ const byteplusPage = (cap: string, modelField: SettingsField, title = 'BytePlus 
     secret('BYTEPLUS_API_KEY', 'API Key'),
     text('BYTEPLUS_BASE_URL', 'Base URL', '默认 https://ark.ap-southeast.bytepluses.com/api/v3'),
     modelField,
+  ],
+});
+
+const falPage = (cap: 'image' | 'video'): SettingsVendorPage => ({
+  key: `${cap}/fal`, vendor: 'fal', title: 'Fal.ai',
+  note: '选择 Fal.ai 作为默认厂商，然后选择模型。聊天中指定的模型优先于此默认值。',
+  fields: [
+    secret('FAL_KEY', 'API Key'),
+    {
+      name: cap === 'image' ? 'FAL_IMAGE_MODEL' : 'FAL_VIDEO_MODEL',
+      label: cap === 'image' ? '生图模型' : '视频模型', kind: 'select',
+      options: [
+        { value: '', label: '每次询问（默认）' },
+        ...FAL_MODELS.filter((model) => model.kind === cap).map(({ id, label }) => ({ value: id, label })),
+      ],
+    },
   ],
 });
 
@@ -118,7 +133,6 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
           { value: 'wavespeed', label: 'WaveSpeed' },
           { value: 'byteplus', label: 'BytePlus · Seedream' },
           { value: 'grok-imagine', label: 'xAI Grok Imagine' },
-          { value: 'dreamapi', label: 'DreamAPI' },
           { value: 'agnes-image', label: 'Agnes Image' },
         ]),
         vendors: [
@@ -132,7 +146,6 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
             modelText('GEMINI_IMAGE_MODEL', '生图模型', 'gemini-3.1-flash-image'),
           ] },
           falPage('image'),
-          dreamApiPage('image'),
           minimaxPage('image', modelPicker('MINIMAX_IMAGE_MODEL', '生图模型', 'image-01', ['image-01', 'image-01-live'])),
           { key: 'image/wavespeed', vendor: 'wavespeed', title: 'WaveSpeed', fields: [
             secret('WAVESPEED_API_KEY', 'API Key'),
@@ -166,12 +179,10 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
           { value: 'grok-imagine-video', label: 'xAI Grok Imagine' },
           { value: 'gemini-omni', label: 'Google · Gemini Omni' },
           { value: 'ofox', label: 'OFox · 多模型' },
-          { value: 'dreamapi', label: 'DreamAPI' },
           { value: 'agnes-video', label: 'Agnes Video' },
         ]),
         vendors: [
           falPage('video'),
-          dreamApiPage('video'),
           { key: 'video/seedance', vendor: 'seedance', title: 'Seedance · 火山', fields: [
             secret('SEEDANCE_API_KEY', 'API Key'),
             text('SEEDANCE_BASE_URL', 'Base URL', '默认 https://ark.cn-beijing.volces.com/api/v3'),
