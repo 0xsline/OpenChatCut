@@ -153,6 +153,121 @@ const RUNCRATE_MODELS = {
     reasoningEfforts: [],
   },
 };
+// Morse has no models.dev provider. Hand-vendored from Morse's public
+// GET https://inference.trymorse.ai/v1/models (context, input modalities,
+// tools and reasoning); model ids are the ones users configure in
+// LLM_MORSE_MODEL. 65536 output tokens keeps the input budget large and
+// matches the unknown-model output default.
+const MORSE_MODELS = {
+  'z-ai/glm-5.3-flash-uncensored': {
+    contextWindowTokens: 1048576,
+    maxInputTokens: null,
+    maxOutputTokens: 65536,
+    input: ['text', 'image'],
+    supportsTools: true,
+    reasoning: true,
+    reasoningEfforts: [],
+  },
+  'z-ai/glm-5.3-uncensored': {
+    contextWindowTokens: 1048576,
+    maxInputTokens: null,
+    maxOutputTokens: 65536,
+    input: ['text'],
+    supportsTools: true,
+    reasoning: true,
+    reasoningEfforts: [],
+  },
+  'deepseek-ai/deepseek-v4.1-flash-uncensored': {
+    contextWindowTokens: 1048576,
+    maxInputTokens: null,
+    maxOutputTokens: 65536,
+    input: ['text', 'image'],
+    supportsTools: true,
+    reasoning: true,
+    reasoningEfforts: [],
+  },
+  'moonshotai/kimi-k3.1-pro-uncensored': {
+    contextWindowTokens: 1048576,
+    maxInputTokens: null,
+    maxOutputTokens: 65536,
+    input: ['text', 'image'],
+    supportsTools: true,
+    reasoning: true,
+    reasoningEfforts: [],
+  },
+  'xiaomi/mimo-v2.6-flash-uncensored': {
+    contextWindowTokens: 1048576,
+    maxInputTokens: null,
+    maxOutputTokens: 65536,
+    input: ['text', 'image'],
+    supportsTools: true,
+    reasoning: true,
+    reasoningEfforts: [],
+  },
+  'tencent/hy4-uncensored': {
+    contextWindowTokens: 1048576,
+    maxInputTokens: null,
+    maxOutputTokens: 65536,
+    input: ['text'],
+    supportsTools: true,
+    reasoning: false,
+    reasoningEfforts: [],
+  },
+  'google/gemma-4-26b-a4b-uncensored': {
+    contextWindowTokens: 262144,
+    maxInputTokens: null,
+    maxOutputTokens: 65536,
+    input: ['text', 'image'],
+    supportsTools: true,
+    reasoning: true,
+    reasoningEfforts: [],
+  },
+  'z-ai/glm-5.3-flash': {
+    contextWindowTokens: 1048576,
+    maxInputTokens: null,
+    maxOutputTokens: 65536,
+    input: ['text', 'image'],
+    supportsTools: true,
+    reasoning: true,
+    reasoningEfforts: [],
+  },
+  'z-ai/glm-5.3': {
+    contextWindowTokens: 1048576,
+    maxInputTokens: null,
+    maxOutputTokens: 65536,
+    input: ['text'],
+    supportsTools: true,
+    reasoning: true,
+    reasoningEfforts: [],
+  },
+  'deepseek/deepseek-v4.1-flash': {
+    contextWindowTokens: 1048576,
+    maxInputTokens: null,
+    maxOutputTokens: 65536,
+    input: ['text', 'image'],
+    supportsTools: true,
+    reasoning: true,
+    reasoningEfforts: [],
+  },
+  'qwen/qwen3.8-27b': {
+    contextWindowTokens: 262144,
+    maxInputTokens: null,
+    maxOutputTokens: 65536,
+    input: ['text'],
+    supportsTools: true,
+    reasoning: true,
+    reasoningEfforts: [],
+  },
+  'moonshotai/kimi-k3.1-pro': {
+    contextWindowTokens: 1048576,
+    maxInputTokens: null,
+    maxOutputTokens: 65536,
+    input: ['text', 'image'],
+    supportsTools: true,
+    reasoning: true,
+    reasoningEfforts: [],
+  },
+};
 const OUTPUT_PATH = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../assets/model-capabilities/models-dev.json',
@@ -209,7 +324,7 @@ for (const [localId, upstreamId] of Object.entries(PROVIDERS)) {
 const catalog = {
   version: 1,
   source: SOURCE_URL,
-  providers: { ...providers, byteplus: BYTEPLUS_MODELS, runcrate: RUNCRATE_MODELS },
+  providers: { ...providers, byteplus: BYTEPLUS_MODELS, runcrate: RUNCRATE_MODELS, morse: MORSE_MODELS },
 };
 await mkdir(dirname(OUTPUT_PATH), { recursive: true });
 await writeFile(OUTPUT_PATH, `${JSON.stringify(catalog, null, 2)}\n`, 'utf8');

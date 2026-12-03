@@ -253,6 +253,19 @@ const soniloProbe: ProbeDef = { needs: [['SONILO_API_KEY']],
   run: (get) => fetch(`${base(get, 'SONILO_BASE_URL', 'https://api.sonilo.com')}/v1/account/services`,
     { signal: t(), headers: bearer(get('SONILO_API_KEY')) }) };
 
+/** Morse: GET /models is public, so the key is checked on GET /key (free, 401 for
+ * a missing or wrong key) before the model list is read from /models. */
+const morseLlmProbe = llmProbe('morse');
+const morseProbe: ProbeDef = {
+  ...morseLlmProbe,
+  run: async (get) => {
+    const root = resolveLlmBaseUrl('morse', get('LLM_MORSE_BASE_URL'), AI_SDK_BASE_URL_FORMAT);
+    const checked = await fetchWithProxy(`${root}/key`, { signal: t(), headers: bearer(get('LLM_MORSE_API_KEY')) });
+    if (!checked.ok) return checked;
+    return morseLlmProbe.run(get);
+  },
+};
+
 
 /** page key (same name as the vendor page key of settingsSchema) → detection definition.*/
 export const PROBES: Record<string, ProbeDef> = {
@@ -263,6 +276,7 @@ export const PROBES: Record<string, ProbeDef> = {
   'llm/requesty': requestyProbe,
   'llm/cheaperinference': cheaperInferenceProbe,
   'llm/opper': opperProbe,
+  'llm/morse': morseProbe,
   'image/openai': {
     needs: [['IMAGE_API_KEY'], ['OPENAI_API_KEY']],
     run: (get) => fetch(`${base(get, 'IMAGE_BASE_URL', 'https://api.openai.com')}/v1/models`, {

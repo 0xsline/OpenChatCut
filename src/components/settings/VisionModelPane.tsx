@@ -50,6 +50,7 @@ const PROVIDER_LABELS: Record<LlmProvider, string> = {
   cheaperinference: 'Cheaper Inference',
   opper: 'Opper',
   runcrate: 'Runcrate',
+  morse: 'Morse',
   ollama: 'Ollama',
   lmstudio: 'LM Studio',
   agnes: 'Agnes AI',

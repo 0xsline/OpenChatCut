@@ -172,6 +172,13 @@ export const LLM_PROVIDER_PRESETS = [
     baseUrl: 'https://api.runcrate.ai/v1',
     defaultModel: 'deepseek-ai/DeepSeek-V4.1-Flash',  },
   {
+    id: 'morse',
+    label: 'Morse',
+    protocol: 'openai-compatible',
+    baseUrl: 'https://inference.trymorse.ai/v1',
+    defaultModel: 'z-ai/glm-5.3-flash-uncensored',
+  },
+  {
     id: 'ollama',
     label: 'Ollama (Local)',
     protocol: 'openai-compatible',
