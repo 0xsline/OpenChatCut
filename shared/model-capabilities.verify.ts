@@ -84,4 +84,15 @@ assert.equal(runcrateDefault.supportsTools.source, 'catalog');
 assert.equal(runcrateDefault.contextWindowTokens.value, 1_048_576);
 assert.ok(listVisionModels('runcrate').includes('moonshotai/Kimi-K3'));
 assert.equal(resolveModelCapabilities(identity('runcrate', 'unknown-custom-model')).supportsTools.value, false,
-  'unknown Runcrate models keep the conservative fallback');console.log('model-capabilities.verify: snapshot prefix matching passed');
+  'unknown Runcrate models keep the conservative fallback');
+
+// Morse's hand-vendored catalog gives its default model editing tools.
+const morseDefault = resolveModelCapabilities(identity('morse', 'z-ai/glm-5.3-flash-uncensored'));
+assert.equal(morseDefault.supportsTools.value, true);
+assert.equal(morseDefault.supportsTools.source, 'catalog');
+assert.equal(morseDefault.contextWindowTokens.value, 1_048_576);
+assert.ok(listVisionModels('morse').includes('deepseek-ai/deepseek-v4.1-flash-uncensored'));
+assert.equal(resolveModelCapabilities(identity('morse', 'unknown-custom-model')).supportsTools.value, false,
+  'unknown Morse models keep the conservative fallback');
+
+console.log('model-capabilities.verify: snapshot prefix matching passed');

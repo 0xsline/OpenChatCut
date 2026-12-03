@@ -296,6 +296,45 @@ assert.match(networkMessage(Object.assign(new Error('The operation was aborted d
     globalThis.fetch = originalFetch;
   }
 }
+// 7f. Morse checks the key on /key (its /models list is public), then reads /models.
+{
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; auth: string | null }> = [];
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    calls.push({ url, auth: new Headers(init?.headers).get('authorization') });
+    if (url.endsWith('/key')) {
+      return new Response('{"error":{"code":"invalid_api_key"}}', { status: 401 });
+    }
+    return Response.json({
+      data: [{ id: 'z-ai/glm-5.3-flash-uncensored' }, { id: 'deepseek/deepseek-v4.1-flash' }],
+    });
+  };
+  try {
+    const bad = await runProbe('llm/morse', { LLM_MORSE_API_KEY: 'sk-bad' });
+    assert.equal(bad.ok, false);
+    assert.deepEqual(calls, [
+      { url: 'https://inference.trymorse.ai/v1/key', auth: 'Bearer sk-bad' },
+    ]);
+    calls.length = 0;
+    globalThis.fetch = async (input, init) => {
+      calls.push({ url: String(input), auth: new Headers(init?.headers).get('authorization') });
+      return Response.json(String(input).endsWith('/key') ? { data: {} } : {
+        data: [{ id: 'z-ai/glm-5.3-flash-uncensored' }, { id: 'deepseek/deepseek-v4.1-flash' }],
+      });
+    };
+    const ok = await runProbe('llm/morse', { LLM_MORSE_API_KEY: 'sk-morse-test' });
+    assert.equal(ok.ok, true);
+    assert.deepEqual(ok.models, ['deepseek/deepseek-v4.1-flash', 'z-ai/glm-5.3-flash-uncensored']);
+    assert.deepEqual(calls, [
+      { url: 'https://inference.trymorse.ai/v1/key', auth: 'Bearer sk-morse-test' },
+      { url: 'https://inference.trymorse.ai/v1/models', auth: 'Bearer sk-morse-test' },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
 
 // 8. Local storage directory probe: empty group needs = can be tested if not filled in (not set = default directory); the relative path is configured// Level failure (postCheck copy, no HTTP prefix); success copy goes to okText. Neither case touched the plate.
 {
