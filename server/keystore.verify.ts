@@ -14,6 +14,18 @@ import { parseEnvText } from '../desktop/env-file.ts';
 
 const isolatedSeed = Object.fromEntries(KEY_NAMES.map((name) => [name, '']));
 
+// xAI Grok Imagine: subscription session or API key must enable image and video only.
+for (const name of ['LLM_XAI_OAUTH_API_KEY', 'LLM_XAI_API_KEY'] as const) {
+  seedKeystore({ ...isolatedSeed, [name]: 'xai-test-key' } as Record<string, string>);
+  const xaiStatus = keyStatus();
+  assert.equal(xaiStatus.caps.image, true, `${name} alone enables image generation`);
+  assert.equal(xaiStatus.caps.video, true, `${name} alone enables video generation`);
+  assert.equal(xaiStatus.caps.music, false, `${name} does not enable music`);
+  assert.equal(xaiStatus.caps.sound, false, `${name} does not enable sound`);
+  assert.ok(!JSON.stringify(xaiStatus).includes('xai-test-key'), 'xAI secret never appears in browser status');
+}
+
+
 // ── Keenable: secret key whitelisted but never echoed; optional key only lifts rate limits ──
 assert.ok((KEY_NAMES as readonly string[]).includes('KEENABLE_API_KEY'), 'KEENABLE_API_KEY is whitelisted (settable via POST /api/keys)');
 assert.ok(!NON_SECRET_NAMES.has('KEENABLE_API_KEY'), 'KEENABLE_API_KEY stays SECRET (never reaches the browser)');
@@ -143,6 +155,7 @@ assert.equal(falStatus.keys.FAL_KEY.configured, true, 'Fal key is reported as co
 assert.equal(falStatus.caps.image, true, 'Fal key enables image capability for routed image models');
 assert.equal(falStatus.caps.video, true, 'Fal key enables video capability for routed video models');
 assert.ok(!JSON.stringify(falStatus).includes('fal-secret'), 'Fal secret never appears in browser status');
+
 seedKeystore({
   ...isolatedSeed,
   [MODEL_CAPABILITY_OVERRIDES_KEY]: '[{"backend":"api","provider":"openai","modelId":"x","apiKey":"secret"}]',
