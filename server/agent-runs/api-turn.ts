@@ -1,5 +1,5 @@
 import { streamText, type LanguageModelUsage, type ModelMessage, type TextStreamPart, type ToolSet } from 'ai';
-import { estimateContextTokens, estimateTextTokens, type ContextPreparation } from '../../src/agent/context-compaction';
+import { estimateContextTokens, estimateTextTokens, NoCompactableHistoryError, type ContextPreparation } from '../../src/agent/context-compaction';
 import { createServerTools, type ActivationState } from './browser-tool';
 import { prepareServerContext, SERVER_RUN_AI_TIMEOUT, type ServerContextInput } from './context';
 import { serverProviderOptions } from './model';
@@ -16,8 +16,6 @@ export type ServerApiTurnInput = Omit<ServerContextInput, 'schemas'> & {
   readonly requestIndex: number;
   readonly recovery?: ServerRunTurnRecoverySink;
   readonly resumeFrom?: ServerSubprocessResume;
-  /** Silent overflow-recovery stage: shrinks the request after a provider rejection. */
-  readonly overflowStage?: 'reduced-output';
 };
 
 function measuredContextUsage(
@@ -60,11 +58,7 @@ export async function executeServerApiTurn(
   } catch (error) {
     guardOverflowAfterTools(error);
     // A context overflow means the estimate undershot the real tokenizer.
-    // Recover silently in escalating stages before surfacing anything:
-    // 1) compress history (forceCompact), 2) shrink the output reservation,
-    // 3) shrink both output and the active tool surface. Each stage only
-    // changes the request; the user never sees an intermediate failure.
-    // Deterministic retries for other failures live in llm-retry.ts.
+    // Try compacting history, then reserve fewer output tokens if needed.
     if (toolBoundarySeen
       || input.signal.aborted
       || input.forceCompact
@@ -78,11 +72,20 @@ export async function executeServerApiTurn(
       return await runServerTurnOnce({ ...input, forceCompact: true }, recordBoundary);
     } catch (retryError) {
       guardOverflowAfterTools(retryError);
-      if (toolBoundarySeen || input.signal.aborted || classifyLlmFailure(retryError).code !== 'CONTEXT_WINDOW_EXCEEDED') {
+      const noHistoryToCompact = retryError instanceof NoCompactableHistoryError;
+      if (toolBoundarySeen || input.signal.aborted || isRunRecoveryFault(retryError)
+        || (!noHistoryToCompact && classifyLlmFailure(retryError).code !== 'CONTEXT_WINDOW_EXCEEDED')) {
         throw retryError;
       }
+      const maxOutputTokens = Math.max(1, Math.floor(input.maxOutputTokens / 4));
+      if (maxOutputTokens >= input.maxOutputTokens) throw retryError;
       pushRunEvent(input.run, 'context-overflow-retry', { requestIndex: input.requestIndex, stage: 'reduced-output' });
-      return runServerTurnOnce({ ...input, forceCompact: true, overflowStage: 'reduced-output' }, recordBoundary);
+      try {
+        return await runServerTurnOnce({ ...input, forceCompact: !noHistoryToCompact, maxOutputTokens }, recordBoundary);
+      } catch (finalError) {
+        guardOverflowAfterTools(finalError);
+        throw finalError;
+      }
     }
   }
 }
@@ -128,9 +131,7 @@ async function runServerTurnOnce(
       toolCount: schemas.length, requestIndex: input.requestIndex, attemptIndex: 0,
     },
   } : await prepareServerContext({ ...input, schemas });
-  const maxOutputTokens = resume?.requestOptions?.maxOutputTokens ?? (input.overflowStage === 'reduced-output'
-    ? Math.max(4_096, Math.floor(input.maxOutputTokens / 4))
-    : input.maxOutputTokens);
+  const maxOutputTokens = resume?.requestOptions?.maxOutputTokens ?? input.maxOutputTokens;
   if (input.recovery) {
     try {
       await input.recovery.beginRequest({
