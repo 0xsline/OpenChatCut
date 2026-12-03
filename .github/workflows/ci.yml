@@ -53,6 +53,10 @@ jobs:
           fi
       - run: npm run lint
       - run: npm test
+        env:
+          # Use the Ubuntu probe installed above for MPEG-TS fixtures. The
+          # bundled linux-x64 probe exits by signal on camera-real.mts.
+          OPENCHATCUT_FFPROBE: /usr/bin/ffprobe
       - run: npm run verify:agent-skill
       - run: npm run build
 
