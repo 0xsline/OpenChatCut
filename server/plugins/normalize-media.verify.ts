@@ -124,6 +124,12 @@ assert.equal(existingTargetRealpathCalls, 1, 'an existing target uses its own re
   );
 }
 
+const verifyBinDir = process.env.NORMALIZE_VERIFY_BIN_DIR;
+if (verifyBinDir) {
+  process.env.OPENCHATCUT_FFMPEG = join(verifyBinDir, 'ffmpeg');
+  process.env.OPENCHATCUT_FFPROBE = join(verifyBinDir, 'ffprobe');
+}
+
 for (const [name, binary] of [['ffmpeg', ffmpegBin()], ['ffprobe', ffprobeBin()]]) {
   const result = spawnSync(binary, ['-version'], { encoding: 'utf8' });
   assert.equal(result.status, 0, `${name} binary is not executable: ${result.error?.message ?? result.stderr}`);

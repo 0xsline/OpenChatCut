@@ -54,10 +54,9 @@ jobs:
       - run: npm run lint
       - run: npm test
         env:
-          # Use the Ubuntu tools installed above. Both bundled linux-x64
-          # binaries exit by signal when reading the camera-real.mts fixture.
-          OPENCHATCUT_FFMPEG: /usr/bin/ffmpeg
-          OPENCHATCUT_FFPROBE: /usr/bin/ffprobe
+          # The bundled linux-x64 binaries exit by signal on camera-real.mts.
+          # Only the normalization integration test opts into the Ubuntu tools.
+          NORMALIZE_VERIFY_BIN_DIR: /usr/bin
       - run: npm run verify:agent-skill
       - run: npm run build
 
