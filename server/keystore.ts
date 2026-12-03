@@ -66,6 +66,8 @@ function seedLegacyModelCapabilities(env: Record<string, string>): void {
 
 /** Seed the store from Vite's loaded env (+ process.env fallback). Call once at startup. */
 export function seedKeystore(env: Record<string, string>): void {
+  store.clear();
+  envSeeded.clear();
   for (const name of KEY_NAMES) {
     const raw = env[name] ?? process.env[name] ?? "";
     try {
@@ -154,7 +156,9 @@ export function computeCaps(): Caps {
       has("WAVESPEED_API_KEY") ||
       has("BYTEPLUS_API_KEY") ||
       has("FAL_KEY") ||
-      has("AGNES_IMAGE_API_KEY"),
+      has("AGNES_IMAGE_API_KEY") ||
+      has("LLM_XAI_OAUTH_API_KEY") ||
+      has("LLM_XAI_API_KEY"),
     voice:
       has("DOUBAO_TTS_API_KEY") ||
       has("ELEVENLABS_API_KEY") ||
@@ -168,7 +172,8 @@ export function computeCaps(): Caps {
       (getKey("PREFERRED_VOICE_VENDOR") === "cartesia" && has("CARTESIA_API_KEY")),
     video:
       has("SEEDANCE_API_KEY") || has("KLING_API_KEY") || has("MINIMAX_API_KEY") || has("BYTEPLUS_API_KEY")
-      || has("LLM_OFOX_API_KEY") || has("FAL_KEY") || has("AGNES_VIDEO_API_KEY") || has("GEMINI_API_KEY"),
+      || has("LLM_OFOX_API_KEY") || has("FAL_KEY") || has("AGNES_VIDEO_API_KEY") || has("GEMINI_API_KEY")
+      || has("LLM_XAI_OAUTH_API_KEY") || has("LLM_XAI_API_KEY"),
     music: has("MUREKA_API_KEY") || has("MINIMAX_API_KEY") || has("ATLASCLOUD_API_KEY") || has("SONILO_API_KEY"),
     sound: has("ELEVENLABS_API_KEY") || has("SONILO_API_KEY"),
     stock:
