@@ -81,6 +81,37 @@ globalThis.fetch = async (url, init) => {
       tools: blocked ? [{ toolCallId: 'unknown-write', name: 'edit_item', argsDigest: 'digest', state: 'claimed' }] : [] } });
 };
 try {
+  const oversized = setup();
+  const boundary = 'x'.repeat(64_000);
+  const references = [{ id: 'music', kind: 'library-resource' as const, resourceKind: 'sound' as const,
+    resourceId: 'music', name: 'Music' }];
+  await sendServerRun(oversized.environment, boundary, { references });
+  assert.equal(posts.length, 0, 'serialized references count towards the limit');
+  assert.equal(restored, 0, 'validation precedes draft restoration');
+  assert.equal(readStoredServerRun(projectId)?.pendingContinuation, undefined);
+  assert(oversized.messages.some((message) => message.role === 'note' && message.text.includes(boundary)));
+  await sendServerRun(oversized.environment, boundary);
+  assert.equal(posts.length, 1, 'removing the reference brings the same text within the limit');
+  assert.equal(posts[0].message, boundary);
+  releaseServerRunOwnership(projectId, runId);
+  await Promise.resolve();
+
+  const legacy = setup();
+  const invalid = { id: 'oversized', text: 'old instruction', message: boundary + 'x', previousAssistantText: '已完成前半段' };
+  patchStoredServerRun(projectId, { pendingContinuation: invalid, continuationTurns: [invalid],
+    content: `剪一个短片\n\n${invalid.message}`, assistantText: '' });
+  legacy.messages.push({ role: 'user', text: invalid.text, continuationId: invalid.id }, { role: 'assistant', text: '' });
+  await sendServerRun(legacy.environment, 'short replacement');
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].message, 'short replacement');
+  const repaired = readStoredServerRun(projectId)!;
+  assert.equal(repaired.content, '剪一个短片\n\nshort replacement');
+  assert.equal(repaired.continuationTurns?.length, 1);
+  assert.equal(repaired.continuationTurns[0].previousAssistantText, invalid.previousAssistantText);
+  assert(!legacy.messages.some((message) => message.continuationId === invalid.id));
+  releaseServerRunOwnership(projectId, runId);
+  await Promise.resolve();
+
   const first = setup();
   await sendServerRun(first.environment, '继续，字幕英文');
   assert.equal(posts.length, 1, JSON.stringify(first.messages));
