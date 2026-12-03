@@ -426,6 +426,13 @@ function compactionBudget(options: ContextPreparationOptions): {
 }
 
 
+/** The retained tail has no earlier turns to summarize or tool results to trim. */
+export class NoCompactableHistoryError extends Error {
+  constructor() {
+    super('The current request is too large for this model context window. Remove large attachments or choose a model with a larger context window.');
+  }
+}
+
 export async function prepareContext(
   options: ContextPreparationOptions,
 ): Promise<ContextPreparation> {
@@ -450,7 +457,7 @@ export async function prepareContext(
   if (start <= 0) {
     const rescued = rescueOversizedTail(shaken);
     if (!rescued) {
-      throw new Error('The current request is too large for this model context window. Remove large attachments or choose a model with a larger context window.');
+      throw new NoCompactableHistoryError();
     }
     return prepareContext({ ...options, messages: rescued });
   }
