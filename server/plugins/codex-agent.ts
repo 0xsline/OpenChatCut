@@ -121,9 +121,9 @@ async function requireClient(): Promise<{ installation: CodexInstallation; clien
   if (!installation.path || !installation.supported) {
     throw new HttpError(503, unavailableMessage(installation));
   }
-  if (activeClient?.executablePath !== installation.path) {
+  if (activeClient?.executablePath !== installation.path || activeClient.version !== installation.version) {
     activeClient?.stop();
-    activeClient = new CodexAppServerClient(installation.path);
+    activeClient = new CodexAppServerClient(installation.path, [], installation.version);
   }
   if (!activeClient) throw new HttpError(503, unavailableMessage(installation));
   return { installation, client: activeClient };
@@ -311,6 +311,7 @@ function validTool(value: unknown): value is CodexTurnRequest['tools'][number] {
     && typeof tool.name === 'string'
     && /^[A-Za-z0-9_-]{1,128}$/.test(tool.name)
     && (tool.description === undefined || (typeof tool.description === 'string' && tool.description.length <= 16_384))
+    && (tool.deferLoading === undefined || typeof tool.deferLoading === 'boolean')
     && object(tool.inputSchema),
   );
 }
