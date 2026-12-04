@@ -10,6 +10,7 @@ import {
 import { executeServerCodexTurn, type ServerCodexTurnDeps } from './codex-turn';
 import type { ActivationState } from './executor';
 import { ToolActivation } from '../../src/agent/tool-activation';
+import { ASK_MODE_TOOL_SCHEMAS } from '../../src/agent/ask-mode-tools';
 import { TOOL_SCHEMAS } from '../../src/agent/tools';
 import type { AgentToolSchema } from '../../src/agent/tool-schema';
 import type { CodexTurnStreamEvent } from '../../shared/codex-agent';
@@ -124,6 +125,20 @@ function sequence(events: readonly CodexTurnStreamEvent[]): ServerCodexTurnDeps 
   assert.equal(thinking, 'checking clip boundaries', 'codex thinking-delta reaches run events');
 }
 
+// A read-only turn registers only the permitted catalog, including its deferred tools.
+{
+  const input = makeInput(makeRun());
+  input.activation.current = new ToolActivation(ASK_MODE_TOOL_SCHEMAS, []);
+  await executeServerCodexTurn({ ...input, askOnly: true, schemas: input.activation.current.schemas() }, {
+    runTurn: async (request, emit) => {
+      assert.deepEqual(request.tools.map((tool) => tool.name), ASK_MODE_TOOL_SCHEMAS.map((tool) => tool.name));
+      assert.ok(request.tools.some((tool) => tool.name === 'view_timeline_frames' && tool.deferLoading));
+      assert.ok(!request.tools.some((tool) => tool.name === 'edit_captions'));
+      emit({ type: 'done' });
+    },
+  });
+}
+
 // ── Tool turn: tool-start bridges to the browser and settles back ─────────────
 {
   const run = makeRun();
@@ -187,7 +202,8 @@ function sequence(events: readonly CodexTurnStreamEvent[]): ServerCodexTurnDeps 
   let settled = false;
   const deps: ServerCodexTurnDeps = {
     runTurn: async (request, emit) => {
-      registered = request.tools.some((tool) => tool.name === analyzeMusicSchema.name);
+      registered = request.tools.some((tool) => tool.name === analyzeMusicSchema.name && tool.deferLoading === true);
+      assert.equal(request.tools.find((tool) => tool.name === searchMediaSchema.name)?.deferLoading, undefined);
       emit({
         type: 'tool-start',
         callId: 'delayed-call',

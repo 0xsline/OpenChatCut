@@ -46,11 +46,12 @@ export interface ServerCodexTurnInput {
   readonly resumeFrom?: ServerSubprocessResume;
 }
 
-function codexToolSpecs(schemas: readonly AgentToolSchema[]): CodexTurnRequest['tools'] {
+function codexToolSpecs(schemas: readonly AgentToolSchema[], activeNames: ReadonlySet<string>): CodexTurnRequest['tools'] {
   return schemas.map((schema) => ({
     name: schema.name,
     description: schema.description,
     inputSchema: schema.input_schema,
+    ...(!activeNames.has(schema.name) ? { deferLoading: true } : {}),
   }));
 }
 
@@ -160,7 +161,7 @@ export async function executeServerCodexTurn(
 }> {
   const activeSchemas = input.activation.current.schemas();
   const schemas = input.activation.current.allSchemas();
-  const tools = codexToolSpecs(schemas);
+  const tools = codexToolSpecs(schemas, new Set(activeSchemas.map((tool) => tool.name)));
   const resume = input.recovery ? input.resumeFrom : undefined;
   if (resume?.toolNames && JSON.stringify([...resume.toolNames].sort()) !== JSON.stringify(tools.map((tool) => tool.name).sort())) {
     throw new RunRecoveryFault('outcome-unknown', 'Codex tool catalog changed since the interrupted request.');
