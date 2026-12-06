@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type PropsWithChildren } from 'react';
 import type { ClipTransform, Keyframe, KeyframeEasing, KeyframeProp, TimelineItem } from '../../editor/types';
-import { sampleKeyframes } from '../../editor/keyframes';
+import { clipPeakVolume, sampleKeyframes } from '../../editor/keyframes';
 import { KEYFRAME_PROPS, getKeyframePropertyDefinition } from '../../editor/keyframeRegistry';
 import { useT } from '../../i18n/locale';
 import { Icon } from '../icons';
@@ -268,15 +268,17 @@ interface VolumeControlProps {
   kf: KfApi;
 }
 
-// audio + video clips carry a playback volume; image/MG do not. With volume
-// keyframes present the slider shows the playhead-sampled value and edits punch
-// a keyframe there (same override rule as TransformControl rows).
+// audio + video clips carry a playback volume; image/MG do not. With a volume
+// curve the slider is the clip level: it shows the curve's loudest point and
+// scales the whole curve (setVolume keeps its shape). Punching one keyframe at
+// the playhead stays on the diamond button.
 export function VolumeControl({
   item, mixed, onChange, onNormalize, onReset, kf,
 }: VolumeControlProps) {
   const t = useT();
   const kfs = item.keyframes?.volume;
-  const vol = kfs?.length ? sampleKeyframes(kfs, kf.localFrame) : item.volume ?? 1;
+  const vol = kfs?.length ? clipPeakVolume(item) : item.volume ?? 1;
+  const atPlayhead = kfs?.length ? sampleKeyframes(kfs, kf.localFrame) : vol;
   const [busy, setBusy] = useState(false);
   return (
     <div>
@@ -285,16 +287,11 @@ export function VolumeControl({
           <SliderRow label={t('音量')} val={vol} min={0} max={2} step={0.05} fmt={`${Math.round(vol * 100)}%`}
             inputScale={100}
             mixed={mixed}
-            disabled={!!kfs?.length && !kf.inRange}
-            disabledReason={t('把播放头移进这个片段才能改这里的关键帧')}
             onReset={() => onReset(['volume'])}
             resetDisabled={!mixed && !kfs?.length && Math.abs((item.volume ?? 1) - 1) < 1e-6}
-            onChange={(next) => {
-              if (!kfs?.length) { onChange(next); return; }
-              if (kf.inRange) kf.set('volume', kf.localFrame, next);
-            }} />
+            onChange={onChange} />
         </div>
-        <KfCell kfs={kfs} localFrame={kf.localFrame} inRange={kf.inRange} punchValue={vol}
+        <KfCell kfs={kfs} localFrame={kf.localFrame} inRange={kf.inRange} punchValue={atPlayhead}
           onSet={(frame, next, easing) => kf.set('volume', frame, next, easing)}
           onRemove={(frame) => kf.remove('volume', frame)} onSeekLocal={kf.seekLocal} />
       </div>

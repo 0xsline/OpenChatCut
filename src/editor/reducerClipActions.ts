@@ -143,7 +143,7 @@ export function applyClipAction(s: TimelineState, a: Action): TimelineState | un
       if (lockedItem(s, a.id) || !Number.isFinite(a.volume)) return s;
       return {
         ...s,
-        items: s.items.map((it) => (it.id === a.id ? { ...it, volume: Math.max(0, Math.min(2, a.volume)) } : it)),
+        items: s.items.map((it) => (it.id === a.id ? withClipVolume(it, Math.max(0, Math.min(2, a.volume))) : it)),
       };
     case 'setFade':
       if (lockedItem(s, a.id)
@@ -323,4 +323,19 @@ export function applyClipAction(s: TimelineState, a: Action): TimelineState | un
     default:
       return undefined;
   }
+}
+
+// A volume curve overrides item.volume, so a plain set would change nothing you
+// can hear. With a curve, the clip level is its loudest point: scale the whole
+// curve to put that point at `volume`, keeping its shape (ducking, swells).
+export function withClipVolume(item: TimelineItem, volume: number): TimelineItem {
+  const kfs = item.keyframes?.volume;
+  const peak = kfs?.length ? Math.max(...kfs.map((kf) => kf.value)) : 0;
+  if (!kfs?.length || peak <= 0) return { ...item, volume };
+  const factor = volume / peak;
+  return {
+    ...item,
+    volume,
+    keyframes: { ...item.keyframes, volume: kfs.map((kf) => ({ ...kf, value: Math.max(0, Math.min(2, kf.value * factor)) })) },
+  };
 }
