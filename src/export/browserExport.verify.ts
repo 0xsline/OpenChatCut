@@ -286,12 +286,32 @@ assert.equal(capabilityCalls[1].audioCodec, 'opus');
 assert.equal(capabilityCalls[1].videoBitrate, 12_000_000);
 assert.equal(renderCalls[1].videoBitrate, 12_000_000);
 
+// GPU H.264 decoders that cap open frames froze renders at frame 8: decoders
+// configured during a browser render must ask for software decoding, and ones
+// configured outside it (live preview) must be left alone.
+const configured: (string | undefined)[] = [];
+class FakeVideoDecoder { configure(config: { hardwareAcceleration?: string }) { configured.push(config.hardwareAcceleration); } }
+(globalThis as { VideoDecoder?: unknown }).VideoDecoder = FakeVideoDecoder;
+await renderTimelineInBrowser({
+  state, codec: 'h264', resolution: '720p', fps: 30, loadComposition, probeVideoEncoder,
+  loadRenderer: async () => ({
+    ...runtime,
+    renderMediaOnWeb: async (options: Record<string, unknown>) => {
+      await Promise.resolve();
+      new FakeVideoDecoder().configure({ hardwareAcceleration: 'no-preference' });
+      return runtime.renderMediaOnWeb(options);
+    },
+  }) as never,
+});
+new FakeVideoDecoder().configure({ hardwareAcceleration: 'no-preference' });
+assert.deepEqual(configured, ['prefer-software', 'no-preference']);
+
 // A decoder that stops producing frames never errors. The watchdog must turn the
 // silent hang into a normal (non-abort) error so the export falls back to the
 // server renderer, while each progress tick keeps a slow-but-moving render alive.
 const stallStarted = Date.now();
 await assert.rejects(renderTimelineInBrowser({
-  state, codec: 'h264', resolution: '720p', fps: 30, stallMs: 50,
+  state, codec: 'h264', resolution: '720p', fps: 30, stallMs: 50, probeVideoEncoder,
   loadRenderer: async () => ({
     ...runtime,
     renderMediaOnWeb: (options: Record<string, unknown>) => new Promise((_resolve, reject) => {

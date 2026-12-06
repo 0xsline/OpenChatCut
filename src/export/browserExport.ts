@@ -14,6 +14,7 @@ import {
 } from './browserEncoderProbe';
 // The local renderer's per-frame budget, shared so both engines agree.
 import { DEFAULT_RENDER_TIMEOUT_MS } from '../../remotion/render-timeout.mjs';
+import { withSoftwareVideoDecode } from '../media/softwareVideoDecode';
 
 /**
  * Route notices, not errors: each is shown while the local renderer takes
@@ -319,7 +320,7 @@ async function executeBrowserRender(
   try {
     const { TimelineComposition } = await (options.loadComposition ?? (() => import('../editor/TimelineComposition')))();
     throwIfAborted(signal);
-    const result = await config.renderer.renderMediaOnWeb({
+    const result = await withSoftwareVideoDecode(() => config.renderer.renderMediaOnWeb({
       composition: {
         id: 'openchatcut-timeline-browser',
         component: TimelineComposition,
@@ -351,7 +352,7 @@ async function executeBrowserRender(
       videoBitrate: config.videoBitrate,
       audioBitrate: 'high',
       transparent: false,
-    });
+    }));
     clearTimeout(stallTimer);
     throwIfAborted(signal);
     const blob = await result.getBlob();

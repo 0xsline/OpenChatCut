@@ -14,6 +14,7 @@ import {
   withEncoderProfileFallback,
   h264HardwareSupportsDimensions,
   SOFTWARE_H264_PROFILE,
+  fractionalScaledSize,
 } from './performance.mjs';
 import { compensateAacEncoderDelay, remotionFfRunner, rendersRemotionAacTrack } from './aac-encoder-delay.mjs';
 import { renderDirectHardware } from './direct-hardware.mjs';
@@ -169,6 +170,7 @@ async function renderMediaOptimized(options) {
     : null;
   const hardwareOptions = {
     ...renderOptions,
+    ...(fractionalScaledSize(renderOptions) ? { disallowParallelEncoding: true } : {}),
     concurrency: currentRenderConcurrency(),
     offthreadVideoThreads: offthreadVideoThreads(),
     hardwareAcceleration,

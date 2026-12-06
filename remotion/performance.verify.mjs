@@ -11,6 +11,7 @@ import {
   resolveRenderConcurrency,
   withHardwareEncoderFallback,
   withEncoderProfileFallback,
+  fractionalScaledSize,
 } from './performance.mjs';
 
 const abundantMemory = 64 * 1024 ** 3;
@@ -229,3 +230,8 @@ assert.equal(isHardwareEncoderFailure(new Error('Disk full')), false,
   'unrelated failures still propagate instead of silently re-rendering');
 
 console.log('performance.verify: hardware H.264 frame-size ceiling and failure detection passed');
+// 480p on 1920x1080 gets a fractional codec-safe scale; parallel encoding must be off for it.
+assert.equal(fractionalScaledSize({ composition: { width: 1920, height: 1080 }, scale: 480.296875 / 1080 }), true);
+assert.equal(fractionalScaledSize({ composition: { width: 1920, height: 1080 }, scale: 2 / 3 }), false);
+assert.equal(fractionalScaledSize({ composition: { width: 1920, height: 1080 }, scale: 1 }), false);
+assert.equal(fractionalScaledSize({ composition: { width: 1920, height: 1080 } }), false);
