@@ -26,6 +26,12 @@ export const BROWSER_RENDER_INCOMPLETE_REASON = '浏览器快导未能完成';
 export const WINDOWS_MULTISTREAM_WEBCODECS_BLOCKER = 'Windows 上多个重叠视频的 WebCodecs 解码可能停滞，请使用本机渲染器';
 // Mediabunny's messages when WebCodecs refuses the encoder the render asked for.
 const ENCODER_REFUSED = /encoder configuration .* is not supported|VideoEncoder is not supported|cannot be encoded by this browser/i;
+// A hardware video decoder that runs out of output frames never errors, it just
+// stops: @remotion/media keeps ~8 decoded frames open and some GPU decoders cap
+// there on B-frame H.264, so the export froze at frame 8 forever. No progress
+// for this long hands the export to the server renderer instead.
+export const BROWSER_STALL_MS = 45_000;
+export const BROWSER_STALL_REASON = '浏览器快导卡住无进度';
 
 
 export type BrowserVideoCodec = 'h264' | 'vp8';
@@ -44,6 +50,7 @@ export interface BrowserExportOptions {
   videoBitrate?: number;
   signal?: AbortSignal;
   onProgress?: (progress: RenderMediaOnWebProgress) => void;
+  stallMs?: number;
   loadRenderer?: () => Promise<WebRendererModule>;
   loadComposition?: () => Promise<{ TimelineComposition: ComponentType<TimelineCompositionProps> }>;
   /** Stands in for VideoEncoder.isConfigSupported; null means WebCodecs is missing. */
@@ -301,6 +308,14 @@ async function executeBrowserRender(
   // Invariant: loadBrowserRenderConfig rejected prores before any render config existed.
   if (codec === 'prores') throw new Error('prores must be rejected by loadBrowserRenderConfig');
   const props: TimelineCompositionProps = { state, project, timelineId, transparent: false, browserRenderer: true };
+  const stall = new AbortController();
+  const renderSignal = signal ? AbortSignal.any([signal, stall.signal]) : stall.signal;
+  let stallTimer: ReturnType<typeof setTimeout> | undefined;
+  const armStall = () => {
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => stall.abort(), options.stallMs ?? BROWSER_STALL_MS);
+  };
+  armStall();
   try {
     const { TimelineComposition } = await (options.loadComposition ?? (() => import('../editor/TimelineComposition')))();
     throwIfAborted(signal);
@@ -319,8 +334,8 @@ async function executeBrowserRender(
       videoCodec: codec,
       audioCodec: config.audioCodec,
       scale: config.scale,
-      signal,
-      onProgress,
+      signal: renderSignal,
+      onProgress: (progress) => { armStall(); onProgress?.(progress); },
       // The value the capability probe already confirmed (browserHardwareAcceleration).
       hardwareAcceleration: config.hardwareAcceleration,
       pageResponsiveness: 'medium',
@@ -337,13 +352,17 @@ async function executeBrowserRender(
       audioBitrate: 'high',
       transparent: false,
     });
+    clearTimeout(stallTimer);
     throwIfAborted(signal);
     const blob = await result.getBlob();
     throwIfAborted(signal);
     return { status: 'rendered', blob, issues: config.issues };
   } catch (error) {
     throwIfAborted(signal);
+    if (stall.signal.aborted) throw new Error(BROWSER_STALL_REASON);
     throw error;
+  } finally {
+    clearTimeout(stallTimer);
   }
 }
 

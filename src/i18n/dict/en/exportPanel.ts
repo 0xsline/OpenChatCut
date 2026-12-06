@@ -117,6 +117,7 @@ export default {
   '正在渲染': 'Rendering',
   '浏览器渲染中…': 'Rendering in browser…',
   'WebCodecs 浏览器加速': 'WebCodecs browser acceleration',
+  '浏览器快导卡住无进度': 'browser export stopped making progress',
   '切换兼容渲染…': 'Switching to compatibility renderer…',
   '浏览器快导不可用：{reason}，已切换兼容渲染': 'Browser fast export unavailable: {reason}. Switched to compatibility rendering.',
   '历史实测显示浏览器路径更快': 'Previous local exports measured the browser path as faster',

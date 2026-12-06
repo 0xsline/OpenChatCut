@@ -6,7 +6,9 @@ import type { TimelineState } from '../editor/types';
 import {
   browserScaledExportDimensions,
   browserTimelineBlocker,
+  BROWSER_STALL_REASON,
   exportVideoWithFallback,
+  isAbortError,
   renderTimelineInBrowser,
   WINDOWS_MULTISTREAM_WEBCODECS_BLOCKER,
   type BrowserExportAttempt,
@@ -283,6 +285,25 @@ assert.equal(capabilityCalls[1].container, 'webm');
 assert.equal(capabilityCalls[1].audioCodec, 'opus');
 assert.equal(capabilityCalls[1].videoBitrate, 12_000_000);
 assert.equal(renderCalls[1].videoBitrate, 12_000_000);
+
+// A decoder that stops producing frames never errors. The watchdog must turn the
+// silent hang into a normal (non-abort) error so the export falls back to the
+// server renderer, while each progress tick keeps a slow-but-moving render alive.
+const stallStarted = Date.now();
+await assert.rejects(renderTimelineInBrowser({
+  state, codec: 'h264', resolution: '720p', fps: 30, stallMs: 50,
+  loadRenderer: async () => ({
+    ...runtime,
+    renderMediaOnWeb: (options: Record<string, unknown>) => new Promise((_resolve, reject) => {
+      const tick = options.onProgress as (value: Record<string, unknown>) => void;
+      const timer = setInterval(() => tick({ renderedFrames: 1 }), 30);
+      setTimeout(() => clearInterval(timer), 120);
+      (options.signal as AbortSignal).addEventListener('abort', () => reject(new Error('renderMediaOnWeb() was cancelled')));
+    }),
+  }) as never,
+  loadComposition,
+}), (error: unknown) => !isAbortError(error) && (error as Error).message === BROWSER_STALL_REASON);
+assert.ok(Date.now() - stallStarted >= 120, 'progress ticks must reset the stall timer');
 
 const unsupported = await renderTimelineInBrowser({
   state,
