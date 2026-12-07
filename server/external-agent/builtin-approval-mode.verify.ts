@@ -74,13 +74,12 @@ assert.equal(
   'a manual run pins the mode too, rather than leaving it to the model',
 );
 
-// A request with no approvalMode must produce the byte-identical config every
-// release before this change produced — the header is absent, not empty.
+// An undeclared approval mode remains absent even with native tool discovery.
 const legacy = headersOf(claudeCodeMcpConfig('http://127.0.0.1:5199/mcp', 'tok'));
 assert.equal(BUILTIN_APPROVAL_MODE_HEADER in legacy, false,
   'a run that declares no mode sends no approval header at all');
-assert.deepEqual(Object.keys(legacy), ['Authorization', 'x-openchatcut-mcp-client'],
-  'the unset case keeps the original header set exactly');
+assert.deepEqual(Object.keys(legacy), ['Authorization', 'x-openchatcut-mcp-client', 'x-openchatcut-tool-exposure']);
+assert.equal(legacy['x-openchatcut-tool-exposure'], 'claude-code');
 
 // Round-trip: what the turn writes is what the server reads back.
 assert.equal(builtinApprovalMode(request(autoHeaders)), 'auto',

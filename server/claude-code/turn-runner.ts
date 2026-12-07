@@ -28,6 +28,9 @@ const CHILD_ENV_NAMES = [
   'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy',
   'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS', 'NODE_USE_ENV_PROXY',
   'NO_COLOR', 'FORCE_COLOR',
+  // This CLI setting has neither auth prefix below. Preserve explicit opt-out
+  // and auto thresholds, including gateways that cannot accept deferred tools.
+  'ENABLE_TOOL_SEARCH',
 ] as const;
 
 /**
@@ -98,6 +101,9 @@ const RUNTIME_RULES = [
   'You are the built-in Agent inside the OpenChatCut video editor, driving the currently open project',
   `through the "${MCP_SERVER_NAME}" MCP server. Prefer the ${ALLOWED_TOOLS} tools over any general-purpose`,
   'reasoning about files — those tools are the only supported way to read or change the project.',
+  'Use Claude Code native ToolSearch for editor tools whose schemas are not loaded. After load_skill,',
+  'search for any listed tools you still need; activatedTools alone does not load their schemas.',
+  'When tool search is disabled or unsupported, use the tools already provided directly.',
   'Call begin_edit_session before editing, keep its editSessionId for every editor tool call, and',
   'finish with review_edit_session. Do not claim an edit succeeded before that returns applied.',
   // Session setup is the failure mode this backend actually hits: the editor
@@ -273,9 +279,14 @@ export function claudeCodeMcpConfig(
       [MCP_SERVER_NAME]: {
         type: 'http',
         url: mcpUrl,
+        // Wait for the editor's startup tools. Per-tool alwaysLoad:false hints
+        // keep the rest discoverable on CLI >=2.1.285; older clients that do
+        // not support those hints safely retain full upfront loading.
+        alwaysLoad: true,
         headers: {
           Authorization: `Bearer ${mcpToken}`,
           'x-openchatcut-mcp-client': 'claude-code-builtin',
+          'x-openchatcut-tool-exposure': 'claude-code',
           // Auto-apply is a property of the run, not a choice the model makes:
           // the server overrides begin_edit_session's approvalMode with this.
           // See server/external-agent/builtin-approval-mode.ts.
