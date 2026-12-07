@@ -239,6 +239,8 @@ if (serverNames.length !== 1) process.exit(71);
 if (serverNames[0] === 'openchatcut') process.exit(72);
 if (!valueAfter('--allowedTools').includes(serverNames[0])) process.exit(73);
 if (!mcpServers[serverNames[0]].headers?.Authorization?.startsWith('Bearer ')) process.exit(74);
+if (mcpServers[serverNames[0]].headers['x-openchatcut-tool-exposure'] !== 'claude-code') process.exit(75);
+if (mcpServers[serverNames[0]].alwaysLoad !== true) process.exit(76);
 // The system prompt must arrive as a FILE. Inline (--append-system-prompt)
 // overflows the ~32KB Windows command-line cap for a real OpenChatCut system
 // prompt and spawn dies with ENAMETOOLONG.
@@ -251,6 +253,7 @@ if (!readFileSync(promptFile, 'utf8').includes('OpenChatCut')) process.exit(68);
 if (args.join(' ').length > 8000) process.exit(69);
 const promptIndex = args.indexOf('-p');
 const prompt = promptIndex === -1 ? '' : args[promptIndex + 1];
+if (prompt.startsWith('check-search:') && process.env.ENABLE_TOOL_SEARCH !== prompt.slice('check-search:'.length)) process.exit(77);
 if (prompt.startsWith('hang-forever:')) {
   // Announce the session first, then report the pid: the caller waits for both
   // before aborting, so the abort cannot race the parent's read of this line.
@@ -285,6 +288,21 @@ if (process.platform === 'win32') {
 }
 
 try {
+  const previousSearch = process.env.ENABLE_TOOL_SEARCH;
+  try {
+    for (const value of ['false', 'auto:5', 'true']) {
+      process.env.ENABLE_TOOL_SEARCH = value;
+      const events: ClaudeCodeTurnStreamEvent[] = [];
+      await runClaudeCodeTurn(shimPath, {
+        requestId: `search-${value}`, prompt: `check-search:${value}`, projectId: 'proj-1',
+      }, 'http://127.0.0.1:1/mcp', 'fake-token', (event) => events.push(event), new AbortController().signal);
+      assert.equal(events.some((event) => event.type === 'error'), false);
+      assert.equal(events.at(-1)?.type, 'done', 'tool-search settings reach the spawned CLI');
+    }
+  } finally {
+    if (previousSearch === undefined) delete process.env.ENABLE_TOOL_SEARCH;
+    else process.env.ENABLE_TOOL_SEARCH = previousSearch;
+  }
   {
     const events: ClaudeCodeTurnStreamEvent[] = [];
     await runClaudeCodeTurn(

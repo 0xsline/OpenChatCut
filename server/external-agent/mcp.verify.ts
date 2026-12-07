@@ -183,6 +183,24 @@ try {
   const initialProgressive = await progressiveA.client.listTools();
   assert.equal(initialProgressive.tools.some((tool) => tool.name === 'ToolSearch'), true);
   assert.equal(initialProgressive.tools.some((tool) => tool.name === dynamicTool.name), false);
+  const native = await connectClient(mcpUrl, 'openchatcut-claude-discovery', {
+    'x-openchatcut-tool-exposure': 'claude-code',
+  });
+  clients.push(native);
+  const nativeList = (await native.client.listTools()).tools;
+  assert.equal(nativeList.some((tool) => tool.name === 'ToolSearch'), false);
+  assert.equal(nativeList.find((tool) => tool.name === 'target_project')?._meta?.['anthropic/alwaysLoad'], true);
+  assert.equal(nativeList.find((tool) => tool.name === dynamicTool.name)?._meta?.['anthropic/alwaysLoad'], false);
+  await native.client.callTool({ name: 'target_project', arguments: { projectId: projectA } });
+  const nativePending = native.client.callTool({ name: dynamicTool.name, arguments: {} });
+  const nativeCall = await nextEditorCall(projectA, editorA, revisionA, AbortSignal.timeout(1_000));
+  assert.equal(nativeCall?.name, dynamicTool.name, 'native discovery can call a tool without app activation');
+  settleEditorCall(nativeCall!.id, 'applied', { ok: true });
+  assert.notEqual((await nativePending).isError, true);
+  assert.equal((await native.client.callTool({ name: 'ToolSearch', arguments: { query: 'dynamic' } })).isError, true,
+    'the duplicate application search is not callable in the native session');
+  assert.equal((await progressiveA.client.listTools()).tools.some((tool) => tool.name === dynamicTool.name), false,
+    'native sessions do not expand another client\'s progressive exposure');
   await progressiveA.client.callTool({ name: 'target_project', arguments: { projectId: projectA } });
   await progressiveB.client.callTool({ name: 'target_project', arguments: { projectId: projectA } });
   const hiddenBeforeSearch = await progressiveA.client.callTool({
