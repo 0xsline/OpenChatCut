@@ -13,6 +13,7 @@ import {
 import type { CodexAgentStatus } from '../../../shared/codex-agent';
 import type { CopilotAgentStatus } from '../../../shared/copilot-agent';
 import type { ClaudeCodeAgentStatus } from '../../../shared/claude-code-agent';
+import type { AntigravityAgentStatus } from '../../../shared/antigravity-agent';
 import type { VendorId } from './vendorIcons';
 import {
   directory,
@@ -405,19 +406,13 @@ export function vendorConfigured(
   codexStatus?: CodexAgentStatus | null,
   copilotStatus?: CopilotAgentStatus | null,
   claudeCodeStatus?: ClaudeCodeAgentStatus | null,
+  antigravityStatus?: AntigravityAgentStatus | null,
 ): boolean {
-  if (page.connection === 'codex') {
-    return Boolean(codexStatus?.installed && codexStatus.account?.type === 'chatgpt');
-  }
-  if (page.connection === 'copilot') {
-    return Boolean(copilotStatus?.installed && copilotStatus.supported && copilotStatus.authenticated);
-  }
-  if (page.connection === 'claude-code') {
-    return Boolean(claudeCodeStatus?.installed && claudeCodeStatus.account?.loggedIn);
-  }
-  if (page.connection === 'xai-oauth') {
-    return Boolean(status?.keys?.LLM_XAI_OAUTH_API_KEY?.configured);
-  }
+  if (page.connection === 'codex') return Boolean(codexStatus?.installed && codexStatus.account?.type === 'chatgpt');
+  if (page.connection === 'copilot') return Boolean(copilotStatus?.installed && copilotStatus.supported && copilotStatus.authenticated);
+  if (page.connection === 'claude-code') return Boolean(claudeCodeStatus?.installed && claudeCodeStatus.account?.loggedIn);
+  if (page.connection === 'antigravity') return Boolean(antigravityStatus?.installed && antigravityStatus.account?.loggedIn);
+  if (page.connection === 'xai-oauth') return Boolean(status?.keys?.LLM_XAI_OAUTH_API_KEY?.configured);
   if (!status) return false;
   if (isLocalLlmProvider(page.vendor)) {
     const names = llmProviderConfigNames(page.vendor);
@@ -434,10 +429,11 @@ export function groupConfigured(
   codexStatus?: CodexAgentStatus | null,
   copilotStatus?: CopilotAgentStatus | null,
   claudeCodeStatus?: ClaudeCodeAgentStatus | null,
+  antigravityStatus?: AntigravityAgentStatus | null,
 ): boolean {
   if (group.key === 'llm' || group.key === 'proxy') {
     return group.vendors.some((page) =>
-      vendorConfigured(status, page, codexStatus, copilotStatus, claudeCodeStatus));
+      vendorConfigured(status, page, codexStatus, copilotStatus, claudeCodeStatus, antigravityStatus));
   }
   return status ? Boolean(status.caps[group.key]) : false;
 }
@@ -449,11 +445,11 @@ export function categoryGroupStats(
   codexStatus?: CodexAgentStatus | null,
   copilotStatus?: CopilotAgentStatus | null,
   claudeCodeStatus?: ClaudeCodeAgentStatus | null,
+  antigravityStatus?: AntigravityAgentStatus | null,
 ): { done: number; total: number } {
   return {
-    done: category.groups
-      .filter((group) =>
-        groupConfigured(status, group, codexStatus, copilotStatus, claudeCodeStatus)).length,
+    done: category.groups.filter((group) =>
+      groupConfigured(status, group, codexStatus, copilotStatus, claudeCodeStatus, antigravityStatus)).length,
     total: category.groups.length,
   };
 }

@@ -10,6 +10,7 @@ import type { ComposerModelView } from './useComposerModelView';
 import codexPng from '../../../assets/vendor-icons/codex-color.png';
 import copilotSvg from '../../../assets/vendor-icons/copilot.svg?raw';
 import claudeSvg from '../../../assets/vendor-icons/claude-color.svg';
+import antigravityPng from '../../../assets/vendor-icons/antigravity-color.png';
 
 /**
  * Retirement warning for a saved model: a model whose shutdown date has passed
@@ -29,7 +30,7 @@ function ChoiceRetirement({ model }: { readonly model: string }) {
   );
 }
 
-function ChoiceLogo({ backend }: { backend: 'api' | 'codex' | 'copilot' | 'claude-code' }) {
+function ChoiceLogo({ backend }: { backend: 'api' | 'codex' | 'copilot' | 'claude-code' | 'antigravity' }) {
   if (backend === 'copilot') {
     return (
       <span
@@ -40,10 +41,10 @@ function ChoiceLogo({ backend }: { backend: 'api' | 'codex' | 'copilot' | 'claud
       />
     );
   }
-  if (backend !== 'codex' && backend !== 'claude-code') return null;
+  if (backend !== 'codex' && backend !== 'claude-code' && backend !== 'antigravity') return null;
   return (
     <img
-      src={backend === 'codex' ? codexPng : claudeSvg}
+      src={backend === 'codex' ? codexPng : backend === 'claude-code' ? claudeSvg : antigravityPng}
       alt=""
       aria-hidden
       style={{ width: 18, height: 18, borderRadius: 5, objectFit: 'contain', flex: '0 0 auto', background: theme.panel, border: `0.5px solid ${theme.borderLight}` }}

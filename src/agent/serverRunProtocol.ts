@@ -146,7 +146,7 @@ export interface ServerRunController {
   readonly endFrozenRun: () => Promise<void>;
 }
 
-export type ServerRunBackend = 'api' | 'codex' | 'copilot' | 'claude-code';
+export type ServerRunBackend = 'api' | 'codex' | 'copilot' | 'claude-code' | 'antigravity';
 
 export interface ServerRunPayload {
   readonly projectId: string;
@@ -167,7 +167,7 @@ export interface ServerRunPayload {
   readonly maxAcceptanceIterations: number;
   readonly externalSessionId?: string;
   readonly openAiApiMode?: string;
-  /** claude-code only: the composer's auto-apply state, enforced on that turn's MCP server. */
+  /** claude-code / antigravity only: the composer's auto-apply state, enforced on that turn's MCP server. */
   readonly approvalMode?: 'manual' | 'auto';
 }
 

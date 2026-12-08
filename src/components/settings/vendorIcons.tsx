@@ -37,9 +37,10 @@ import openrouterSvg from '../../../assets/vendor-icons/openrouter.svg?raw';
 import ollamaSvg from '../../../assets/vendor-icons/ollama.svg?raw';
 import lmstudioSvg from '../../../assets/vendor-icons/lmstudio-color.svg?raw';
 import visionSvg from '../../../assets/vendor-icons/vision.svg?raw';
+import antigravityPng from '../../../assets/vendor-icons/antigravity-color.png';
 
 export type VendorId =
-  | 'llm' | 'anthropic' | 'openai' | 'gemini' | 'kimi' | 'qwen' | 'glm' | 'deepseek' | 'mistral' | 'openrouter' | 'orcarouter' | 'requesty' | 'cheaperinference' | 'opper' | 'runcrate' | 'ollama' | 'lmstudio' | 'xiaomi' | 'minimax' | 'hailuo' | 'elevenlabs' | 'doubao' | 'api-route'
+  | 'llm' | 'anthropic' | 'openai' | 'gemini' | 'antigravity' | 'kimi' | 'qwen' | 'glm' | 'deepseek' | 'mistral' | 'openrouter' | 'orcarouter' | 'requesty' | 'cheaperinference' | 'opper' | 'runcrate' | 'ollama' | 'lmstudio' | 'xiaomi' | 'minimax' | 'hailuo' | 'elevenlabs' | 'doubao' | 'api-route'
   | 'seedance' | 'kling' | 'mureka' | 'sonilo' | 'pexels' | 'pixabay' | 'unsplash'
   | 'freesound' | 'assemblyai' | 'deepgram' | 'groq' | 'cartesia' | 'e2b' | 'firecrawl' | 'r2'
   | 'localdisk' | 'localasr' | 'stepfun' | 'byteplus' | 'inworld' | 'fishaudio' | 'speechify' | 'wavespeed'
@@ -117,12 +118,30 @@ const MONOGRAMS: Partial<Record<VendorId, { bg: string; mono: string; fg?: strin
   agnes: { bg: '#6366F1', mono: 'Ag', fg: '#ffffff' },
   keenable: { bg: '#3B82F6', mono: 'Kn', fg: '#ffffff' },
 };
+const IMAGE_ICONS: Partial<Record<VendorId, string>> = {
+  antigravity: antigravityPng,
+};
+
 interface VendorIconProps {
   vendor: VendorId;
   size?: number;
 }
 
 export function VendorIcon({ vendor, size = 18 }: VendorIconProps) {
+  const imageSrc = IMAGE_ICONS[vendor];
+  if (imageSrc) {
+    return (
+      <img
+        src={imageSrc}
+        alt=""
+        aria-hidden
+        style={{
+          width: size, height: size, borderRadius: Math.round(size * 0.22),
+          objectFit: 'contain', display: 'inline-block', flex: '0 0 auto',
+        }}
+      />
+    );
+  }
   const icon = SVG_ICONS[vendor];
   if (icon) {
     const style: CSSProperties = {
