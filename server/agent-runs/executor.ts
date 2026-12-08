@@ -78,13 +78,18 @@ export interface ServerRunInput {
   readonly origin: string;
   readonly tools: readonly AgentToolSchema[];
   readonly instructions?: string;
-  /** claude-code only: enforced on that turn's own MCP server, not a model choice. */
+  /** claude-code / antigravity only: enforced on that turn's own MCP server, not a model choice. */
   readonly approvalMode?: 'manual' | 'auto';
 }
 
 /** Narrow a persisted or request-supplied backend string to the known set. */
 export function serverRunBackend(value: unknown): ModelBackend {
-  return value === 'codex' || value === 'copilot' || value === 'claude-code' ? value : 'api';
+  return value === 'codex'
+    || value === 'copilot'
+    || value === 'claude-code'
+    || value === 'antigravity'
+    ? value
+    : 'api';
 }
 
 
@@ -187,7 +192,7 @@ async function createExecutionPlan(run: ServerRun, input: ServerRunInput, deps: 
     maxInputTokens,
     activation,
     prompt,
-    model: backend === 'codex' || backend === 'copilot' || backend === 'claude-code'
+    model: backend === 'codex' || backend === 'copilot' || backend === 'claude-code' || backend === 'antigravity'
       ? undefined
       : (deps.createApiModel ?? createServerLanguageModel)(
           provider,
@@ -336,6 +341,12 @@ async function executeRunTurns(
       }
       if (plan.backend === 'claude-code') {
         return (await import('./claude-code-turn')).executeServerClaudeCodeTurn(subprocessTurnInput);
+      }
+      if (plan.backend === 'antigravity') {
+        return (await import('./antigravity-turn')).executeServerAntigravityTurn({
+          ...subprocessTurnInput,
+          reasoningEffort: input.reasoningEffort ?? null,
+        });
       }
       return (await import('./copilot-turn')).executeServerCopilotTurn({
         ...subprocessTurnInput,

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {
+  antigravityProviderForModel,
   listVisionModels,
+  parseModelCapabilityOverrides,
   resolveModelCapabilities,
   type ModelIdentity,
 } from './model-capabilities';
@@ -84,4 +86,23 @@ assert.equal(runcrateDefault.supportsTools.source, 'catalog');
 assert.equal(runcrateDefault.contextWindowTokens.value, 1_048_576);
 assert.ok(listVisionModels('runcrate').includes('moonshotai/Kimi-K3'));
 assert.equal(resolveModelCapabilities(identity('runcrate', 'unknown-custom-model')).supportsTools.value, false,
-  'unknown Runcrate models keep the conservative fallback');console.log('model-capabilities.verify: snapshot prefix matching passed');
+  'unknown Runcrate models keep the conservative fallback');
+
+// Antigravity serves Gemini and Claude models and supports capability overrides.
+assert.equal(antigravityProviderForModel('gemini-2.5-pro'), 'gemini');
+assert.equal(antigravityProviderForModel('claude-sonnet-4-6'), 'anthropic');
+assert.equal(antigravityProviderForModel('gpt-5.4'), 'openai');
+assert.equal(antigravityProviderForModel('unknown-model'), 'gemini');
+const agOverrides = parseModelCapabilityOverrides(JSON.stringify([{
+  backend: 'antigravity',
+  provider: 'gemini',
+  modelId: 'gemini-2.5-pro',
+  contextWindowTokens: 1_000_000,
+  supportsTools: true,
+}]));
+assert.equal(
+  resolveModelCapabilities({ backend: 'antigravity', provider: 'gemini', modelId: 'gemini-2.5-pro' }, agOverrides).contextWindowTokens.value,
+  1_000_000,
+  'antigravity backend accepts capability overrides',
+);
+console.log('model-capabilities.verify: snapshot prefix matching passed');

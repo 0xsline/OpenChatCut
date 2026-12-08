@@ -6,6 +6,7 @@ import {
   builtinApprovalMode,
 } from './builtin-approval-mode.ts';
 import { claudeCodeMcpConfig } from '../claude-code/turn-runner.ts';
+import { antigravityMcpServer } from '../antigravity/turn-runner.ts';
 
 function request(headers: Record<string, string | string[]>): IncomingMessage {
   return { headers } as unknown as IncomingMessage;
@@ -87,5 +88,23 @@ assert.equal(builtinApprovalMode(request(autoHeaders)), 'auto',
   'the config the CLI receives round-trips to the mode the server enforces');
 assert.equal(builtinApprovalMode(request(legacy)), null,
   'a run without a declared mode leaves begin_edit_session to the model, as before');
+
+// Antigravity built-in backend uses the same header contract over ACP HTTP MCP config.
+const agServer = antigravityMcpServer('http://127.0.0.1:5199/mcp', 'ag-tok', 'auto');
+assert.equal(agServer.type, 'http');
+if (agServer.type === 'http') {
+  const agHeaders = Object.fromEntries(agServer.headers.map((h) => [h.name.toLowerCase(), h.value]));
+  assert.equal(agHeaders[BUILTIN_CLIENT_HEADER], 'antigravity-builtin');
+  assert.equal(agHeaders[BUILTIN_APPROVAL_MODE_HEADER], 'auto');
+  assert.equal(agHeaders.authorization, 'Bearer ag-tok');
+  assert.equal(builtinApprovalMode(request(agHeaders)), 'auto',
+    'antigravity-builtin auto-apply header round-trips through builtinApprovalMode');
+}
+const agLegacy = antigravityMcpServer('http://127.0.0.1:5199/mcp', 'ag-tok');
+if (agLegacy.type === 'http') {
+  const agLegacyHeaders = Object.fromEntries(agLegacy.headers.map((h) => [h.name.toLowerCase(), h.value]));
+  assert.equal(BUILTIN_APPROVAL_MODE_HEADER in agLegacyHeaders, false);
+  assert.equal(builtinApprovalMode(request(agLegacyHeaders)), null);
+}
 
 console.log('builtin-approval-mode.verify: built-in auto-apply override and third-party isolation passed');
