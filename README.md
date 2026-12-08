@@ -2,57 +2,40 @@
   <img src="public/openchatcut-icon.png" width="96" alt="OpenChatCut" />
 </p>
 
-<h1 align="center">OpenChatCut</h1>
+<h1 align="center">OpenChatCut (Personal Fork)</h1>
 
 <p align="center">
-  <a href="README_ZH.md">简体中文</a> · <strong>English</strong>
+  <strong>Personal fork of <a href="https://github.com/0xsline/OpenChatCut">0xsline/OpenChatCut</a></strong> · maintained by <a href="https://github.com/barjuandavis/OpenChatCut">@barjuandavis</a> · <a href="README_ZH.md">简体中文 (upstream)</a>
 </p>
 
 <p align="center">
-  <strong>Open-source ChatCut alternative · agent-native · local-first AI video editor</strong>
-</p>
-
-<p align="center">
-  Let Codex, Claude Code, and the built-in agent read, edit, and export real video projects that remain fully editable.
-  Website: <a href="https://openchatcut.com">openchatcut.com</a>
-</p>
-
-<p align="center">
-  <a href="https://openchatcut.com/pro"><strong>OpenChatCut Pro</strong></a> · Desktop edition: install it and start cutting
+  <strong>Local-first, agent-native AI video editor with a real multitrack timeline and MCP.</strong><br />
+  Configured with the <a href="https://github.com/barjuandavis/davis-dev-skills"><code>davis-dev-skills</code></a> agent workflow and local Windows desktop packaging.
 </p>
 
 <p align="center">
   <a href="#what-is-openchatcut">Introduction</a> ·
   <a href="#product-tour">Product Tour</a> ·
   <a href="#quick-start">Quick Start</a> ·
+  <a href="#building-the-windows-exe-from-source">Windows Build</a> ·
   <a href="#using-openchatcut-with-codex--claude-code">Agent / MCP</a> ·
-  <a href="#community">Community</a> ·
-  <a href="#sponsors">Sponsors</a> ·
+  <a href="#development-and-verification">Dev Workflow</a> ·
   <a href="#changelog">Changelog</a> ·
-  <a href="#star-growth">Star Growth</a> ·
-  <a href="#contributing">Contributing</a>
+  <a href="#license">License</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/0xsline/OpenChatCut"><img alt="GitHub Repository" src="https://img.shields.io/badge/GitHub-Repository-181717?style=flat&logo=github" /></a>
-  <a href="https://discord.gg/bSGUAeWYkh"><img alt="Discord Community" src="https://img.shields.io/badge/Discord-Join_Community-5865F2?style=flat&logo=discord&logoColor=white" /></a>
-  <img alt="Status" src="https://img.shields.io/badge/status-active_development-FF8A3D?style=flat" />
+  <a href="https://github.com/barjuandavis/OpenChatCut"><img alt="Fork Repository" src="https://img.shields.io/badge/Fork-barjuandavis%2FOpenChatCut-181717?style=flat&logo=github" /></a>
+  <a href="https://github.com/0xsline/OpenChatCut"><img alt="Upstream Repository" src="https://img.shields.io/badge/Upstream-0xsline%2FOpenChatCut-4B5563?style=flat&logo=github" /></a>
   <img alt="Local First" src="https://img.shields.io/badge/data-local_first-111827?style=flat" />
-  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-6-3178C6?style=flat&logo=typescript&logoColor=white" />
   <img alt="React" src="https://img.shields.io/badge/React-19-149ECA?style=flat&logo=react&logoColor=white" />
   <img alt="Remotion" src="https://img.shields.io/badge/Remotion-4-0B84F3?style=flat" />
   <img alt="Electron" src="https://img.shields.io/badge/Electron-43-47848F?style=flat&logo=electron&logoColor=white" />
   <img alt="MCP" src="https://img.shields.io/badge/MCP-Agent_native-7C3AED?style=flat" />
-  <a href="https://atomgit.com/Oxsline/openchatcut"><img alt="AtomGit G-Star" src="https://img.shields.io/badge/AtomGit-G--Star-DA203E?logo=gitcode&logoColor=white" /></a>
 </p>
 
-<p align="center">
-  <a href="https://linux.do" alt="LINUX DO"><img src="https://shorturl.at/ggSqS" /></a>
-</p>
-
-<p align="center">
-  <a href="https://www.producthunt.com/products/openchatcut?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-openchatcut" target="_blank" rel="noopener noreferrer"><img alt="OpenChatCut - Open-source AI agent video editor with a real timeline | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1201995&amp;theme=light&amp;t=1784645557617" /></a>
-</p>
+> [!NOTE]
+> This repository is a personal fork of [0xsline/OpenChatCut](https://github.com/0xsline/OpenChatCut), licensed under [AGPL-3.0-or-later](LICENSE). It tracks `upstream` for upstream updates while adding personal workflow scaffolding ([`AGENTS.md`](AGENTS.md), [`project-adapter.md`](project-adapter.md), [`memory/`](memory/MEMORY.md), `.githooks/pre-commit`, and vendored `davis-dev-skills` in `.agents/skills/` and `.claude/skills/`) and personal customizations.
 
 <p align="center">
   <img src="assets/readme-pic/01-editor-overview.png" alt="OpenChatCut editor overview with the agent workspace, media pool, preview, and multitrack timeline" />
@@ -60,46 +43,6 @@
 
 <p align="center">
   <sub>From a single instruction to a real timeline: agents, media, previews, motion graphics, transitions, effects, and multitrack audio all work together in one project.</sub>
-</p>
-
----
-## Sponsors
-
-<p align="center">
-  <a href="https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=openchatcut"><img src="assets/readme-pic/ofox-logo.svg" width="300" alt="OfoxAI" /></a>
-</p>
-
-**OfoxAI: Text, image, and video AI in one platform**
-
-OfoxAI is a unified API platform for text, image, and video AI, with video models from the Seedance, MiniMax (Hailuo), and Wan families. Choose models for AI applications, agents, creative ideation, image generation, and video assets through one platform.
-
-[Explore OfoxAI models and APIs →](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=openchatcut)
-
-<br />
-
-<p align="center">
-  <a href="https://apixo.ai/?utm_source=github&utm_medium=sponsorship&utm_campaign=0xsline&utm_content=openchatcut_logo"><img src="assets/readme-pic/apixo-seedream-en.svg" width="170" alt="APIXO AI" /></a>
-</p>
-
-**[APIXO AI](https://apixo.ai/?utm_source=github&utm_medium=sponsorship&utm_campaign=0xsline&utm_content=openchatcut_text_brand): AI Image & Video Creation in One Place**
-
-Create cover images and video assets with **APIXO AI**. Work directly in your browser with no coding required, or connect your apps and automated workflows through the API.
-
-**[Seedream 5.5](https://apixo.ai/models/seedream-5-5?utm_source=github&utm_medium=sponsorship&utm_campaign=0xsline&utm_content=openchatcut_text_model) text-to-image API: from $0.014/image, 30% off the official starting price for a limited time.** The discount applies automatically; no promo code needed.
-
-[Explore APIXO AI Models & Deals →](https://apixo.ai/deals/black-friday?utm_source=github&utm_medium=sponsorship&utm_campaign=0xsline&utm_content=openchatcut_text_deals)
-
-<br />
-
-If OpenChatCut helps you, you can support its continued development on Ko-fi or Afdian.
-
-<p align="center">
-  <a href="https://ko-fi.com/Y5N2241IP5">
-    <img alt="Support me on Ko-fi" src="https://img.shields.io/badge/Support_me_on-Ko--fi-72a4f2?logo=kofi&amp;logoColor=white" />
-  </a>
-  <a href="https://www.ifdian.net/a/sline?utm_source=copylink&amp;utm_medium=link">
-    <img alt="Support OpenChatCut on Afdian" src="https://img.shields.io/badge/Support_on-Afdian-946CE6" />
-  </a>
 </p>
 
 ---
@@ -270,20 +213,19 @@ Installable visual resources use the editor's `openchatcut-plugin@1` format and 
 
 ### Desktop installers
 
-Download the latest macOS, Windows, and Linux builds from [GitHub Releases](https://github.com/0xsline/OpenChatCut/releases/latest). The release currently includes DMG installers for Apple Silicon and Intel Macs, an x64 Windows installer, and an x64 Linux AppImage.
-
-These are early builds. The macOS packages are not yet signed or notarized, so the operating system may require manual approval on first launch.
+Build the Windows x64 installer locally (see [Building the Windows `.exe` from source](#building-the-windows-exe-from-source)), or browse fork releases at [barjuandavis/OpenChatCut Releases](https://github.com/barjuandavis/OpenChatCut/releases) and upstream prebuilt installers (macOS, Windows, Linux) at [0xsline/OpenChatCut Releases](https://github.com/0xsline/OpenChatCut/releases/latest).
 
 ### Run from source
 
-Requires Node.js 24.x and npm. The supported Node.js range is enforced by `package.json`, and `.nvmrc` selects the matching major version for Node version managers.
+Requires Node.js `24.22.1` (`>=24.22.1 <25`, pinned in `.nvmrc` and `package.json`) and npm.
 
 On Linux x64, `npm install` also downloads ONNX Runtime's optional CUDA provider (several hundred MB from NuGet). For a CPU-only install, run `ONNXRUNTIME_NODE_INSTALL=skip npm install` instead.
 
 ```bash
-git clone https://github.com/0xsline/OpenChatCut.git
+git clone https://github.com/barjuandavis/OpenChatCut.git
 cd OpenChatCut
-npm install
+git config core.hooksPath .githooks
+npm ci
 cp .env.example .env.local
 npm run dev
 ```
@@ -309,7 +251,7 @@ the legacy shared development store.
 Requires Docker with Compose v2.24 or newer (Docker Desktop on macOS/Windows, or Docker Engine on Linux). The image builds the source checkout on Node.js 24 and runs the same web editor as `npm run dev`.
 
 ```bash
-git clone https://github.com/0xsline/OpenChatCut.git
+git clone https://github.com/barjuandavis/OpenChatCut.git
 cd OpenChatCut
 docker compose up -d --build
 ```
@@ -376,11 +318,31 @@ npm run desktop:dev
 
 The desktop app uses an Electron shell with the same embedded services. The web development build and desktop build share project, agent, generation, and export logic.
 
+### Building the Windows `.exe` from source
+
+Requires Node.js `24.22.1` (matching `.nvmrc`; e.g. `fnm install 24.22.1 && fnm use 24.22.1` on Windows):
+
+```powershell
+# 1. Install dependencies (matches desktop.yml CI)
+$env:ONNXRUNTIME_NODE_INSTALL = 'skip'
+npm ci
+
+# 2. Provision Remotion's Chrome Headless Shell
+node -e "import('@remotion/renderer').then(m => m.ensureBrowser()).then(() => console.log('browser ready'))"
+
+# 3. Build web assets, Electron main/workers, Remotion bundle, and NSIS installer
+npm run desktop:dist:win
+```
+
+Outputs:
+- **NSIS Installer:** `release/OpenChatCut-<version>-x64.exe`
+- **Unpacked app:** `release/win-unpacked/OpenChatCut.exe`
+
 ---
 
 ## Project Status
 
-OpenChatCut is under active development. The editor, project format, and agent tools will continue to evolve. Prebuilt macOS, Windows, and Linux installers are published on [GitHub Releases](https://github.com/0xsline/OpenChatCut/releases); running from source remains the most transparent option for development and troubleshooting.
+This fork tracks [0xsline/OpenChatCut](https://github.com/0xsline/OpenChatCut) (which is under active development). Fork releases live at [barjuandavis/OpenChatCut Releases](https://github.com/barjuandavis/OpenChatCut/releases); upstream installers live at [0xsline/OpenChatCut Releases](https://github.com/0xsline/OpenChatCut/releases). Running or packaging from source remains the primary workflow here.
 
 The core timeline, local projects, built-in media, and manual editing do not depend on cloud services. Connected features such as AI models, online media, generation, and transcription are enabled only after you configure the corresponding services.
 
@@ -388,10 +350,10 @@ The core timeline, local projects, built-in media, and manual editing do not dep
 
 ## Using OpenChatCut with Codex / Claude Code
 
-Install the single OpenChatCut Agent Skill:
+Install the OpenChatCut external MCP router skill (located in `skills/openchatcut/`):
 
 ```bash
-npx skills add 0xsline/OpenChatCut
+npx skills add barjuandavis/OpenChatCut
 ```
 
 Then tell the agent `Set up OpenChatCut`. The installed router registers the
@@ -585,15 +547,14 @@ server-only credentials, and checks that do not spend generation credits.
 ## Development and Verification
 
 ```bash
+# Fast gate (also enforced by .githooks/pre-commit)
+npm run lint && npx tsc -b
+
 # Type checking and production build
 npm run build
 
 # Core regression checks
 npm test
-
-# Static analysis
-npm run lint
-
 ```
 
 After changing the agent, timeline, preview, or export paths, run at least:
@@ -603,6 +564,32 @@ npx tsc -b --force
 npm test
 npm run build
 ```
+
+### Fork Development Workflow (`davis-dev-skills`)
+
+This fork vendors the twelve [`davis-dev-skills`](https://github.com/barjuandavis/davis-dev-skills) agent-agnostic workflow skills so any AI coding harness follows the same operating loop:
+
+| Path | Role |
+|---|---|
+| [`AGENTS.md`](AGENTS.md) | Canonical operating charter (single source of truth) |
+| [`CLAUDE.md`](CLAUDE.md) | Thin pointer to `AGENTS.md` (zero charter drift) |
+| [`project-adapter.md`](project-adapter.md) | Platform seam: GitHub Issues tracker, `feature-pr` branch model, role-based model routing, and fast/full gates |
+| [`memory/MEMORY.md`](memory/MEMORY.md) | Durable in-repo technical memory index |
+| `.agents/skills/` & `.claude/skills/` | Vendored `davis-dev-skills` (`setup`, `orient`, `orchestrate`, `commit-gate`, `review`, `release`, `track`, `vcs`, `memory`, `handoff`, `ponytail`, `impeccable`) |
+| [`.githooks/pre-commit`](.githooks/pre-commit) | Portable pre-commit gate running `npm run lint && npx tsc -b` (enable on fresh clones with `git config core.hooksPath .githooks`) |
+
+Start every new coding session by invoking **`orient`**. Note that `skills/openchatcut/` remains OpenChatCut's own external MCP router skill (validated by `npm run verify:agent-skill`) and is separate from the vendored development skills above.
+
+### Syncing with Upstream
+
+```bash
+git remote add upstream https://github.com/0xsline/OpenChatCut.git  # once on fresh clones
+git fetch upstream
+git checkout -b sync/upstream-main
+git merge upstream/main
+```
+
+When merging from upstream, preserve `.gitignore` exceptions for `AGENTS.md`, `CLAUDE.md`, `.agents/`, and `.claude/skills/`.
 
 ---
 
@@ -626,21 +613,7 @@ This list covers the project's major technical foundations. It does not replace 
 
 ## Changelog
 
-See the bilingual [`CHANGELOG.md`](CHANGELOG.md) for notable changes, or browse all published packages on [GitHub Releases](https://github.com/0xsline/OpenChatCut/releases).
-
----
-
-## Star Growth
-
-<p align="center">
-  <a href="https://www.star-history.com/?type=date&repos=0xsline%2FOpenChatCut">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=0xsline/OpenChatCut&type=date&theme=dark&legend=top-left&sealed_token=KKfeYtGGCjyG1QN9_Ev6Tvyyrcp5LW6bzOT8ZKED1EE0qNRqM3KrThzzbXWdcP6K-sr3vKbmoFZYDviSMtf8SI5UqAPYQf9v8qXCpM04S2C4LQTAKPbexT66SI3Q8pcHJJoMT7VCZnGp93LqIXZchAyYfTMmKy_y_LFOJ-_ruEq8GP1kVESXshaFzJfC" />
-      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=0xsline/OpenChatCut&type=date&legend=top-left&sealed_token=KKfeYtGGCjyG1QN9_Ev6Tvyyrcp5LW6bzOT8ZKED1EE0qNRqM3KrThzzbXWdcP6K-sr3vKbmoFZYDviSMtf8SI5UqAPYQf9v8qXCpM04S2C4LQTAKPbexT66SI3Q8pcHJJoMT7VCZnGp93LqIXZchAyYfTMmKy_y_LFOJ-_ruEq8GP1kVESXshaFzJfC" />
-      <img alt="OpenChatCut Star History Chart" src="https://api.star-history.com/chart?repos=0xsline/OpenChatCut&type=date&legend=top-left&sealed_token=KKfeYtGGCjyG1QN9_Ev6Tvyyrcp5LW6bzOT8ZKED1EE0qNRqM3KrThzzbXWdcP6K-sr3vKbmoFZYDviSMtf8SI5UqAPYQf9v8qXCpM04S2C4LQTAKPbexT66SI3Q8pcHJJoMT7VCZnGp93LqIXZchAyYfTMmKy_y_LFOJ-_ruEq8GP1kVESXshaFzJfC" />
-    </picture>
-  </a>
-</p>
+See [`CHANGELOG.md`](CHANGELOG.md) for notable changes, [barjuandavis/OpenChatCut Releases](https://github.com/barjuandavis/OpenChatCut/releases) for fork builds, and [0xsline/OpenChatCut Releases](https://github.com/0xsline/OpenChatCut/releases) for upstream releases.
 
 ---
 
@@ -678,9 +651,9 @@ the chat starts a new ID; the project ID and chat text are never used as that ID
 
 ## Contributing
 
-1. Create a branch from `main`.
-2. Add an executable check for non-trivial logic.
-3. Run `npm test`, `npm run lint`, and `npm run build` before committing.
-4. Open a Pull Request and include screenshots or acceptance evidence for UI or video-behavior changes.
+1. Create a feature branch from `main` (follow `project-adapter.md` and `AGENTS.md`).
+2. Add an executable `*.verify.*` check for non-trivial logic.
+3. Run `npm run lint && npx tsc -b` (enforced by `.githooks/pre-commit`) before committing, and `npm test && npm run build` before opening a PR.
+4. Open a Pull Request on [barjuandavis/OpenChatCut](https://github.com/barjuandavis/OpenChatCut/pulls) and include screenshots or acceptance evidence for UI or video-behavior changes.
 
-Use [GitHub Issues](https://github.com/0xsline/OpenChatCut/issues) for bug reports and feature requests.
+Use [GitHub Issues](https://github.com/barjuandavis/OpenChatCut/issues) to track fork issues and tasks.

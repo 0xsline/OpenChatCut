@@ -1,0 +1,19 @@
+#!/bin/sh
+# davis-dev-skills commit gate. Installed by the `setup` skill via:
+#   git config core.hooksPath <dir-containing-this-file>
+# Portable (POSIX sh) so it fires no matter which agent or human drives the commit.
+# Blocks the commit if the project's gate command fails.
+
+GATE="npm run lint && npx tsc -b"
+
+if [ -z "$GATE" ]; then
+  exit 0
+fi
+
+echo "› commit-gate: $GATE" >&2
+if ! sh -c "$GATE" >&2; then
+  echo "✗ commit-gate failed — commit blocked. Fix the failures, or use 'git commit --no-verify' only with human sign-off." >&2
+  exit 1
+fi
+echo "✓ commit-gate passed" >&2
+exit 0

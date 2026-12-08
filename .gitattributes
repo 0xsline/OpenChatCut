@@ -1,3 +1,4 @@
 # Shell scripts run inside Linux containers; keep LF even on Windows checkouts.
 *.sh text eol=lf
+.githooks/* text eol=lf
 Dockerfile text eol=lf

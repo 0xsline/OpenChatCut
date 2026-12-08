@@ -58,12 +58,11 @@ public/media/asr-models/
 .wrangler/
 
 # ── Private workspace (ignored since 2026-07-18) ──────────────
-# AI assistant project rules, session configuration, skills, and hooks
-CLAUDE.md
-AGENTS.md
+# Keep local Codex/Claude session settings private while tracking the fork's
+# AGENTS.md, CLAUDE.md, .agents/skills/, and .claude/skills/.
 .codex/
-.agents/
-.claude/
+.claude/*
+!.claude/skills/
 # Impeccable design-hook state and configuration
 .impeccable/
 .browser4-cli/

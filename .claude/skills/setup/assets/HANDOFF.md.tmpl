@@ -1,0 +1,34 @@
+# HANDOFF — {{PROJECT_NAME}}
+
+<!-- Used when `tracker: none` or when transferring uncommitted cross-machine state.
+     When a tracker is configured, the tracker + Project Update is the primary handoff.
+     Never commit HANDOFF.md onto a feature branch — it lives on the default branch or
+     as a pasted successor-thread brief. Overwrite each handoff; git keeps the trail. -->
+
+## Session
+- Date / session id:
+- Repo commit (default branch head):
+- Working tree: (clean | dirty — list uncommitted files and why)
+- Pending migrations / deploys: (none | list exact migration files / target environments)
+- Subagents or background tasks still running: (none | list)
+
+## Active rules in effect
+<!-- Model policy overrides, concurrency/browser caps, active VCS account, effort tier. -->
+
+## What shipped & live outward state
+<!-- Per change: what + issue/PR/deploy URL + current state + gate/verify status. -->
+
+## The one blocker / first move for next session
+<!-- The single most important next step. -->
+
+## Decisions the human owes
+<!-- Open questions blocking work, one per line. Empty if none. -->
+
+## Decisions locked (do not reopen)
+<!-- Settled calls the next session must honor without re-asking. -->
+
+## Known-intentional deviations / debt
+<!-- Deliberate shortcuts or deferred fixes so review does not re-flag them. -->
+
+## Redaction check
+- Confirmed: zero secrets, tokens, keys, `.env` values, or PII included.
