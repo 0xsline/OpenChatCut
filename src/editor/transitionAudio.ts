@@ -40,6 +40,21 @@ export function continuousVideoAudioGroups(
   return groups.filter((group) => group.length > 1);
 }
 
+/** The audio players for a continuous same-source run: one per stretch of clips
+ *  at the same volume, none for a silent stretch. One player for the whole run
+ *  only picked up a clip's volume on frames the preview drew inside it, so a
+ *  busy preview skipped every frame of a short muted piece and it played at
+ *  full volume. */
+export function continuousAudioPlayerRuns(group: TimelineItem[]): TimelineItem[][] {
+  const runs: TimelineItem[][] = [];
+  for (const item of group) {
+    const run = runs.at(-1);
+    if (run && (run[0].volume ?? 1) === (item.volume ?? 1)) run.push(item);
+    else runs.push([item]);
+  }
+  return runs.filter((run) => run.some((item) => item.volume !== 0 || !!item.keyframes?.volume?.length));
+}
+
 /** Whether a clip can join a shared-visual group: one decoder element plays
  *  the consecutive same-source run. Any per-clip rendering concern (GL effect,
  *  background fill, transition extension/entrance, denoise, animated
