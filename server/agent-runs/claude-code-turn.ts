@@ -316,10 +316,17 @@ export async function executeServerClaudeCodeTurn(
   // start with the full history rather than surfacing a stale transcript as the
   // user's failure. The guard is deliberately strict: nothing was streamed and
   // no tool ran, so replaying cannot duplicate a UI event or an edit.
-  if (resumeSessionId && !input.signal.aborted && !text && !toolHistory.length && !done) {
+  if (
+    resumeSessionId
+    && !input.signal.aborted
+    && !text
+    && !toolHistory.length
+    && (turnError || errorMessage || !done)
+  ) {
     forgetClaudeCodeSession(resumeKey);
     turnError = null;
     errorMessage = null;
+    done = false;
     cliSessionId = null;
     pendingArgs.clear();
     await attempt(null);

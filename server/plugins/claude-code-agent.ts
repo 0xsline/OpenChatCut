@@ -15,7 +15,7 @@ import {
   type ClaudeCodeInstallation,
 } from '../claude-code/installation.ts';
 import { FALLBACK_CLAUDE_CODE_MODELS, listClaudeCodeModels } from '../claude-code/models.ts';
-import { runClaudeCodeTurn } from '../claude-code/turn-runner.ts';
+import { childEnvironment, runClaudeCodeTurn } from '../claude-code/turn-runner.ts';
 
 const JSON_BODY_LIMIT = 4 * 1024 * 1024;
 const AUTH_STATUS_TIMEOUT_MS = 8_000;
@@ -126,18 +126,22 @@ async function readAuthStatus(claudePath: string): Promise<ClaudeCodeAccountSumm
   const { promise, resolve } = Promise.withResolvers<ClaudeCodeAccountSummary | null>();
   execFile(command.executable, command.args, {
     encoding: 'utf8',
+    env: childEnvironment(),
     timeout: AUTH_STATUS_TIMEOUT_MS,
     maxBuffer: 64 * 1024,
     windowsHide: true,
     windowsVerbatimArguments: command.windowsVerbatimArguments,
-  }, (error, stdout) => {
-    if (error) { resolve(null); return; }
+  }, (_error, stdout) => {
     try {
       const parsed = object(JSON.parse(stdout));
-      resolve(parsed ? accountSummary(parsed) : null);
+      if (parsed && typeof parsed.loggedIn === 'boolean') {
+        resolve(accountSummary(parsed));
+        return;
+      }
     } catch {
-      resolve(null);
+      // Unparseable or empty output — treat as unreadable status.
     }
+    resolve(null);
   });
   return promise;
 }

@@ -108,6 +108,7 @@ export default {
     'node_modules/onnxruntime-node/**',
     'node_modules/sqlite-vec-*/**',
     'node_modules/@github/copilot-*/**',
+    'node_modules/@anthropic-ai/claude-agent-sdk-*/**',
     'node_modules/koffi/**',
   ],
   extraResources: [

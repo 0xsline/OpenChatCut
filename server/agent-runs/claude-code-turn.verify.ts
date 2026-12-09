@@ -388,6 +388,7 @@ console.log('server agent claude-code turn verification passed');
       requests.push(request);
       if (request.sessionId) {
         emit({ type: 'error', message: 'No conversation found with session ID sess-gone' });
+        emit({ type: 'done' });
         return;
       }
       emit({ type: 'session', sessionId: 'sess-fresh' });

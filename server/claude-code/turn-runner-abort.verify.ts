@@ -1,97 +1,65 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { runClaudeCodeTurn } from './turn-runner.ts';
+import { existsSync } from 'node:fs';
+import type { Options, Query, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { ClaudeCodeTurnStreamEvent } from '../../shared/claude-code-agent.ts';
+import { runClaudeCodeTurn } from './turn-runner.ts';
 
 /**
- * Aborting a turn must stop the CLI, not just cmd.exe.
- *
- * On Windows `claudeCodeCommand()` runs a `.cmd` through cmd.exe, so the CLI is
- * a grandchild of the spawned child. `child.kill()` ends cmd.exe and lets the
- * CLI keep running — and keep editing the project — after the user pressed
- * Stop. This verifies the grandchild is gone once the turn settles.
- *
- * Windows only: elsewhere the spawned child is the CLI itself, so the plain
- * kill already covers it.
+ * Verifies that aborting a Claude Code turn promptly aborts the SDK
+ * AbortController, closes the SDK Query handle, cleans up the throwaway temp
+ * working directory, and emits no terminal error event.
  */
-if (process.platform !== 'win32') {
-  console.log('claude code abort tree verification skipped (not Windows)');
-  process.exit(0);
-}
-
-const dir = await mkdtemp(join(tmpdir(), 'occ-abort-tree-'));
-const pidFile = join(dir, 'grandchild.pid');
-const cliFile = join(dir, 'cli.mjs');
-const shimFile = join(dir, 'claude.cmd');
-
-// The grandchild: reports its pid, then stays alive until something kills it.
-await writeFile(cliFile, `
-import { writeFileSync } from 'node:fs';
-writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
-setInterval(() => {}, 1000);
-`, 'utf8');
-// The .cmd shape the runner actually spawns on Windows.
-await writeFile(shimFile, `@echo off\r\n"${process.execPath}" "${cliFile}" %*\r\n`, 'utf8');
-
-const pidAlive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const deadline = Date.now() + 20_000;
 const control = new AbortController();
 const events: ClaudeCodeTurnStreamEvent[] = [];
+let sdkAbortSignal: AbortSignal | undefined;
+let capturedCwd = '';
+let closeCalls = 0;
+
+const { promise: started, resolve: markStarted } = Promise.withResolvers<void>();
+
+const fakeHangingQuery = (({ options }: { prompt: unknown; options?: Options }) => {
+  sdkAbortSignal = options?.abortController?.signal;
+  capturedCwd = options?.cwd ?? '';
+  const { promise: closedPromise, resolve: markClosed } = Promise.withResolvers<void>();
+
+  async function* gen(): AsyncGenerator<SDKMessage, void> {
+    yield { type: 'system', subtype: 'init', session_id: 'abort-sess-1' } as unknown as SDKMessage;
+    markStarted();
+    await closedPromise;
+  }
+
+  const handle = gen() as Query;
+  handle.close = () => {
+    closeCalls += 1;
+    markClosed();
+  };
+  return handle;
+}) as unknown as typeof import('@anthropic-ai/claude-agent-sdk').query;
+
 const turn = runClaudeCodeTurn(
-  shimFile,
-  { prompt: 'verify abort', approvalMode: 'ask' } as never,
-  'http://127.0.0.1:1/mcp',
+  null,
+  { requestId: 'req-abort', system: 'sys', prompt: 'verify abort', projectId: 'proj-1' },
+  'http://127.0.0.1:1/api/external-mcp/mcp',
   'token',
   (event) => events.push(event),
   control.signal,
+  { query: fakeHangingQuery },
 );
 
-let grandchild = 0;
-while (Date.now() < deadline) {
-  try {
-    grandchild = Number((await readFile(pidFile, 'utf8')).trim());
-    if (grandchild > 0) break;
-  } catch {
-    // not written yet
-  }
-  await new Promise((resolve) => setTimeout(resolve, 50));
-}
-assert(grandchild > 0, 'the fake CLI grandchild never started');
-assert(pidAlive(grandchild), 'the grandchild should be running before the abort');
+await started;
+assert.ok(capturedCwd && existsSync(capturedCwd), 'throwaway temp cwd exists while turn is running');
+assert.equal(sdkAbortSignal?.aborted, false, 'SDK abort signal is active before abort');
 
 control.abort();
 const settled = await Promise.race([
   turn.then(() => 'settled' as const),
-  new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 10_000)),
+  new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 5_000)),
 ]);
-assert.equal(settled, 'settled', 'the aborted turn never settled');
 
-// Give the kill a moment to be reaped, then require the grandchild to be gone.
-const goneBy = Date.now() + 10_000;
-while (pidAlive(grandchild) && Date.now() < goneBy) {
-  await new Promise((resolve) => setTimeout(resolve, 50));
-}
-const stillAlive = pidAlive(grandchild);
-const remaining = stillAlive
-  ? spawnSync('tasklist', ['/FI', `PID eq ${grandchild}`, '/NH'], { encoding: 'utf8' }).stdout?.trim()
-  : '';
-if (stillAlive) {
-  spawnSync('taskkill', ['/pid', String(grandchild), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-}
-await rm(dir, { recursive: true, force: true }).catch(() => {});
+assert.equal(settled, 'settled', 'the aborted turn settles promptly');
+assert.equal(sdkAbortSignal?.aborted, true, 'aborting the turn aborts the SDK AbortController');
+assert.equal(closeCalls, 1, 'query.close() is invoked on abort without double-closing');
+assert.equal(existsSync(capturedCwd), false, 'throwaway temp cwd is removed on abort');
+assert.deepEqual(events, [{ type: 'session', sessionId: 'abort-sess-1' }], 'aborted turn emits no terminal error');
 
-assert.equal(stillAlive, false, `the CLI grandchild ${grandchild} survived the abort: ${remaining}`);
-assert.equal(events.some((event) => event.type === 'error'), false, 'an aborted turn reports no error');
-
-console.log('claude code abort kills the CLI process tree');
+console.log('claude code abort cleanly closes the SDK query and removes temp cwd');

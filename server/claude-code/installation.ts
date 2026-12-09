@@ -1,19 +1,19 @@
 import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
-import { access, stat } from 'node:fs/promises';
+import { access, readFile, stat } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
-import { delimiter, isAbsolute, join, resolve, sep } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { unpackedPath } from '../media-binaries.ts';
 import { claudeCodeCommand } from './command.ts';
 
 const VERSION_TIMEOUT_MS = 10_000;
 const VERSION_OUTPUT_LIMIT = 16 * 1024;
 /**
- * Floor covering every flag this backend passes: --mcp-config / --strict-mcp-config /
- * --output-format stream-json, plus the sandbox flags added for the hardened turn
- * run (--restricted, --disallowedTools, --permission-prompts). 2.1.263 is the version
- * that combination was verified against; an older CLI must not be driven with it.
+ * Floor required by `@anthropic-ai/claude-agent-sdk` (`--await-initialize` /
+ * `mcpServersDelivery: 'initialize'` requires Claude Code 2.1.326 or newer).
  */
-export const MINIMUM_CLAUDE_CODE_VERSION = '2.1.263';
+export const MINIMUM_CLAUDE_CODE_VERSION = '2.1.326';
 
 export interface ClaudeCodeInstallation {
   readonly installed: boolean;
@@ -23,8 +23,10 @@ export interface ClaudeCodeInstallation {
 }
 
 function executableNames(name = 'claude'): string[] {
-  if (process.platform !== 'win32' || /\.(?:exe|cmd|bat)$/i.test(name)) return [name];
-  return [`${name}.exe`, `${name}.cmd`, `${name}.bat`];
+  if (process.platform !== 'win32') return [name];
+  if (/\.exe$/i.test(name)) return [name];
+  if (/\.(?:cmd|bat)$/i.test(name)) return [];
+  return [`${name}.exe`];
 }
 
 function pathCandidates(name: string): string[] {
@@ -45,7 +47,6 @@ function commonCandidates(): string[] {
   const home = homedir();
   if (process.platform === 'win32') {
     return [
-      process.env.APPDATA ? join(process.env.APPDATA, 'npm', 'claude.cmd') : '',
       process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'Programs', 'claude', 'claude.exe') : '',
       process.env.USERPROFILE ? join(process.env.USERPROFILE, '.local', 'bin', 'claude.exe') : '',
     ].filter(Boolean);
@@ -62,6 +63,9 @@ function commonCandidates(): string[] {
 }
 
 async function executable(candidate: string): Promise<boolean> {
+  // `@anthropic-ai/claude-agent-sdk` spawns `pathToClaudeCodeExecutable` directly
+  // without `shell: true`, which fails with EINVAL for `.cmd`/`.bat` shims on Windows.
+  if (process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(candidate)) return false;
   try {
     const info = await stat(candidate);
     if (!info.isFile()) return false;
@@ -72,9 +76,42 @@ async function executable(candidate: string): Promise<boolean> {
   }
 }
 
+function bundledSdkPackageNames(): string[] {
+  const { platform, arch } = process;
+  const base = `@anthropic-ai/claude-agent-sdk-${platform}-${arch}`;
+  return platform === 'linux' ? [base, `${base}-musl`] : [base];
+}
+
+function bundledCandidates(): string[] {
+  const require = createRequire(import.meta.url);
+  const binaryName = process.platform === 'win32' ? 'claude.exe' : 'claude';
+  const candidates: string[] = [];
+  for (const pkg of bundledSdkPackageNames()) {
+    try {
+      const pkgJson = require.resolve(`${pkg}/package.json`);
+      candidates.push(unpackedPath(join(dirname(pkgJson), binaryName)));
+    } catch {
+      // Optional native package is absent for this platform/arch.
+    }
+  }
+  return candidates;
+}
+
+async function readBundledSdkVersion(): Promise<string | null> {
+  try {
+    const require = createRequire(import.meta.url);
+    const pkgPath = require.resolve('@anthropic-ai/claude-agent-sdk/package.json');
+    const raw = JSON.parse(await readFile(pkgPath, 'utf8')) as { claudeCodeVersion?: unknown };
+    return typeof raw.claudeCodeVersion === 'string' ? parseVersion(raw.claudeCodeVersion) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function resolveClaudeCodeCli(): Promise<string | null> {
   const candidates = [
     ...configuredCandidates(),
+    ...bundledCandidates(),
     ...pathCandidates('claude'),
     ...commonCandidates(),
   ];
@@ -123,6 +160,7 @@ async function readVersion(path: string): Promise<string | null> {
 export async function inspectClaudeCodeInstallation(): Promise<ClaudeCodeInstallation> {
   const path = await resolveClaudeCodeCli();
   if (!path) return { installed: false, supported: false, path: null, version: null };
-  const version = await readVersion(path);
+  const isBundled = bundledCandidates().includes(path);
+  const version = (isBundled ? await readBundledSdkVersion() : null) ?? await readVersion(path);
   return { installed: true, supported: isSupportedClaudeCodeVersion(version), path, version };
 }

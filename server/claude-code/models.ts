@@ -1,30 +1,27 @@
-import { spawn } from 'node:child_process';
+import { query as sdkQuery, type Options, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { createInterface } from 'node:readline';
+import { join } from 'node:path';
 import type { ClaudeCodeAgentModel, ClaudeCodeAgentModelsResponse } from '../../shared/claude-code-agent.ts';
-import { claudeCodeCommand } from './command.ts';
 import { childEnvironment } from './turn-runner.ts';
 
 /**
- * The model list comes from the CLI itself. `claude -p --input-format
- * stream-json` answers an `initialize` control request with every model the
- * signed-in account can use, without starting a turn or spending tokens, so the
- * picker follows the CLI (new models, the account's default) instead of a list
- * that goes stale with every release.
+ * The model list comes from the official `@anthropic-ai/claude-agent-sdk`
+ * `supportedModels()` API, which answers during initialization without starting
+ * a turn or spending tokens. The picker follows the signed-in account's models
+ * and default instead of a hardcoded list that goes stale with every release.
  */
 
 const MODELS_TIMEOUT_MS = 10_000;
 const SUCCESS_TTL_MS = 10 * 60_000;
-// Short, so a CLI that is mid-update or signed out recovers quickly, but long
-// enough that a broken CLI is not respawned on every settings refresh.
+// Short, so an install that is mid-update or signed out recovers quickly, but
+// long enough that a broken setup is not respawned on every settings refresh.
 const FAILURE_TTL_MS = 30_000;
-const INITIALIZE_REQUEST_ID = 'openchatcut-models';
 
-// Used when the CLI cannot be asked (missing, too old, timed out, unparseable).
-// Canonical model ids, not the CLI's short aliases ("sonnet"/"opus"/"haiku"):
-// the shared capability catalog is keyed by canonical id, and an alias misses
-// every entry and falls through to the estimator, which reports a wrong context
-// window and claims tools/images are unsupported.
+// Used when the SDK cannot be asked (missing, too old, timed out, unparseable).
+// Canonical model ids, not short aliases ("sonnet"/"opus"/"haiku"): the shared
+// capability catalog is keyed by canonical id, and an alias misses every entry
+// and falls through to the estimator.
 export const FALLBACK_CLAUDE_CODE_MODELS: readonly ClaudeCodeAgentModel[] = [
   { id: 'claude-sonnet-5', label: 'Claude Sonnet 5', isDefault: true },
   { id: 'claude-opus-5', label: 'Claude Opus 5', isDefault: false },
@@ -42,9 +39,9 @@ function text(value: unknown): string {
 }
 
 /**
- * Turns the `initialize` control_response into picker entries. Pure.
+ * Turns SDK `ModelInfo[]` from `supportedModels()` into picker entries. Pure.
  *
- * - The id is `resolvedModel`, the canonical id the CLI runs ("opus" →
+ * - The id is `resolvedModel`, the canonical id Claude Code runs ("opus" ->
  *   "claude-opus-5-5"), for the same catalog reason as the fallback list.
  * - Aliases that resolve to the same model collapse into one entry; the first
  *   label wins, so "Opus 5.5" from the `opus` alias, not the `default` entry's
@@ -52,12 +49,9 @@ function text(value: unknown): string {
  * - The `default` entry only says which model is the default: that model is
  *   marked and moved first, because the composer falls back to the first entry.
  *
- * Returns null when the response carries no usable model.
+ * Returns null when the list carries no usable model.
  */
-export function parseClaudeCodeModels(response: unknown): ClaudeCodeAgentModel[] | null {
-  const outer = record(record(response)?.response);
-  if (outer?.subtype !== 'success') return null;
-  const listed = record(outer.response)?.models;
+export function parseClaudeCodeModels(listed: unknown): ClaudeCodeAgentModel[] | null {
   if (!Array.isArray(listed)) return null;
 
   let defaultId = '';
@@ -88,52 +82,69 @@ export function parseClaudeCodeModels(response: unknown): ClaudeCodeAgentModel[]
   }));
 }
 
-/** Asks one CLI process for its models. Rejects on timeout, exit or a bad answer. */
+function idlePrompt(signal: AbortSignal): AsyncIterable<SDKUserMessage> {
+  return {
+    [Symbol.asyncIterator]() {
+      return {
+        next() {
+          if (signal.aborted) return Promise.resolve({ done: true, value: undefined });
+          return new Promise<IteratorResult<SDKUserMessage>>((resolve) => {
+            signal.addEventListener('abort', () => resolve({ done: true, value: undefined }), { once: true });
+          });
+        },
+      };
+    },
+  };
+}
+
+export interface ClaudeCodeModelsDeps {
+  readonly query?: typeof sdkQuery;
+}
+
+/** Asks the SDK for its supported models. Rejects on timeout, error, or a bad answer. */
 export async function requestClaudeCodeModels(
-  claudePath: string,
+  claudePath: string | null,
   timeoutMs = MODELS_TIMEOUT_MS,
+  deps?: ClaudeCodeModelsDeps,
 ): Promise<ClaudeCodeAgentModel[]> {
-  // Same sandbox flag as a turn: --restricted ignores the user's ~/.claude
-  // settings and hooks, so the reported default is the model a turn without
-  // --model actually runs, and no SessionStart hook fires for a model query.
-  const command = claudeCodeCommand(claudePath, [
-    '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--restricted',
-  ]);
-  const child = spawn(command.executable, command.args, {
+  const cwd = await mkdtemp(join(tmpdir(), 'occ-claude-code-models-'));
+  const abortController = new AbortController();
+  const options: Options = {
+    cwd,
     env: childEnvironment(),
-    // Not the app checkout: nothing there (CLAUDE.md, .mcp.json) is needed.
-    cwd: tmpdir(),
-    windowsHide: true,
-    windowsVerbatimArguments: command.windowsVerbatimArguments,
-    stdio: ['pipe', 'pipe', 'ignore'],
-  });
-  const { promise, resolve, reject } = Promise.withResolvers<ClaudeCodeAgentModel[]>();
-  const timer = setTimeout(() => reject(new Error('Claude Code model list timed out.')), timeoutMs);
-  const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
-  lines.on('line', (line) => {
-    let parsed: unknown;
-    try { parsed = JSON.parse(line); } catch { return; }
-    const message = record(parsed);
-    if (message?.type !== 'control_response') return;
-    if (record(message.response)?.request_id !== INITIALIZE_REQUEST_ID) return;
-    const models = parseClaudeCodeModels(message);
-    if (models) resolve(models);
-    else reject(new Error('Claude Code returned no usable models.'));
-  });
-  child.once('error', reject);
-  child.once('exit', (code) => reject(new Error(`Claude Code exited with code ${code ?? 'unknown'} before listing models.`)));
-  child.stdin.on('error', () => {});
-  child.stdin.write(`${JSON.stringify({
-    type: 'control_request', request_id: INITIALIZE_REQUEST_ID, request: { subtype: 'initialize' },
-  })}\n`);
+    strictMcpConfig: true,
+    settingSources: [],
+    tools: [],
+    persistSession: false,
+    abortController,
+    ...(claudePath ? { pathToClaudeCodeExecutable: claudePath } : {}),
+  };
+  const runQuery = deps?.query ?? sdkQuery;
+  let queryHandle: ReturnType<typeof sdkQuery> | null = null;
+  let closed = false;
+  const closeQuery = () => {
+    if (closed || !queryHandle) return;
+    closed = true;
+    queryHandle.close();
+  };
+  const { promise: timeoutPromise, reject: rejectTimeout } = Promise.withResolvers<never>();
+  const timer = setTimeout(() => {
+    abortController.abort(new Error('Claude Code model list timed out.'));
+    closeQuery();
+    rejectTimeout(new Error('Claude Code model list timed out.'));
+  }, timeoutMs);
+
   try {
-    return await promise;
+    queryHandle = runQuery({ prompt: idlePrompt(abortController.signal), options });
+    const rawModels = await Promise.race([queryHandle.supportedModels(), timeoutPromise]);
+    const models = parseClaudeCodeModels(rawModels);
+    if (!models) throw new Error('Claude Code returned no usable models.');
+    return models;
   } finally {
     clearTimeout(timer);
-    lines.close();
-    // Closing stdin alone ends the CLI; the kill covers a CLI that hangs instead.
-    child.stdin.end();
-    if (child.exitCode === null) child.kill();
+    abortController.abort();
+    closeQuery();
+    await rm(cwd, { recursive: true, force: true }).catch(() => {});
   }
 }
 
@@ -146,22 +157,23 @@ const cache = new Map<string, CacheEntry>();
 const inflight = new Map<string, Promise<readonly ClaudeCodeAgentModel[]>>();
 
 /**
- * The CLI's models, cached per CLI path and version (an upgrade asks again),
- * with concurrent callers sharing one process. Never rejects: any failure
+ * The SDK's models, cached per executable path and version (an upgrade asks
+ * again), with concurrent callers sharing one query. Never rejects: any failure
  * answers with the fallback list, without an `error`, because the settings UI
  * treats `error` as "no models" and would empty the picker.
  */
 export async function listClaudeCodeModels(
-  claudePath: string,
+  claudePath: string | null,
   version: string | null,
   timeoutMs = MODELS_TIMEOUT_MS,
+  deps?: ClaudeCodeModelsDeps,
 ): Promise<ClaudeCodeAgentModelsResponse> {
-  const key = `${claudePath}\n${version ?? ''}`;
+  const key = `${claudePath ?? 'sdk-bundled'}\n${version ?? ''}`;
   const cached = cache.get(key);
   if (cached && cached.expires > Date.now()) return { models: cached.models };
   let pending = inflight.get(key);
   if (!pending) {
-    pending = requestClaudeCodeModels(claudePath, timeoutMs).then(
+    pending = requestClaudeCodeModels(claudePath, timeoutMs, deps).then(
       (models) => {
         cache.set(key, { expires: Date.now() + SUCCESS_TTL_MS, models });
         return models;
