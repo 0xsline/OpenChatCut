@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, type FormEvent, type ReactNode }
 import { useT } from '../i18n/locale';
 import { Icon } from '../components/icons';
 import { useFocusReturn } from '../hooks/useFocusReturn';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 export interface MediaPromptState {
   title: string;
@@ -138,6 +139,8 @@ export function MediaListDialog({ title, detail, detailClassName = 'cc-media-lis
 function PromptDialog(props: Pick<MediaPoolDialogsProps,
 'prompt' | 'promptValue' | 'onPromptValue' | 'onSubmitPrompt' | 'onClosePrompt'>) {
   const t = useT();
+  // Escape cancels, the way it does in every other rename/confirm box.
+  useEscapeKey(props.onClosePrompt, !!props.prompt);
   if (!props.prompt) return null;
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -156,6 +159,7 @@ function FolderDeleteDialog(props: Pick<MediaPoolDialogsProps,
 'folderDelete' | 'onDeleteFolder' | 'onCloseFolderDelete'>) {
   const t = useT();
   const state = props.folderDelete;
+  useEscapeKey(props.onCloseFolderDelete, !!state);
   if (!state) return null;
   return <div className="cc-modal-backdrop" role="dialog" aria-modal="true" aria-label={t('删除空文件夹')}>
     <div className="cc-modal">

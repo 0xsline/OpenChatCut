@@ -4,6 +4,7 @@ import type { EditorCommands } from '../editor/store';
 import type { TimelineItem, TimelineState } from '../editor/types';
 import { Icon } from '../components/icons';
 import { useT } from '../i18n/locale';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { mapScenesToItem, sceneMarkerActions, sceneSplitActions } from './apply';
 import {
   cancelSceneDetectionJob,
@@ -30,6 +31,7 @@ function formatTime(timeMs: number): string {
 
 export function SceneDetectionDialog({ state, commands, item, onClose }: SceneDetectionDialogProps) {
   const t = useT();
+  useEscapeKey(onClose);
   const [threshold, setThreshold] = useState(0.3);
   const [minSceneSeconds, setMinSceneSeconds] = useState(0.75);
   const [maxScenes, setMaxScenes] = useState(200);
