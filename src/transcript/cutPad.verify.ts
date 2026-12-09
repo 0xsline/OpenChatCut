@@ -48,7 +48,8 @@ const spans = (deleted: number[], cutPadFrames?: number) =>
 {
   const capped = keptSegments(words, new Set(), fps, 0, { cutPadFrames: 60, gapCapsMs: { 1: 50 } })
     .map((s) => [s.srcStartFrame, s.srcEndFrame]);
-  assert.deepEqual(capped, [[0, 15], [30, 100]], 'cap 后的 w0 段止于 10+5,不再额外借;下一段头也不借');
+  // The 5 kept frames are split around the cut: 2 after w0, 3 of lead-in before w1.
+  assert.deepEqual(capped, [[0, 12], [27, 100]], 'cap 后的 w0 段止于 10+2,下一段头留 3 帧引入;cutPad 不再额外借');
 }
 
 // ── Incisions caused by rearrangements are also considered incisions──
