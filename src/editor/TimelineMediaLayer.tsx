@@ -7,6 +7,7 @@ import {
 } from '@remotion/media';
 import { AbsoluteFill, Audio as ServerAudio, Img, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
 import { ClipFx } from '../gl/ClipFx';
+import { NonBlockingVideoBuffer } from '../media/NonBlockingVideoBuffer';
 import { firstGlEffect } from '../gl/clipEffects';
 import { selectEffectPreviewAdapter, type SelectedPreviewStatusListener } from '../gl/previewAdapter';
 import { itemEditOpts, itemWindow, keptSegments } from '../transcript/edit';
@@ -44,7 +45,11 @@ function RuntimeVideo({ browserRenderer, style, ...props }: RuntimeVideoProps) {
       transparent={offthreadVideoTransparent(props.src)} />;
   }
   const { objectFit, ...browserStyle } = style ?? {};
-  return <BrowserVideo {...props} style={browserStyle} objectFit={objectFit as BrowserVideoProps['objectFit']} />;
+  return (
+    <NonBlockingVideoBuffer>
+      <BrowserVideo {...props} style={browserStyle} objectFit={objectFit as BrowserVideoProps['objectFit']} />
+    </NonBlockingVideoBuffer>
+  );
 }
 
 function MixedRuntimeAudio({ item, browserRenderer, volume, ...props }: Omit<BrowserAudioProps, 'src'> & {

@@ -140,9 +140,7 @@ export async function deleteMediaPreviewDerivatives(name: string): Promise<numbe
 
 async function readCachedPreview(path: string): Promise<Buffer> {
   const data = await readFile(path);
-  const now = new Date();
-  await utimes(path, now, now).catch(() => {});
-  await prunePreviewCache();
+  await markPreviewRead(path);
   return data;
 }
 
@@ -209,16 +207,41 @@ export function handleDerivativeError(
   sendJson(res, /spawn|ENOENT/i.test(message) ? 503 : 500, { error: message });
 }
 
+// The preview player reads a proxy in thousands of small range requests. Scanning
+// and stat-ing the whole cache (twice) on each one made every chunk ~10x slower,
+// so first play sat silent for ~17 s while players initialized. Reads now only
+// mark the file as recently used; eviction runs in the background, coalesced.
+const PREVIEW_TOUCH_INTERVAL_MS = 60_000;
+const PREVIEW_READ_PRUNE_INTERVAL_MS = 30_000;
+const lastTouched = new Map<string, number>();
+let readPruneQueued = false;
+
+export function previewTouchDue(path: string, now: number, touched = lastTouched): boolean {
+  if (now - (touched.get(path) ?? -Infinity) < PREVIEW_TOUCH_INTERVAL_MS) return false;
+  touched.set(path, now);
+  return true;
+}
+
+async function markPreviewRead(path: string): Promise<void> {
+  if (previewTouchDue(path, Date.now())) {
+    const now = new Date();
+    await utimes(path, now, now).catch(() => {});
+  }
+  if (readPruneQueued) return;
+  readPruneQueued = true;
+  setTimeout(() => {
+    readPruneQueued = false;
+    void prunePreviewCache();
+  }, PREVIEW_READ_PRUNE_INTERVAL_MS).unref?.();
+}
+
 async function serveCachedFile(req: IncomingMessage, res: ServerResponse, cache: string): Promise<void> {
-  const now = new Date();
-  await utimes(cache, now, now).catch(() => {});
   activePreviewPaths.add(cache);
   try {
-    await prunePreviewCache();
+    await markPreviewRead(cache);
     await serveDiskFile(req, res, cache);
   } finally {
     activePreviewPaths.delete(cache);
-    void prunePreviewCache();
   }
 }
 
