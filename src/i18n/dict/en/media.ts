@@ -255,4 +255,5 @@ export default {
   "文件夹嵌套超过 {n} 层，请选择更深的子文件夹。本次扫描未导入任何文件。": "The folder exceeds {n} nesting levels. Choose a deeper subfolder. No files were imported from this scan.",
   "已取消导入；已开始的文件已处理完成。": "Import cancelled; files already started have finished.",
   "已取消文件夹扫描，未导入任何文件。": "Folder scan cancelled; no files imported.",
+  '素材「{name}」已存在。覆盖会同步替换已在时间线中使用的该素材。': 'A clip named “{name}” is already in the media pool. Replacing it also replaces every use of it on the timeline.',
 } as Record<string, string>;
