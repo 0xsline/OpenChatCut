@@ -29,6 +29,7 @@ import {
   cacheTtlMsForProvider,
   getLanguageModel,
   getLanguageModelProviderOptions,
+  normalizeLlmProvider,
 } from './client';
 import { normalizeLlmMessages } from './messages';
 import { loadAgentSettings, type AgentSettings } from './settings/agentSettings';
@@ -185,18 +186,19 @@ class ApiAgentRunner {
       output.markFollowup,
       opts?.runRecorder,
     );
+    const provider = normalizeLlmProvider(choice.provider);
     return {
       ...messages,
       tools,
       toolSchemas,
       providerOptions: getLanguageModelProviderOptions(
-        choice.provider,
+        provider,
         choice.openAiApiMode,
         this.settings.cacheMode,
       ),
-      cacheTtlMs: cacheTtlMsForProvider(choice.provider, this.settings.cacheMode),
+      cacheTtlMs: cacheTtlMsForProvider(provider, this.settings.cacheMode),
       model: dependencies.model
-        ?? await getLanguageModel(choice.provider, choice.model, choice.openAiApiMode),
+        ?? await getLanguageModel(provider, choice.model, choice.openAiApiMode),
     };
   }
 

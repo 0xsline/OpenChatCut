@@ -97,7 +97,7 @@ const validRequest = {
 };
 const validatedRequest = validateCreateInput(validRequest);
 const configuredProvider = normalizeLlmProvider(getKey('LLM_PROVIDER'));
-for (const provider of ['retired-provider', 42, false, {}]) {
+for (const provider of ['retired-provider', 'anthropic', 'gemini', 42, false, {}]) {
   assert.throws(() => resolveRunExecution({ provider }, validatedRequest, 'http://localhost:5199', false),
     /Unsupported LLM provider/, 'invalid API providers must fail before a run can start');
 }
@@ -111,6 +111,8 @@ for (const preset of LLM_PROVIDER_PRESETS) {
 }
 assert.equal(resolveRunExecution({ backend: 'codex', provider: 'retired-provider' }, validatedRequest,
   'http://localhost:5199', false).provider, 'openai', 'Codex keeps its own provider attribution');
+assert.equal(resolveRunExecution({ backend: 'claude-code', provider: 'anthropic' }, validatedRequest,
+  'http://localhost:5199', false).provider, 'anthropic', 'Claude Code keeps anthropic provider attribution');
 const codexExecution = resolveRunExecution({ backend: 'codex', reasoningEffort: 'max' },
   validatedRequest, 'http://localhost:5199', false);
 const codexDefault = resolveRunExecution({ backend: 'codex' }, validatedRequest, 'http://localhost:5199', false);
@@ -201,14 +203,31 @@ assert.deepEqual(
   'provider stalls stay bounded without imposing a short deadline on browser-owned tools',
 );
 assert.deepEqual(
-  serverProviderOptions('anthropic', 'chat', 'short'),
-  { anthropic: { cacheControl: { type: 'ephemeral' } } },
+  serverProviderOptions('openai', 'responses', 'short'),
+  { openai: { store: false } },
 );
 assert.deepEqual(
-  serverProviderOptions('anthropic', 'chat', 'long'),
-  { anthropic: { cacheControl: { type: 'ephemeral', ttl: '1h' } } },
-  'server runs honor the same long Anthropic cache policy as browser API mode',
+  serverProviderOptions('minimax', 'chat', 'short'),
+  { minimax: { reasoning_split: true } },
 );
+{
+  const previousProvider = getKey('LLM_PROVIDER');
+  const validated = validateCreateInput(validRequest);
+  try {
+    for (const legacy of ['anthropic', 'gemini'] as const) {
+      seedKeystore({ LLM_PROVIDER: legacy });
+      const resolved = resolveRunExecution({}, validated, 'http://127.0.0.1:5199', false);
+      assert.equal(resolved.provider, 'openai', `legacy saved LLM_PROVIDER=${legacy} falls back to openai when body.provider is omitted`);
+      assert.throws(
+        () => resolveRunExecution({ provider: legacy }, validated, 'http://127.0.0.1:5199', false),
+        /Unsupported LLM provider/,
+        `explicit body.provider=${legacy} is rejected`,
+      );
+    }
+  } finally {
+    seedKeystore({ LLM_PROVIDER: previousProvider });
+  }
+}
 resetServerRunStoreForTest();
 const outputRun = createRun({
   projectId: 'server-output-bounds',

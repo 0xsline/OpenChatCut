@@ -6,6 +6,7 @@ import {
   MODEL,
   OPENAI_API_MODE,
   PROVIDER,
+  normalizeLlmProvider,
 } from './providerConfig';
 import type { LlmProvider, OpenAiApiMode } from './providerConfig';
 import { normalizeLlmMessages, withoutModelImages } from './messages';
@@ -122,10 +123,6 @@ function providerOptions(provider: LlmProvider): ProviderOptions {
 async function createProviderFactory(provider: LlmProvider): Promise<ModelFactory> {
   const options = providerOptions(provider);
   switch (provider) {
-    case 'anthropic':
-      return (await import('@ai-sdk/anthropic')).createAnthropic(options);
-    case 'gemini':
-      return (await import('@ai-sdk/google')).createGoogleGenerativeAI(options);
     case 'kimi':
       return (await import('@ai-sdk/moonshotai')).createMoonshotAI(options);
     case 'qwen':
@@ -222,7 +219,7 @@ export async function generateAgentText(options: {
   maxOutputTokens: number;
 }): Promise<string> {
   const choice = generationChoice();
-  const provider = choice?.provider ?? PROVIDER;
+  const provider = normalizeLlmProvider(choice?.provider ?? PROVIDER);
   const model = choice?.model ?? MODEL;
   const apiMode = choice?.openAiApiMode ?? OPENAI_API_MODE;
   const providerOptions = getLanguageModelProviderOptions(provider, apiMode);

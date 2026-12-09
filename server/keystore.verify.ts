@@ -30,14 +30,14 @@ assert.equal(keyStatus().models.WEB_SEARCH_PROVIDER, 'keenable', 'keenable routi
     const m = new Map(Object.entries(entries));
     return planLegacyLlmMigration((n) => m.has(n), (n) => m.get(n) ?? '');
   };
-  const legacy = mk({ LLM_PROVIDER: 'gemini', LLM_API_KEY: 'k', LLM_BASE_URL: 'https://relay.example', LLM_BASE_URL_FORMAT: 'ai-sdk-prefix' });
+  const legacy = mk({ LLM_PROVIDER: 'kimi', LLM_API_KEY: 'k', LLM_BASE_URL: 'https://relay.example', LLM_BASE_URL_FORMAT: 'ai-sdk-prefix' });
   assert.deepEqual(legacy, [
-    ['LLM_GEMINI_API_KEY', 'k'],
-    ['LLM_GEMINI_BASE_URL', 'https://relay.example'],
+    ['LLM_KIMI_API_KEY', 'k'],
+    ['LLM_KIMI_BASE_URL', 'https://relay.example'],
   ], '纯遗留元组迁给当前厂商');
-  // The mine that has been stepped on on site: The user has been assigned gemini exclusive key, and then moving to legacy base will quietly redirect the request to the old transit
+  // The mine that has been stepped on on site: The user has been assigned kimi exclusive key, and then moving to legacy base will quietly redirect the request to the old transit
   assert.deepEqual(mk({
-    LLM_PROVIDER: 'gemini', LLM_GEMINI_API_KEY: 'own-key',
+    LLM_PROVIDER: 'kimi', LLM_KIMI_API_KEY: 'own-key',
     LLM_API_KEY: 'k', LLM_BASE_URL: 'https://relay.example', LLM_BASE_URL_FORMAT: 'ai-sdk-prefix',
   }), [], '厂商已有专属配置 → 迁移整体跳过(base 落预设)');
   assert.deepEqual(mk({ LLM_PROVIDER: 'minimax' }), [], '无遗留值 → 空计划');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  applyClaudeCodeAgentStatus, getAgentModelSnapshot, isAgentModelReady, type AgentModelSnapshot,
+  applyAgentModelStatus, applyClaudeCodeAgentStatus, getAgentModelSnapshot, isAgentModelReady, type AgentModelSnapshot,
 } from './model-selection';
 import {
   parseModelCapabilityOverrides,
@@ -147,5 +147,28 @@ assert.equal(claudeCodeChoice!.provider, 'anthropic');
 assert.equal(claudeCodeChoice!.model, 'sonnet');
 assert.equal(claudeCodeSnapshot.activeId, 'claude-code:sonnet',
   'the sole claude-code choice becomes active when nothing else is configured');
+
+// ── Legacy saved LLM_PROVIDER ('anthropic' / 'gemini') falls back cleanly ───
+applyClaudeCodeAgentStatus({ installed: false, version: null, account: null });
+for (const legacyProvider of ['anthropic', 'gemini']) {
+  applyAgentModelStatus(
+    { LLM_OPENAI_API_KEY: { configured: true }, LLM_KIMI_API_KEY: { configured: true } },
+    { LLM_PROVIDER: legacyProvider },
+  );
+  assert.equal(
+    getAgentModelSnapshot().activeId,
+    'openai:gpt-5',
+    `legacy LLM_PROVIDER=${legacyProvider} falls back to default openai choice`,
+  );
+}
+applyAgentModelStatus(
+  { LLM_KIMI_API_KEY: { configured: true } },
+  { LLM_PROVIDER: 'anthropic' },
+);
+assert.equal(
+  getAgentModelSnapshot().activeId,
+  'kimi:kimi-k3',
+  'legacy LLM_PROVIDER=anthropic falls back to first configured API choice when openai is unconfigured',
+);
 
 console.log('model-selection.verify: ok');

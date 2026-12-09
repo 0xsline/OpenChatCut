@@ -9,7 +9,7 @@ import {
   type AgentContextUsage,
   type ContextPreparation,
 } from './context-compaction';
-import { getLanguageModel, getLanguageModelProviderOptions } from './client';
+import { getLanguageModel, getLanguageModelProviderOptions, normalizeLlmProvider } from './client';
 import { runCodexSummary } from './codex/runtime';
 import { activatedToolNamesFromMessages, activationProviderOptions } from './tool-activation';
 import { summarizeConversation, SUMMARY_SYSTEM_PROMPT } from './context-summary';
@@ -35,9 +35,10 @@ async function summarizeWithApi(
   choice: AgentModelChoice,
   signal?: AbortSignal,
 ): Promise<string> {
-  const providerOptions = getLanguageModelProviderOptions(choice.provider, choice.openAiApiMode);
+  const provider = normalizeLlmProvider(choice.provider);
+  const providerOptions = getLanguageModelProviderOptions(provider, choice.openAiApiMode);
   const result = await generateText({
-    model: await getLanguageModel(choice.provider, choice.model, choice.openAiApiMode),
+    model: await getLanguageModel(provider, choice.model, choice.openAiApiMode),
     system: SUMMARY_SYSTEM_PROMPT,
     prompt,
     maxOutputTokens,

@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import type { LlmProvider } from '../../../shared/llm-providers';
 import {
   findModelCapabilityOverride,
   parseModelCapabilityOverrides,
@@ -9,13 +8,14 @@ import {
   type ModelBackend,
   type ModelCapabilities,
   type ModelCapabilityOverride,
+  type ModelCapabilityProvider,
 } from '../../../shared/model-capabilities';
 import { useT } from '../../i18n/locale';
 import { theme } from '../../theme';
 
 interface ModelCapabilityEditorProps {
   readonly backend: ModelBackend;
-  readonly provider: LlmProvider;
+  readonly provider: ModelCapabilityProvider;
   readonly modelId: string;
   readonly rawOverrides: string;
   readonly onChange: (value: string) => void;

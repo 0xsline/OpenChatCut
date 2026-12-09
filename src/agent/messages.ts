@@ -356,9 +356,10 @@ export function makeMessagesPortable(
 
 export function prepareMessagesForProvider(
   messages: readonly ModelMessage[],
-  sourceProvider: LlmProvider,
+  sourceProvider: string | undefined,
   targetProvider: LlmProvider,
 ): ModelMessage[] {
-  if (sourceProvider === targetProvider) return [...messages];
+  const normalizedSource = typeof sourceProvider === 'string' ? sourceProvider.trim().toLowerCase() : '';
+  if (normalizedSource && normalizedSource === targetProvider) return [...messages];
   return makeMessagesPortable(messages);
 }

@@ -19,7 +19,7 @@ import {
   normalizeOpenAiApiMode,
   providerApiPath,
 } from './client';
-import { LLM_PROVIDER_PRESETS } from '../../shared/llm-providers';
+import { LLM_PROVIDER_PRESETS, requireLlmProvider } from '../../shared/llm-providers';
 import {
   makeMessagesPortable,
   normalizeLlmMessages,
@@ -53,8 +53,12 @@ assert.equal(normalizeLlmProvider('Requesty'), 'requesty');
 assert.equal(normalizeLlmProvider('API-ROUTE'), 'api-route');
 assert.equal(normalizeLlmProvider('CheaperInference'), 'cheaperinference');
 assert.equal(normalizeLlmProvider('Opper'), 'opper');
-assert.equal(normalizeLlmProvider('unexpected'), 'anthropic');
-assert.equal(normalizeLlmProvider('Runcrate'), 'runcrate');assert.equal(normalizeLlmProvider('unexpected'), 'anthropic');assert.equal(defaultModelForProvider('anthropic'), 'claude-fable-5');
+assert.equal(normalizeLlmProvider('Runcrate'), 'runcrate');
+assert.equal(normalizeLlmProvider('unexpected'), 'openai');
+assert.equal(normalizeLlmProvider('anthropic'), 'openai');
+assert.equal(normalizeLlmProvider('gemini'), 'openai');
+assert.throws(() => requireLlmProvider('anthropic'), /Unsupported LLM provider/);
+assert.throws(() => requireLlmProvider('gemini'), /Unsupported LLM provider/);
 assert.equal(defaultModelForProvider('openai'), 'gpt-5');
 assert.equal(defaultModelForProvider('kimi'), 'kimi-k3');
 assert.equal(defaultModelForProvider('qwen'), 'qwen-plus');
@@ -66,12 +70,11 @@ assert.equal(defaultModelForProvider('requesty'), 'claude-sonnet-5');
 assert.equal(defaultModelForProvider('api-route'), 'gpt-5.5');
 assert.equal(defaultModelForProvider('cheaperinference'), 'gpt-5.4-mini');
 assert.equal(defaultModelForProvider('opper'), 'claude-sonnet-4-6');
-assert.equal(providerApiPath('anthropic'), '/messages');
-assert.equal(defaultModelForProvider('runcrate'), 'deepseek-ai/DeepSeek-V4.1-Flash');assert.equal(providerApiPath('anthropic'), '/messages');assert.equal(providerApiPath('openai'), '/responses');
+assert.equal(defaultModelForProvider('runcrate'), 'deepseek-ai/DeepSeek-V4.1-Flash');
+assert.equal(providerApiPath('openai'), '/responses');
 assert.equal(providerApiPath('openai', 'chat'), '/chat/completions');
 assert.equal(providerApiPath('xai-oauth', 'chat'), '/responses');
 assert.equal(providerApiPath('kimi'), '/chat/completions');
-assert.equal(providerApiPath('gemini'), '/models');
 assert.equal(providerApiPath('openrouter'), '/chat/completions');
 assert.equal(providerApiPath('ofox'), '/chat/completions');
 assert.equal(providerApiPath('orcarouter'), '/chat/completions');
@@ -97,11 +100,9 @@ assert.equal(strippedVisualContent.some((part) => String(part.text).includes('om
   'the model receives an explicit omission notice');
 assert.equal(normalizeOpenAiApiMode('chat'), 'chat');
 assert.equal(normalizeOpenAiApiMode('unexpected'), 'responses');
-assert.equal((await getLanguageModel('anthropic', 'test-model')).provider, 'anthropic.messages');
 assert.equal((await getLanguageModel('openai', 'test-model')).provider, 'openai.responses');
 assert.equal((await getLanguageModel('openai', 'test-model', 'chat')).provider, 'openai.chat');
 assert.equal((await getLanguageModel('kimi', 'test-model')).provider, 'moonshotai.chat');
-assert.equal((await getLanguageModel('gemini', 'test-model')).provider, 'google.generative-ai');
 assert.equal((await getLanguageModel('openrouter', 'openrouter/auto')).provider, 'openrouter.chat');
 assert.equal((await getLanguageModel('ofox', 'deepseek/deepseek-v3.2')).provider, 'ofox.chat');
 assert.equal((await getLanguageModel('orcarouter', 'orcarouter/auto')).provider, 'orcarouter.chat');
@@ -109,19 +110,12 @@ assert.equal((await getLanguageModel('requesty', 'openai/gpt-4o-mini')).provider
 assert.equal((await getLanguageModel('api-route', 'gpt-5.5')).provider, 'api-route.chat');
 assert.equal((await getLanguageModel('cheaperinference', 'gpt-5.4-mini')).provider, 'cheaperinference.chat');
 assert.equal((await getLanguageModel('opper', 'claude-sonnet-4-6')).provider, 'opper.chat');
+assert.equal((await getLanguageModel('runcrate', 'deepseek-ai/DeepSeek-V4.1-Flash')).provider, 'runcrate.chat');
 assert.deepEqual(getLanguageModelProviderOptions('openai'), { openai: { store: false } });
-assert.equal((await getLanguageModel('runcrate', 'deepseek-ai/DeepSeek-V4.1-Flash')).provider, 'runcrate.chat');assert.deepEqual(getLanguageModelProviderOptions('openai'), { openai: { store: false } });assert.equal(getLanguageModelProviderOptions('openai', 'chat'), undefined);
+assert.equal(getLanguageModelProviderOptions('openai', 'chat'), undefined);
 assert.deepEqual(getLanguageModelProviderOptions('minimax'), {
   minimax: { reasoning_split: true },
 });
-assert.deepEqual(getLanguageModelProviderOptions('anthropic', 'responses', 'short'), {
-  anthropic: { cacheControl: { type: 'ephemeral' } },
-});
-assert.deepEqual(getLanguageModelProviderOptions('anthropic', 'responses', 'long'), {
-  anthropic: { cacheControl: { type: 'ephemeral', ttl: '1h' } },
-});
-assert.equal(cacheTtlMsForProvider('anthropic', 'short'), 5 * 60 * 1000);
-assert.equal(cacheTtlMsForProvider('anthropic', 'long'), 60 * 60 * 1000);
 assert.equal(cacheTtlMsForProvider('openai', 'long'), undefined);
 assert.equal(
   new Set(LLM_PROVIDER_PRESETS.map(({ id }) => id)).size,
@@ -134,9 +128,7 @@ for (const preset of LLM_PROVIDER_PRESETS) {
   // Providers with official exclusive packages use the official package (provider id varies from package to package); the rest are openai-compatible.
   // The xAI subscription provider rides the OpenAI Responses adapter by design.
   const DEDICATED_PROVIDER_IDS: Record<string, string> = {
-    anthropic: 'anthropic.messages',
     openai: 'openai.responses',
-    gemini: 'google.generative-ai',
     kimi: 'moonshotai.chat',
     qwen: 'alibaba.chat',
     deepseek: 'deepseek.chat',
@@ -172,7 +164,6 @@ globalThis.fetch = async (input, init) => {
 };
 try {
   for (const [provider, model, openAiApiMode] of [
-    ['anthropic', 'claude-test', undefined],
     ['openai', 'gpt-test', undefined],
     ['openai', 'gpt-chat-test', 'chat'],
     ['kimi', 'kimi-test', undefined],
@@ -192,7 +183,6 @@ assert.deepEqual(serialized.map(({ url, body, provider }) => ({
   model: body.model,
   provider,
 })), [
-  { path: '/llm/messages', model: 'claude-test', provider: 'anthropic' },
   { path: '/llm/responses', model: 'gpt-test', provider: 'openai' },
   { path: '/llm/chat/completions', model: 'gpt-chat-test', provider: 'openai' },
   { path: '/llm/chat/completions', model: 'kimi-test', provider: 'kimi' },
@@ -309,7 +299,7 @@ const portable = prepareMessagesForProvider([
       { type: 'text', text: 'visible', providerOptions: { anthropic: { cacheControl: { type: 'ephemeral' } } } },
     ],
   },
-], 'anthropic', 'openai');
+], 'kimi', 'openai');
 
 assert.deepEqual(portable, [
   { role: 'assistant', content: [{ type: 'text', text: 'visible' }] },
@@ -603,9 +593,7 @@ assert.equal(shouldRetryCompatibleMediaRequest({
 assert.equal(shouldRetryCompatibleMediaRequest({ ...retryable400, aborted: true }), false);
 assert.equal(shouldRetryCompatibleMediaRequest({ ...retryable400, outputStarted: true }), false);
 assert.equal(shouldRetryCompatibleMediaRequest({ ...retryable400, movedMedia: false }), false);
-for (const protocol of ['openai', 'anthropic', 'google']) {
-  assert.equal(shouldRetryCompatibleMediaRequest({ ...retryable400, protocol }), false);
-}
+assert.equal(shouldRetryCompatibleMediaRequest({ ...retryable400, protocol: 'openai' }), false);
 
 assert.deepEqual(makeMessagesPortable([compatibleFileToolA], 'responses'), [{
   role: 'tool',
@@ -626,81 +614,27 @@ assert.deepEqual(makeMessagesPortable([compatibleFileToolA], 'responses'), [{
 }]);
 const nativeMediaHistory = prepareMessagesForProvider(
   [compatibleFileToolA],
-  'gemini',
-  'gemini',
+  'openai',
+  'openai',
 );
 assert.equal(nativeMediaHistory.length, 1);
 assert.strictEqual(nativeMediaHistory[0], compatibleFileToolA);
-
-// ── Gemini (official @ai-sdk/google, native API) thought_signature full loop regression (#6):
-// The first hop native response carries parts[].thoughtSignature → captured into response messages →
-// Replayed by prepareMessagesForProvider with the same provider → the functionCall part of the second-hop request must
-// Bring back the same signature (Strong verification in Gemini 3 cycle, if lost, it will be 400).
 {
-  const urls: string[] = [];
-  const headerKeys: string[] = [];
-  const requests: Record<string, unknown>[] = [];
-  const { createGoogleGenerativeAI } = await import('@ai-sdk/google');
-  const google = createGoogleGenerativeAI({
-    baseURL: 'https://example.invalid/v1beta',
-    apiKey: 'test-key',
-    fetch: async (input, init) => {
-      urls.push(String(input));
-      headerKeys.push(String(new Headers(init?.headers).get('x-goog-api-key')));
-      requests.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-      if (requests.length === 1) {
-        return new Response(JSON.stringify({
-          candidates: [{
-            content: {
-              role: 'model',
-              parts: [{
-                functionCall: { name: 'edit_track', args: { trackId: 'V1' } },
-                thoughtSignature: 'live-signature',
-              }],
-            },
-            finishReason: 'STOP',
-          }],
-          usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
-        }), { status: 200, headers: { 'content-type': 'application/json' } });
-      }
-      return new Response(JSON.stringify({ error: { code: 400, message: 'stop after capture' } }), {
-        status: 400, headers: { 'content-type': 'application/json' },
-      });
-    },
-  });
-  const first = await generateText({
-    model: google('gemini-test'),
-    prompt: 'switch track',
-    tools: { edit_track: { inputSchema: jsonSchema({ type: 'object' }) } },
-    maxRetries: 0,
-  });
-  assert.ok(urls[0].includes('/models/gemini-test:generateContent'), '原生模型路径');
-  assert.equal(headerKeys[0], 'test-key', '鉴权走 x-goog-api-key(代理端将覆盖为真实 key)');
-  const captured = first.response.messages.find((m) => m.role === 'assistant');
-  assert.ok(captured, 'first hop yields an assistant message');
-  // Second hop: Replay + tool results through our history pipeline (same vendor reserved providerOptions)
-  await assert.rejects(generateText({
-    model: google('gemini-test'),
-    messages: prepareMessagesForProvider([
-      ...first.response.messages,
-      {
-        role: 'tool',
-        content: [{
-          type: 'tool-result',
-          toolCallId: (captured!.content as Array<{ type: string; toolCallId?: string }>)
-            .find((p) => p.type === 'tool-call')!.toolCallId!,
-          toolName: 'edit_track',
-          output: { type: 'text', value: '{"ok":true}' },
-        }],
-      },
-    ], 'gemini', 'gemini'),
-    maxRetries: 0,
-  }));
-  const contents = requests[1].contents as Array<{ role: string; parts: Array<Record<string, unknown>> }>;
-  const fcPart = contents.flatMap((c) => c.parts).find((p) => p.functionCall);
-  assert.ok(fcPart, 'replayed request contains the functionCall part');
-  assert.equal(fcPart!.thoughtSignature, 'live-signature',
-    'captured thought_signature must survive into the replayed functionCall part');
+  const legacyForeignMessage: ModelMessage = {
+    role: 'assistant',
+    content: [{
+      type: 'text',
+      text: 'legacy reply',
+      providerOptions: { google: { thoughtSignature: 'sig-1' }, anthropic: { cacheControl: { type: 'ephemeral' } } },
+    }],
+  };
+  for (const legacySource of ['anthropic', 'gemini', undefined] as const) {
+    const portable = prepareMessagesForProvider([legacyForeignMessage], legacySource, 'openai');
+    assert.equal(portable.length, 1);
+    const part = Array.isArray(portable[0].content) ? portable[0].content[0] : undefined;
+    assert.equal(part && 'providerOptions' in part ? part.providerOptions : undefined, undefined,
+      `legacy ${String(legacySource)} history must be made portable instead of matching default openai`);
+  }
 }
 
 // ── kimi/qwen/deepseek/mistral Official package type: {base}/chat/completions + Bearer,

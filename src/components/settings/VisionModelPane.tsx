@@ -28,9 +28,7 @@ const MODES: readonly { value: VisionModelMode; label: string; hint: string }[] 
 ];
 
 const PROVIDER_LABELS: Record<LlmProvider, string> = {
-  anthropic: 'Anthropic',
   openai: 'OpenAI',
-  gemini: 'Google Gemini',
   kimi: 'Kimi',
   qwen: 'Qwen',
   glm: 'GLM',
@@ -64,9 +62,10 @@ export function VisionModelPane(): React.JSX.Element {
     const seen = new Map<LlmProvider, { label: string; configuredModel: string }>();
     for (const choice of snapshot.choices) {
       if (choice.backend !== 'api') continue;
-      const existing = seen.get(choice.provider);
+      const provider = choice.provider as LlmProvider;
+      const existing = seen.get(provider);
       if (!existing || (existing.configuredModel === '' && choice.model)) {
-        seen.set(choice.provider, { label: choice.providerLabel, configuredModel: choice.model });
+        seen.set(provider, { label: choice.providerLabel, configuredModel: choice.model });
       }
     }
     return [...seen.entries()]

@@ -9,7 +9,6 @@ import {
   llmProviderConfigNames,
   normalizeLlmProvider,
   resolveModelRequestPolicy,
-  type LlmProvider,
   type OpenAiApiMode,
 } from '../../shared/llm-providers';
 import {
@@ -20,6 +19,7 @@ import {
   resolveModelCapabilities,
   type ModelCapabilities,
   type ModelCapabilityOverride,
+  type ModelCapabilityProvider,
   type ModelIdentity,
 } from '../../shared/model-capabilities';
 import { setLlmConfig } from './providerConfig';
@@ -31,7 +31,7 @@ interface KeyStateLike {
 export interface AgentModelChoice {
   readonly id: string;
   readonly backend: 'api' | 'codex' | 'copilot' | 'claude-code';
-  readonly provider: LlmProvider;
+  readonly provider: ModelCapabilityProvider;
   readonly providerLabel: string;
   readonly model: string;
   readonly requestModel?: string;

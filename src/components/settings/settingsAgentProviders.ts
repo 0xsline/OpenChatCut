@@ -12,13 +12,7 @@ const llmPage = (preset: (typeof LLM_PROVIDER_PRESETS)[number]): SettingsVendorP
     key: `llm/${preset.id}`,
     vendor: preset.id as VendorId,
     title: preset.label,
-    note: preset.id === 'anthropic'
-      ? '内置 Agent 可使用 Anthropic API Key，也可以在下方「Anthropic · Claude Code」页用 Claude 订阅登录（无需 API Key）。'
-        + '独立运行的 Claude Code 会话也可以通过「外部 Agent 接入 (MCP)」驱动 OpenChatCut。'
-      : '每个厂商独立保存地址、密钥与模型。先测试连接，成功后可从接口返回的模型中选择。',
-    ...(preset.id === 'anthropic'
-      ? { noteAction: { label: '外部 Agent 接入 (MCP)', action: 'open-mcp-guide' } }
-      : {}),
+    note: '每个厂商独立保存地址、密钥与模型。先测试连接，成功后可从接口返回的模型中选择。',
     fields: [
       {
         name: names.baseUrl,
@@ -119,19 +113,21 @@ const XAI_OAUTH_PAGE: SettingsVendorPage = {
   }],
 };
 
-// Sponsored placement: OFox sits 4th in Agent 大脑 (Anthropic, OpenAI,
-// OpenAI · Codex, OFox), independent of its position in LLM_PROVIDER_PRESETS.
+// Sponsored placement: OFox sits right after OpenAI · Codex in Agent 大脑,
+// independent of its position in LLM_PROVIDER_PRESETS.
 const OFOX_PRESET = LLM_PROVIDER_PRESETS.find((preset) => preset.id === 'ofox');
-const AGENT_VENDOR_PAGES: readonly SettingsVendorPage[] = LLM_PROVIDER_PRESETS.flatMap((preset) => {
-  if (preset.id === 'xai-oauth') return [XAI_OAUTH_PAGE];
-  if (preset.id === 'ofox') return [];
-  const page = llmPage(preset);
-  if (preset.id === 'anthropic') return [page, CLAUDE_CODE_PAGE];
-  if (preset.id !== 'openai') return [page];
-  return OFOX_PRESET
-    ? [page, CODEX_PAGE, llmPage(OFOX_PRESET), COPILOT_PAGE]
-    : [page, CODEX_PAGE, COPILOT_PAGE];
-});
+const AGENT_VENDOR_PAGES: readonly SettingsVendorPage[] = [
+  CLAUDE_CODE_PAGE,
+  ...LLM_PROVIDER_PRESETS.flatMap((preset) => {
+    if (preset.id === 'xai-oauth') return [XAI_OAUTH_PAGE];
+    if (preset.id === 'ofox') return [];
+    const page = llmPage(preset);
+    if (preset.id !== 'openai') return [page];
+    return OFOX_PRESET
+      ? [page, CODEX_PAGE, llmPage(OFOX_PRESET), COPILOT_PAGE]
+      : [page, CODEX_PAGE, COPILOT_PAGE];
+  }),
+];
 
 const VISION_PAGE: SettingsVendorPage = {
   key: 'llm/vision', vendor: 'vision', title: '视觉理解', fields: [],

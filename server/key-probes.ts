@@ -17,7 +17,6 @@ import {
   LLM_PROVIDER_PRESETS,
   isLocalLlmProvider,
   llmProviderConfigNames,
-  protocolForProvider,
   type LlmProvider,
 } from '../shared/llm-providers.ts';
 import { versionedApiBaseUrl } from './plugins/media-provider-config.ts';
@@ -92,7 +91,6 @@ const base = (get: Get, name: KeyName, def: string): string => (get(name) || def
 const bearer = (key: string): Record<string, string> => ({ Authorization: `Bearer ${key}` });
 function llmProbe(provider: LlmProvider): ProbeDef {
   const names = llmProviderConfigNames(provider);
-  const protocol = protocolForProvider(provider);
   const apiKeyName = names.apiKey as KeyName;
   const baseUrlName = names.baseUrl as KeyName;
   const isLocal = isLocalLlmProvider(provider);
@@ -100,11 +98,7 @@ function llmProbe(provider: LlmProvider): ProbeDef {
     needs: isLocal ? [[]] : [[apiKeyName]],
     run: (get) => {
       const key = get(apiKeyName);
-      const headers = protocol === 'anthropic'
-        ? { 'x-api-key': key, 'anthropic-version': '2023-06-01' }
-        : protocol === 'google'
-          ? { 'x-goog-api-key': key }
-          : key ? bearer(key) : {};
+      const headers = key ? bearer(key) : {};
       const root = resolveLlmBaseUrl(provider, get(baseUrlName), AI_SDK_BASE_URL_FORMAT);
       return fetchWithProxy(`${root}/models`, { signal: t(), headers });
     },

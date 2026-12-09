@@ -4,11 +4,12 @@ import { filterSelectableModels } from './model-retirements.js';
 
 export const MODEL_CAPABILITY_OVERRIDES_KEY = 'AGENT_MODEL_CAPABILITY_OVERRIDES';
 export type ModelBackend = 'api' | 'codex' | 'copilot' | 'claude-code';
+export type ModelCapabilityProvider = LlmProvider | 'anthropic' | 'gemini';
 export type ModelCapabilitySource = 'catalog' | 'provider-fallback' | 'settings-override';
 
 export interface ModelIdentity {
   readonly backend: ModelBackend;
-  readonly provider: LlmProvider;
+  readonly provider: ModelCapabilityProvider;
   readonly modelId: string;
 }
 
@@ -60,7 +61,11 @@ const CAPABILITY_FIELDS = [
   'supportsImages', 'supportsReasoning', 'reasoningEfforts', 'defaultReasoningEffort',
 ] as const;
 const ALLOWED_FIELDS = new Set(['backend', 'provider', 'modelId', ...CAPABILITY_FIELDS]);
-const PROVIDERS = new Set<string>(LLM_PROVIDER_PRESETS.map((preset) => preset.id));
+const PROVIDERS = new Set<string>([
+  ...LLM_PROVIDER_PRESETS.map((preset) => preset.id),
+  'anthropic',
+  'gemini',
+]);
 // Fallback for models missing from the catalog. Grounded in the catalog
 // itself (569 entries at the time of writing): mean context ≈ 415k
 // (median 256k, only 4% ≤ 8k) and median output 65k — so the previous
@@ -80,19 +85,19 @@ const CLAUDE_CODE_BUILTIN_OVERRIDES: readonly ModelCapabilityOverride[] = [
   'claude-sonnet-5', 'claude-opus-5', 'claude-haiku-4-5',
 ].map((modelId) => ({
   backend: 'claude-code' as const,
-  provider: 'anthropic' as LlmProvider,
+  provider: 'anthropic' as const,
   modelId,
   maxOutputTokens: CLAUDE_CODE_MAX_OUTPUT_TOKENS,
 }));
 const catalogProviders = modelsDevCatalog.providers as unknown as Partial<
-  Record<LlmProvider, Readonly<Record<string, CatalogModel>>>
+  Record<ModelCapabilityProvider, Readonly<Record<string, CatalogModel>>>
 >;
 
 /** Subscription and gateway models reuse their known upstream catalog entries. */
-function catalogProviderId(provider: LlmProvider, modelId?: string): LlmProvider {
+function catalogProviderId(provider: ModelCapabilityProvider, modelId?: string): ModelCapabilityProvider {
   // Gateways with namespaced/custom ids resolve to the upstream provider that owns the model.
   if ((provider === 'cheaperinference' || provider === 'api-route' || provider === 'opper') && modelId) {
-    const providers = [copilotProviderForModel(modelId), ...Object.keys(catalogProviders) as LlmProvider[]];
+    const providers = [copilotProviderForModel(modelId), ...Object.keys(catalogProviders) as ModelCapabilityProvider[]];
     // Exact ids win over snapshot prefixes, including non-Copilot model families.
     return providers.find((id) => catalogProviders[id]?.[modelId])
       ?? providers.find((id) => Object.keys(catalogProviders[id] ?? {}).some((base) => modelId.startsWith(`${base}-`)))
@@ -136,7 +141,7 @@ function parseIdentity(value: Record<string, unknown>): ModelIdentity {
   })) {
     throw new Error('Invalid model capability model ID.');
   }
-  return { backend, provider: provider as LlmProvider, modelId };
+  return { backend, provider: provider as ModelCapabilityProvider, modelId };
 }
 
 function parseEfforts(value: unknown): readonly string[] | undefined {
@@ -345,7 +350,7 @@ export interface CopilotModelFacts {
  * each model id to its upstream provider keeps capability overrides and the
  * vision-model picker working the same way they do for the `api` backend.
  */
-export function copilotProviderForModel(modelId: string): LlmProvider {
+export function copilotProviderForModel(modelId: string): ModelCapabilityProvider {
   const id = modelId.toLowerCase();
   if (id.startsWith('claude')) return 'anthropic';
   if (id.startsWith('gemini')) return 'gemini';

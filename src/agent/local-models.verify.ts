@@ -21,7 +21,7 @@ import { MODEL, PROVIDER } from './providerConfig.ts';
 assert.equal(normalizeLlmProvider('ollama'), 'ollama');
 assert.equal(normalizeLlmProvider('lmstudio'), 'lmstudio');
 assert.equal(isLocalLlmProvider('ollama'), true);
-assert.equal(isLocalLlmProvider('anthropic'), false);
+assert.equal(isLocalLlmProvider('openai'), false);
 assert.equal(llmProviderPreset('ollama').baseUrl, 'http://localhost:11434/v1');
 assert.equal(llmProviderPreset('lmstudio').baseUrl, 'http://localhost:1234/v1');
 
@@ -58,8 +58,8 @@ assert.equal(vendorConfigured({
   models: { LLM_OLLAMA_MODEL: 'llama3.2' },
 }, ollamaPage), true);
 
-applyAgentModelStatus({ LLM_ANTHROPIC_API_KEY: { configured: true } }, {});
-assert.equal(getAgentModelSnapshot().choices[0]?.provider, 'anthropic');
+applyAgentModelStatus({ LLM_OPENAI_API_KEY: { configured: true } }, {});
+assert.equal(getAgentModelSnapshot().choices[0]?.provider, 'openai');
 
 let persistenceCalls = 0;
 const originalFetch = globalThis.fetch;
@@ -69,24 +69,24 @@ globalThis.fetch = (async () => {
 }) as typeof fetch;
 applyAgentModelStatus({
   LLM_OPENAI_API_KEY: { configured: true },
-  LLM_GEMINI_API_KEY: { configured: true },
+  LLM_KIMI_API_KEY: { configured: true },
 }, { LLM_PROVIDER: 'openai' });
 assert.equal(PROVIDER, 'openai', 'preferred configured provider synchronizes runtime fallback');
 assert.equal(MODEL, 'gpt-5', 'preferred configured model synchronizes runtime fallback');
-const gemini = getAgentModelSnapshot().choices.find((choice) => choice.provider === 'gemini');
-assert.ok(gemini);
-selectAgentModel(gemini.id);
-assert.equal(getAgentModelSnapshot().activeId, gemini.id);
-assert.equal(PROVIDER, 'gemini', 'manual API selection synchronizes runtime metadata');
+const kimi = getAgentModelSnapshot().choices.find((choice) => choice.provider === 'kimi');
+assert.ok(kimi);
+selectAgentModel(kimi.id);
+assert.equal(getAgentModelSnapshot().activeId, kimi.id);
+assert.equal(PROVIDER, 'kimi', 'manual API selection synchronizes runtime metadata');
 applyAgentModelStatus({
   LLM_OPENAI_API_KEY: { configured: true },
-  LLM_GEMINI_API_KEY: { configured: true },
+  LLM_KIMI_API_KEY: { configured: true },
 }, {
   LLM_PROVIDER: 'openai',
   [MODEL_CAPABILITY_OVERRIDES_KEY]: '[]',
 });
-assert.equal(getAgentModelSnapshot().activeId, gemini.id, 'override refresh preserves the active API model');
-assert.equal(PROVIDER, 'gemini', 'refresh synchronizes the preserved API model, not the preferred fallback');
+assert.equal(getAgentModelSnapshot().activeId, kimi.id, 'override refresh preserves the active API model');
+assert.equal(PROVIDER, 'kimi', 'refresh synchronizes the preserved API model, not the preferred fallback');
 assert.equal(persistenceCalls, 0, 'conversation model switching must not rewrite server settings');
 
 const signedInCodex = {
@@ -99,11 +99,11 @@ applyCodexAgentStatus(signedInCodex, 'gpt-5.4', 'high');
 const codex = getAgentModelSnapshot().choices.find((choice) => choice.backend === 'codex');
 assert.ok(codex);
 assert.equal(codex.reasoningEffort, 'high');
-assert.equal(getAgentModelSnapshot().activeId, gemini.id, 'adding Codex must not replace the active API model');
+assert.equal(getAgentModelSnapshot().activeId, kimi.id, 'adding Codex must not replace the active API model');
 selectAgentModel(codex.id);
 applyAgentModelStatus({
   LLM_OPENAI_API_KEY: { configured: true },
-  LLM_GEMINI_API_KEY: { configured: true },
+  LLM_KIMI_API_KEY: { configured: true },
 }, { LLM_PROVIDER: 'openai' });
 assert.equal(getAgentModelSnapshot().activeId, codex.id, 'key refresh must preserve an active Codex model');
 assert.equal(PROVIDER, 'openai', 'Codex-active refresh synchronizes a valid API fallback');

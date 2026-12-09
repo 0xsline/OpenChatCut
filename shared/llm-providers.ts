@@ -1,8 +1,7 @@
 import type { SharedV4ProviderOptions } from '@ai-sdk/provider';
 
-/** wire protocol the SERVER proxy speaks upstream: auth header + path family.
- * 'google' = Gemini native API (x-goog-api-key, /models/{id}:generateContent). */
-export type LlmProtocol = 'anthropic' | 'openai' | 'google' | 'openai-compatible';
+/** wire protocol the SERVER proxy speaks upstream: auth header + path family. */
+export type LlmProtocol = 'openai' | 'openai-compatible';
 export type OpenAiApiMode = 'responses' | 'chat';
 export const DEFAULT_OPENAI_API_MODE: OpenAiApiMode = 'responses';
 
@@ -16,25 +15,11 @@ interface LlmProviderPreset {
 
 export const LLM_PROVIDER_PRESETS = [
   {
-    id: 'anthropic',
-    label: 'Anthropic · Claude',
-    protocol: 'anthropic',
-    baseUrl: 'https://api.anthropic.com/v1',
-    defaultModel: 'claude-fable-5',
-  },
-  {
     id: 'openai',
     label: 'OpenAI',
     protocol: 'openai',
     baseUrl: 'https://api.openai.com/v1',
     defaultModel: 'gpt-5',
-  },
-  {
-    id: 'gemini',
-    label: 'Google · Gemini',
-    protocol: 'google',
-    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-    defaultModel: 'gemini-3.5-flash',
   },
   {
     id: 'kimi',
@@ -196,7 +181,7 @@ export const LLM_PROVIDER_PRESETS = [
 
 export type LlmProvider = (typeof LLM_PROVIDER_PRESETS)[number]['id'];
 
-export const DEFAULT_LLM_PROVIDER: LlmProvider = 'anthropic';
+export const DEFAULT_LLM_PROVIDER: LlmProvider = 'openai';
 
 export interface LlmProviderConfigNames {
   readonly apiKey: string;
@@ -208,6 +193,10 @@ export interface LlmProviderConfigNames {
 const PRESETS = new Map<string, (typeof LLM_PROVIDER_PRESETS)[number]>(
   LLM_PROVIDER_PRESETS.map((preset) => [preset.id, preset] as const),
 );
+
+export function isSupportedLlmProvider(value: unknown): value is LlmProvider {
+  return typeof value === 'string' && PRESETS.has(value.trim().toLowerCase());
+}
 
 export function normalizeLlmProvider(value: unknown): LlmProvider {
   const normalized = typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -259,7 +248,7 @@ export function normalizeOpenAiApiMode(value: unknown): OpenAiApiMode {
 export function resolveModelRequestPolicy(
   provider: unknown,
   openAiApiMode: unknown = DEFAULT_OPENAI_API_MODE,
-  cacheMode: 'short' | 'long' = 'short',
+  _cacheMode: 'short' | 'long' = 'short',
 ): {
   protocol: LlmProtocol;
   apiMode: OpenAiApiMode;
@@ -271,11 +260,7 @@ export function resolveModelRequestPolicy(
   // Subscription sessions only speak Responses, regardless of the global toggle.
   const apiMode = normalized === 'xai-oauth' ? 'responses' : normalizeOpenAiApiMode(openAiApiMode);
   let providerOptions: SharedV4ProviderOptions | undefined;
-  if (normalized === 'anthropic') {
-    providerOptions = { anthropic: { cacheControl: cacheMode === 'long'
-      ? { type: 'ephemeral', ttl: '1h' }
-      : { type: 'ephemeral' } } };
-  } else if (normalized === 'minimax') {
+  if (normalized === 'minimax') {
     providerOptions = { minimax: { reasoning_split: true } };
   } else if (normalized !== 'xai-oauth' && protocol === 'openai' && apiMode === 'responses') {
     providerOptions = { openai: { store: false } };
@@ -284,9 +269,7 @@ export function resolveModelRequestPolicy(
     protocol,
     apiMode,
     providerOptions,
-    cacheTtlMs: normalized === 'anthropic'
-      ? (cacheMode === 'long' ? 60 : 5) * 60 * 1000
-      : undefined,
+    cacheTtlMs: undefined,
   };
 }
 
@@ -295,8 +278,6 @@ export function providerApiPath(
   openAiApiMode: unknown = DEFAULT_OPENAI_API_MODE,
 ): string {
   const { protocol, apiMode } = resolveModelRequestPolicy(provider, openAiApiMode);
-  if (protocol === 'anthropic') return '/messages';
-  if (protocol === 'google') return '/models'; // Native API path according to model:/models/{id}:generateContent
   if (protocol === 'openai') {
     return apiMode === 'chat'
       ? '/chat/completions'

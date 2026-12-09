@@ -24,7 +24,7 @@ async function close(server: Server): Promise<void> {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
 
-assert.equal(resolveLlmBaseUrl('anthropic', ''), 'https://api.anthropic.com/v1');
+assert.equal(resolveLlmBaseUrl('openai', ''), 'https://api.openai.com/v1');
 assert.equal(resolveLlmBaseUrl('kimi', ''), 'https://api.moonshot.ai/v1');
 assert.equal(resolveLlmBaseUrl('qwen', ''), 'https://dashscope-us.aliyuncs.com/compatible-mode/v1');
 assert.equal(resolveLlmBaseUrl('glm', ''), 'https://open.bigmodel.cn/api/paas/v4');
@@ -36,24 +36,25 @@ assert.equal(resolveLlmBaseUrl('api-route', ''), 'https://global.api-route.com/v
 assert.equal(resolveLlmBaseUrl('requesty', 'https://router.eu.requesty.ai/v1'), 'https://router.eu.requesty.ai/v1');
 assert.equal(resolveLlmBaseUrl('cheaperinference', ''), 'https://api.cheaperinference.com/v1');
 assert.equal(resolveLlmBaseUrl('opper', ''), 'https://api.opper.ai/v3/compat');
-assert.equal(resolveLlmBaseUrl('runcrate', ''), 'https://api.runcrate.ai/v1');assert.equal(resolveLlmBaseUrl('gemini', ''), 'https://generativelanguage.googleapis.com/v1beta');
+assert.equal(resolveLlmBaseUrl('runcrate', ''), 'https://api.runcrate.ai/v1');
 assert.equal(resolveLlmBaseUrl('openai', 'https://api.openai.com', ''), 'https://api.openai.com/v1');
-assert.equal(resolveLlmBaseUrl('anthropic', 'https://relay.test/api', ''), 'https://relay.test/api/v1');
+assert.equal(resolveLlmBaseUrl('kimi', 'https://relay.test/api', ''), 'https://relay.test/api/v1');
 assert.equal(llmOperationPath('kimi'), '/chat/completions');
 assert.equal(llmOperationPath('orcarouter'), '/chat/completions');
 assert.equal(llmOperationPath('requesty'), '/chat/completions');
 assert.equal(llmOperationPath('api-route'), '/chat/completions');
 assert.equal(llmOperationPath('cheaperinference'), '/chat/completions');
 assert.equal(llmOperationPath('opper'), '/chat/completions');
+assert.equal(llmOperationPath('runcrate'), '/chat/completions');
 
-assert.equal(llmOperationPath('runcrate'), '/chat/completions');// ── llmHeaders: Inject upstream authentication according to the protocol (google=x-goog-api-key;anthropic=x-api-key; the rest Bearer) ──
+// ── llmHeaders: Inject upstream Bearer authentication ──
 {
   const { KEY_NAMES, seedKeystore } = await import('./keystore.ts');
   const { llmErrorMessage, llmHeaders } = await import('./plugins/llm-proxy.ts');
   seedKeystore({
     ...Object.fromEntries(KEY_NAMES.map((name) => [name, ''])),
-    LLM_PROVIDER: 'anthropic',
-    LLM_GEMINI_API_KEY: 'gk-1',
+    LLM_PROVIDER: 'openai',
+    LLM_KIMI_API_KEY: 'kk-1',
     LLM_MINIMAX_API_KEY: 'mk-1',
     LLM_ORCAROUTER_API_KEY: 'ork-1',
     LLM_REQUESTY_API_KEY: 'rqsty-1',
@@ -61,17 +62,22 @@ assert.equal(llmOperationPath('runcrate'), '/chat/completions');// ── llmHea
     LLM_CHEAPERINFERENCE_API_KEY: 'ci_live_1',
     LLM_OPPER_API_KEY: 'op-1',
     LLM_XAI_OAUTH_API_KEY: 'stale-oauth-token',
-    LLM_RUNCRATE_API_KEY: 'rc-1',    LLM_XAI_OAUTH_API_KEY: 'stale-oauth-token',    LLM_API_KEY: 'ak-1',
+    LLM_RUNCRATE_API_KEY: 'rc-1',
+    LLM_API_KEY: 'ak-1',
   } as Record<string, string>);
   const reqFor = (provider: string) => ({ headers: { 'x-openchatcut-provider': provider } } as never);
   assert.throws(() => llmProviderForRequest(reqFor('retired-provider')), /Unsupported LLM provider/);
+  assert.throws(() => llmProviderForRequest(reqFor('anthropic')), /Unsupported LLM provider/);
+  assert.throws(() => llmProviderForRequest(reqFor('gemini')), /Unsupported LLM provider/);
   for (const preset of LLM_PROVIDER_PRESETS) {
     assert.equal(llmProviderForRequest(reqFor(` ${preset.id.toUpperCase()} `)), preset.id);
   }
-  assert.equal(llmProviderForRequest(), 'anthropic');
-  assert.equal(llmProviderForRequest(reqFor('')), 'anthropic');
-  assert.equal(normalizeLlmProvider('retired-provider'), 'anthropic', 'settings fallback stays compatible');
-  assert.deepEqual(llmHeaders(reqFor('gemini')), { 'x-goog-api-key': 'gk-1' }, 'gemini 原生协议注入 x-goog-api-key');
+  assert.equal(llmProviderForRequest(), 'openai');
+  assert.equal(llmProviderForRequest(reqFor('')), 'openai');
+  assert.equal(normalizeLlmProvider('retired-provider'), 'openai', 'settings fallback stays compatible');
+  assert.equal(normalizeLlmProvider('anthropic'), 'openai', 'removed anthropic falls back to default');
+  assert.equal(normalizeLlmProvider('gemini'), 'openai', 'removed gemini falls back to default');
+  assert.deepEqual(llmHeaders(reqFor('kimi')), { authorization: 'Bearer kk-1' }, 'kimi Bearer');
   assert.deepEqual(llmHeaders(reqFor('minimax')), { authorization: 'Bearer mk-1' }, 'openai-compatible 厂商 Bearer');
   assert.deepEqual(llmHeaders(reqFor('orcarouter')), { authorization: 'Bearer ork-1' },
     'OrcaRouter 使用独立厂商 Key 和 OpenAI-compatible Bearer');
@@ -83,14 +89,21 @@ assert.equal(llmOperationPath('runcrate'), '/chat/completions');// ── llmHea
     'Cheaper Inference uses its own provider key as an OpenAI-compatible Bearer');
   assert.deepEqual(llmHeaders(reqFor('opper')), { authorization: 'Bearer op-1' },
     'Opper uses its own provider key as an OpenAI-compatible Bearer');
-  assert.deepEqual(llmHeaders(reqFor('anthropic')), { 'x-api-key': 'ak-1', 'anthropic-version': '2023-06-01' }, 'anthropic x-api-key(经遗留迁移)');
+  assert.deepEqual(llmHeaders(reqFor('openai')), { authorization: 'Bearer ak-1' }, 'openai Bearer(经遗留迁移)');
   assert.deepEqual(llmHeaders(reqFor('runcrate')), { authorization: 'Bearer rc-1' },
-    'Runcrate uses its own provider key as an OpenAI-compatible Bearer');  assert.deepEqual(llmHeaders(reqFor('anthropic')), { 'x-api-key': 'ak-1', 'anthropic-version': '2023-06-01' }, 'anthropic x-api-key(经遗留迁移)');  assert.deepEqual(llmHeaders(reqFor('xai-oauth')), {}, 'xAI OAuth 不回退到可能失效的持久化 token');
-  assert.match(llmErrorMessage(401, reqFor('gemini')), /Gemini.*设置.*API Key/, '认证错误给设置入口');
+    'Runcrate uses its own provider key as an OpenAI-compatible Bearer');
+  assert.deepEqual(llmHeaders(reqFor('xai-oauth')), {}, 'xAI OAuth 不回退到可能失效的持久化 token');
+  assert.match(llmErrorMessage(401, reqFor('kimi')), /Kimi.*设置.*API Key/, '认证错误给设置入口');
   assert.match(llmErrorMessage(429, reqFor('openai')), /额度不足.*稍后重试/, '限流错误给额度提示');
+  for (const legacy of ['anthropic', 'gemini'] as const) {
+    seedKeystore({ LLM_PROVIDER: legacy });
+    assert.equal(llmProviderForRequest(), 'openai', `legacy saved LLM_PROVIDER=${legacy} falls back to openai when request omits header`);
+    assert.throws(() => llmProviderForRequest(reqFor(legacy)), /Unsupported LLM provider/, `explicit ${legacy} header still rejected`);
+  }
+  seedKeystore({ LLM_PROVIDER: '' });
 }
 
-const switched = expandLlmProviderPatch(new Map([['LLM_PROVIDER', 'openai']]), 'anthropic');
+const switched = expandLlmProviderPatch(new Map([['LLM_PROVIDER', 'openai']]), 'kimi');
 assert.deepEqual(Object.fromEntries(switched), {
   LLM_PROVIDER: 'openai',
   LLM_MODEL: '',
@@ -100,7 +113,7 @@ const explicit = expandLlmProviderPatch(new Map([
   ['LLM_PROVIDER', 'openai'],
   ['LLM_MODEL', 'gpt-custom'],
   ['LLM_BASE_URL', 'https://relay.test/v2'],
-]), 'anthropic');
+]), 'kimi');
 assert.equal(explicit.get('LLM_MODEL'), 'gpt-custom');
 assert.equal(explicit.get('LLM_BASE_URL'), 'https://relay.test/v2');
 
@@ -148,7 +161,7 @@ const providerProxyPort = await listen(providerProxy);
 
 try {
   const { seedKeystore } = await import('./keystore.ts');
-  seedKeystore({ LLM_ANTHROPIC_BASE_URL: `http://127.0.0.1:${upstreamPort}/v1` });
+  seedKeystore({ LLM_OPENAI_BASE_URL: `http://127.0.0.1:${upstreamPort}/v1` });
   const unsupported = await fetch(`http://127.0.0.1:${providerProxyPort}/llm/messages`, {
     method: 'POST',
     headers: { 'x-openchatcut-provider': 'retired-provider' },

@@ -4,16 +4,17 @@ import { pauseInterruptedRun, safeRunError as safeError, settleRunFailure } from
 import {
   normalizeLlmProvider,
   resolveModelRequestPolicy,
-  type LlmProvider,
   type OpenAiApiMode,
 } from '../../shared/llm-providers';
 import {
   MODEL_CAPABILITY_OVERRIDES_KEY,
+  copilotProviderForModel,
   parseModelCapabilityOverrides,
   resolveCopilotModelCapabilities,
   resolveModelCapabilities,
   type ModelBackend,
   type ModelCapabilities,
+  type ModelCapabilityProvider,
 } from '../../shared/model-capabilities';
 import { getKey } from '../keystore';
 import {
@@ -96,7 +97,7 @@ export function serverRunBackend(value: unknown): ModelBackend {
  * first message (issue #81).
  */
 export function resolveServerRunCapabilities(
-  provider: LlmProvider,
+  provider: ModelCapabilityProvider,
   backend: ModelBackend,
   modelId: string,
 ): ModelCapabilities {
@@ -111,7 +112,7 @@ export function resolveServerRunCapabilities(
  * catalog; fall back to the catalog path when the runtime is unreachable.
  */
 async function resolveCopilotRunCapabilities(
-  provider: LlmProvider,
+  provider: ModelCapabilityProvider,
   modelId: string,
 ): Promise<ModelCapabilities> {
   const overrides = parseModelCapabilityOverrides(getKey(MODEL_CAPABILITY_OVERRIDES_KEY));
@@ -133,13 +134,20 @@ async function resolveCopilotRunCapabilities(
 }
 
 async function createExecutionPlan(run: ServerRun, input: ServerRunInput, deps: ExecuteRunDeps) {
-  const provider = normalizeLlmProvider(input.provider);
-  const apiMode = resolveModelRequestPolicy(provider, input.openAiApiMode, input.cacheMode).apiMode;
   const backend = serverRunBackend(input.backend);
+  const provider = normalizeLlmProvider(input.provider);
+  const capabilityProvider: ModelCapabilityProvider = backend === 'claude-code'
+    ? 'anthropic'
+    : backend === 'copilot'
+      ? copilotProviderForModel(input.model)
+      : backend === 'codex'
+        ? 'openai'
+        : provider;
+  const apiMode = resolveModelRequestPolicy(provider, input.openAiApiMode, input.cacheMode).apiMode;
   const requested = resolveServerRunToolCatalog(input.tools, run.askOnly);
   const capabilities = backend === 'copilot'
-    ? await resolveCopilotRunCapabilities(provider, input.model)
-    : resolveServerRunCapabilities(provider, backend, input.model);
+    ? await resolveCopilotRunCapabilities(capabilityProvider, input.model)
+    : resolveServerRunCapabilities(capabilityProvider, backend, input.model);
   const basePrompt = buildServerRunPrompt({
     ...input,
     projectId: run.projectId,

@@ -359,7 +359,7 @@ const portableActivation = prepareMessagesForProvider([{
       openchatcut: { activatedTools: ['web_crawl'] },
     },
   }],
-}], 'anthropic', 'openai');
+}], 'kimi', 'openai');
 assert.deepEqual(portableActivation, [{
   role: 'assistant',
   content: [{

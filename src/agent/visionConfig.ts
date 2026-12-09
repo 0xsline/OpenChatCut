@@ -9,6 +9,7 @@
 //   text into the main model's messages (only when the main model lacks
 //   image input — a vision-capable main model sees images natively).
 // - disabled: never bypass, regardless of the main model's capabilities.
+import { isSupportedLlmProvider } from '../../shared/llm-providers';
 import type { AgentModelChoice } from './model-selection';
 import type { LlmProvider, OpenAiApiMode } from './providerConfig';
 
@@ -35,16 +36,22 @@ const listeners = new Set<() => void>();
 
 let current: VisionModelConfig = readInitial();
 
+function parseVisionProvider(value: unknown): LlmProvider | null {
+  if (!isSupportedLlmProvider(value)) return null;
+  return value.trim().toLowerCase() as LlmProvider;
+}
+
 function readInitial(): VisionModelConfig {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { mode: 'follow' };
     const parsed = JSON.parse(raw) as Partial<VisionModelConfig>;
     const mode = MODES.includes(parsed.mode as VisionModelMode) ? (parsed.mode as VisionModelMode) : 'follow';
+    const provider = parseVisionProvider(parsed.provider);
     return {
       mode,
-      provider: typeof parsed.provider === 'string' ? (parsed.provider as LlmProvider) : null,
-      model: typeof parsed.model === 'string' && parsed.model ? parsed.model : null,
+      provider,
+      model: provider && typeof parsed.model === 'string' && parsed.model ? parsed.model : null,
       openAiApiMode: parsed.openAiApiMode === 'responses' ? 'responses' : null,
     };
   } catch {
@@ -61,10 +68,11 @@ export function getVisionModelConfig(): VisionModelConfig {
 }
 
 export function setVisionModelConfig(next: VisionModelConfig): void {
+  const provider = parseVisionProvider(next.provider);
   current = {
     mode: MODES.includes(next.mode) ? next.mode : 'follow',
-    provider: typeof next.provider === 'string' ? next.provider : null,
-    model: typeof next.model === 'string' && next.model ? next.model : null,
+    provider,
+    model: provider && typeof next.model === 'string' && next.model ? next.model : null,
     openAiApiMode: next.openAiApiMode === 'responses' ? 'responses' : null,
   };
   try {
@@ -92,6 +100,7 @@ export function resolveVisionModel(
   if (!active) return null;
   if (active.capabilities.supportsImages.value) return null;
   if (config.mode !== 'custom') return null;
-  if (!config.provider || !config.model) return null;
-  return { provider: config.provider, model: config.model, openAiApiMode: config.openAiApiMode ?? 'chat' };
+  const provider = parseVisionProvider(config.provider);
+  if (!provider || !config.model) return null;
+  return { provider, model: config.model, openAiApiMode: config.openAiApiMode ?? 'chat' };
 }

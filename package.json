@@ -102,7 +102,6 @@
   },
   "dependencies": {
     "@ai-sdk/alibaba": "^2.0.73",
-    "@ai-sdk/anthropic": "^4.0.85",
     "@ai-sdk/cartesia": "^3.0.60",
     "@ai-sdk/deepgram": "^3.1.36",
     "@ai-sdk/deepseek": "^3.0.70",

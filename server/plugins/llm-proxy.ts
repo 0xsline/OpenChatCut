@@ -2,9 +2,9 @@ import type { IncomingMessage } from 'node:http';
 import type { Plugin } from 'vite';
 import { getKey, type KeyName } from '../keystore.ts';
 import {
+  normalizeLlmProvider,
   requireLlmProvider,
   llmProviderPreset,
-  protocolForProvider,
   type LlmProvider,
 } from '../../shared/llm-providers.ts';
 import { resolveLlmProviderConfig } from '../llm-config.ts';
@@ -17,7 +17,10 @@ function keyReader(name: string): string {
 
 export function llmProviderForRequest(req?: IncomingMessage): LlmProvider {
   const requested = req?.headers['x-openchatcut-provider'];
-  return requireLlmProvider(requested === undefined ? getKey('LLM_PROVIDER') : requested);
+  if (requested === undefined || requested === '') {
+    return normalizeLlmProvider(getKey('LLM_PROVIDER'));
+  }
+  return requireLlmProvider(requested);
 }
 
 export function llmTarget(req?: IncomingMessage): string {
@@ -33,9 +36,6 @@ export function llmHeaders(req?: IncomingMessage): Record<string, string> {
     return token ? { authorization: `Bearer ${token}` } : {};
   }
   if (!config.apiKey) return {};
-  const protocol = protocolForProvider(config.provider);
-  if (protocol === 'anthropic') return { 'x-api-key': config.apiKey, 'anthropic-version': '2023-06-01' };
-  if (protocol === 'google') return { 'x-goog-api-key': config.apiKey };
   return { authorization: `Bearer ${config.apiKey}` };
 }
 

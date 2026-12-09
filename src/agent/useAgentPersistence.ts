@@ -22,7 +22,7 @@ import {
   currentAgentSessionGeneration,
 } from '../persist/agentSessionGeneration';
 import { normalizeLlmMessages, prepareMessagesForProvider } from './messages';
-import { normalizeLlmProvider, PROVIDER } from './providerConfig';
+import { PROVIDER } from './providerConfig';
 import { ensureAgentRetryMetadata, initialAgentMessages, type DisplayMessage } from './agent-session';
 import { isProposalStale, type Proposal } from './proposal';
 import { parseAgentChangeLog } from './changeLog';
@@ -278,8 +278,7 @@ export async function hydrateAgentSession(
   state.setMessages(saved ? ensureAgentRetryMetadata(saved.messages as DisplayMessage[]) : []);
   state.setChangeLog(parseAgentChangeLog(saved?.changeLog));
   if (saved) {
-    const source = normalizeLlmProvider(saved.llmProvider ?? 'anthropic');
-    state.llmRef.current = prepareMessagesForProvider(normalizeLlmMessages(saved.llm), source, PROVIDER);
+    state.llmRef.current = prepareMessagesForProvider(normalizeLlmMessages(saved.llm), saved.llmProvider, PROVIDER);
   } else {
     state.llmRef.current = initialAgentMessages();
   }

@@ -6,7 +6,7 @@ import {
 } from '../../shared/llm-providers';
 import { resolveLlmProviderConfig } from '../llm-config';
 import { getKey, type KeyName } from '../keystore';
-import { copilotProviderForModel } from '../../shared/model-capabilities';
+import { copilotProviderForModel, type ModelCapabilityProvider } from '../../shared/model-capabilities';
 import { serverRunBackend, type ServerRunInput } from './executor';
 import type { ValidatedCreateInput } from './request';
 import { digestValue } from './store-values';
@@ -23,16 +23,21 @@ export function resolveRunExecution(
   const backend = serverRunBackend(body.backend);
   const readKey = (name: string): string => getKey(name as KeyName);
   const config = backend === 'codex'
-    ? { provider: 'openai', model: '' }
+    ? { provider: 'openai' as const, model: '' }
     : backend === 'claude-code'
-      ? { provider: 'anthropic', model: '' }
+      ? { provider: 'anthropic' as const, model: '' }
       : backend === 'copilot'
         ? { provider: copilotProviderForModel(requestedModel), model: '' }
-        : resolveLlmProviderConfig(requireLlmProvider(
-          provider === undefined || provider === null || provider === '' ? getKey('LLM_PROVIDER') : provider,
-        ), readKey);
-  const effectiveProvider = normalizeLlmProvider(config.provider);
-  const effectiveModel = backend === 'copilot'
+        : resolveLlmProviderConfig(
+          provider === undefined || provider === null || provider === ''
+            ? normalizeLlmProvider(getKey('LLM_PROVIDER'))
+            : requireLlmProvider(provider),
+          readKey,
+        );
+  const effectiveProvider: ModelCapabilityProvider = backend === 'api'
+    ? normalizeLlmProvider(config.provider)
+    : config.provider;
+  const effectiveModel = backend === 'copilot' || backend === 'claude-code'
     ? requestedModel
     : requestedModel || config.model || defaultModelForProvider(effectiveProvider);
   const openAiApiMode = resolveModelRequestPolicy(effectiveProvider, body.openAiApiMode).apiMode;
