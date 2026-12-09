@@ -398,4 +398,7 @@ export default {
   '边框阴影': 'Border shadow',
   '边框颜色': 'Border color',
   '预览画布片段变换': 'Preview canvas clip transform',
+  '源区间': 'Source range',
+  '编辑词流区间': 'Edited word-stream range',
+  '已到达编辑词流边界': 'Reached the edited word-stream boundary',
 } as Record<string, string>;
