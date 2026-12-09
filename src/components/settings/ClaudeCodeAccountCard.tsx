@@ -43,11 +43,26 @@ function StatusSummary({ state, controller }: {
   const t = useT();
   const status = controller.status;
   const copy: Record<AccountState, readonly [string, string]> = {
-    loading: [t('正在检查 Claude Code CLI…'), t('正在读取本机 Claude Code 运行时状态。')],
-    missing: [t('未检测到 Claude Code CLI'), t('请先安装官方 Claude Code CLI，然后刷新状态。')],
-    'signed-out': [t('尚未登录 Claude'), t('在终端完成登录后点击“重新检测”。')],
-    'signed-in': [t('已登录 Claude'), t('凭据与续期均由 Claude Code CLI 管理。')],
-    error: [t('Claude Code 暂时不可用'), controller.error ?? status?.error ?? t('请刷新后重试。')],
+    loading: [
+      t('Checking Claude Agent SDK…'),
+      t('Checking the local Claude Agent SDK runtime and sign-in status.'),
+    ],
+    missing: [
+      t('Runtime unavailable'),
+      t('The bundled Claude Agent SDK runtime could not be loaded and no local claude binary was found. Reinstall OpenChatCut or install Claude Code locally, then click Recheck.'),
+    ],
+    'signed-out': [
+      t('Signed out'),
+      t('Run the command below in your terminal to sign in locally, then click Recheck. OpenChatCut never reads or stores your credentials.'),
+    ],
+    'signed-in': [
+      t('Signed in'),
+      t('Connected through the official Claude Agent SDK. Credentials and token renewal stay local.'),
+    ],
+    error: [
+      t('Connection error'),
+      controller.error ?? status?.error ?? t('Could not verify Claude Agent SDK status. Make sure the local service is running, then click Recheck.'),
+    ],
   };
   const [title, detail] = copy[state];
   const tone = state === 'signed-in' ? theme.success
@@ -60,7 +75,9 @@ function StatusSummary({ state, controller }: {
         <div style={summaryDetail}>{detail}</div>
         {state === 'signed-in' && status?.account && <AccountMetadata status={status} />}
       </div>
-      {status?.installed && status.version && <span style={versionTag}>{t('Claude Code CLI {version}', { version: status.version })}</span>}
+      {status?.installed && status.version && (
+        <span style={versionTag}>{t('Claude Agent SDK {version}', { version: status.version })}</span>
+      )}
     </div>
   );
 }
@@ -72,7 +89,7 @@ function AccountMetadata({ status }: { status: ClaudeCodeAgentStatus }) {
   return (
     <div style={metadata}>
       {account.email && <span title={account.email}>{account.email}</span>}
-      {account.subscriptionType && <span>{t('套餐：{plan}', { plan: account.subscriptionType })}</span>}
+      {account.subscriptionType && <span>{t('Plan: {plan}', { plan: account.subscriptionType })}</span>}
     </div>
   );
 }
@@ -81,8 +98,7 @@ function SignInCommands() {
   const t = useT();
   return (
     <div style={loginDetails}>
-      <ValueRow label={t('登录')} value="claude auth login" prominent />
-      <ValueRow label={t('长期令牌')} value="claude setup-token" prominent />
+      <ValueRow label={t('Sign in')} value="claude auth login" prominent />
     </div>
   );
 }
@@ -107,14 +123,20 @@ function ActionRow({ state, controller, onLoadModels }: {
   if (state === 'signed-in') {
     return (
       <div style={actions}>
-        <ActionButton primary disabled={busy} onClick={onLoadModels}>{controller.modelBusy ? t('读取中…') : t('读取模型')}</ActionButton>
-        <ActionButton disabled={busy} onClick={() => { void controller.refresh(); }}>{controller.loading ? t('刷新中…') : t('重新检测')}</ActionButton>
+        <ActionButton primary disabled={busy} onClick={onLoadModels}>
+          {controller.modelBusy ? t('Loading models…') : t('Load models')}
+        </ActionButton>
+        <ActionButton disabled={busy} onClick={() => { void controller.refresh(); }}>
+          {controller.loading ? t('Checking…') : t('Recheck')}
+        </ActionButton>
       </div>
     );
   }
   return (
     <div style={actions}>
-      <ActionButton disabled={busy} onClick={() => { void controller.refresh(); }}>{controller.loading ? t('刷新中…') : t('重新检测')}</ActionButton>
+      <ActionButton disabled={busy} onClick={() => { void controller.refresh(); }}>
+        {controller.loading ? t('Checking…') : t('Recheck')}
+      </ActionButton>
     </div>
   );
 }
@@ -148,9 +170,14 @@ function CopyButton({ value }: { value: string }) {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setState('idle'), COPY_FEEDBACK_MS);
   };
-  const label = state === 'copied' ? t('已复制') : state === 'failed' ? t('复制失败') : t('复制');
+  const label = state === 'copied' ? t('Copied') : state === 'failed' ? t('Copy failed') : t('Copy');
+  const ariaLabel = state === 'copied'
+    ? t('Copied {command}', { command: value })
+    : state === 'failed'
+      ? t('Failed to copy {command}', { command: value })
+      : t('Copy {command}', { command: value });
   return (
-    <button type="button" onClick={() => { void copy(); }} title={label} aria-label={label} style={copyButton}>
+    <button type="button" onClick={() => { void copy(); }} title={ariaLabel} aria-label={ariaLabel} style={copyButton}>
       <Icon name={state === 'copied' ? 'check' : 'copy'} size={11} />
       {label}
     </button>
@@ -167,7 +194,7 @@ const summaryTitle: React.CSSProperties = { color: theme.text, fontSize: 12, fon
 const summaryDetail: React.CSSProperties = { marginTop: 2, color: theme.textDim, fontSize: 10.5, lineHeight: 1.45 };
 const versionTag: React.CSSProperties = {
   flex: '0 0 auto', padding: '1px 5px', border: `0.5px solid ${theme.border}`,
-  borderRadius: 4, color: theme.textDim, fontSize: 9.5,
+  borderRadius: 4, color: theme.textDim, fontSize: 9.5, fontVariantNumeric: 'tabular-nums',
 };
 const metadata: React.CSSProperties = {
   display: 'flex', flexWrap: 'wrap', gap: '2px 9px', marginTop: 5, color: theme.textMuted,

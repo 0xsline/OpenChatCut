@@ -88,15 +88,15 @@ const COPILOT_PAGE: SettingsVendorPage = {
 const CLAUDE_CODE_PAGE: SettingsVendorPage = {
   key: 'llm/claude-code',
   vendor: 'anthropic',
-  title: 'Anthropic · Claude Code',
+  title: 'Anthropic Claude (Agent SDK)',
   connection: 'claude-code',
-  note: '使用 Claude 订阅登录，由官方 Claude Code CLI 管理凭据、续期与退出，OpenChatCut 不会读取或显示 OAuth 凭据。'
-    + '在终端运行 claude auth login（或 claude setup-token 获取长期令牌）完成登录后，点击“重新检测”。',
+  note: 'Powered by the official Claude Agent SDK (@anthropic-ai/claude-agent-sdk). '
+    + 'Authentication stays local via claude auth login; OpenChatCut never reads, stores, or displays your credentials or OAuth tokens.',
   fields: [
     {
-      name: 'CLAUDE_CODE_MODEL', label: 'Claude Code 模型', kind: 'text',
-      defaultLabel: 'Claude Code 默认模型', discoverableModel: true,
-      note: '登录后可从可用模型中选择，也可以手动填写别名（如 sonnet / opus / haiku）。',
+      name: 'CLAUDE_CODE_MODEL', label: 'Claude model', kind: 'text',
+      defaultLabel: 'Claude default model', discoverableModel: true,
+      note: 'After signing in, choose from models discovered by the Claude Agent SDK or enter a model alias manually (e.g. sonnet, opus, haiku).',
     },
   ],
 };

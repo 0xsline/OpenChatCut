@@ -28,6 +28,8 @@ export interface ClaudeCodeSettingsController {
   readonly discoverModels: () => Promise<readonly ClaudeCodeAgentModel[]>;
 }
 
+const EMPTY_MODELS: readonly ClaudeCodeAgentModel[] = [];
+
 function useMountedRef(): RefObject<boolean> {
   const mounted = useRef(false);
   useEffect(() => {
@@ -39,17 +41,21 @@ function useMountedRef(): RefObject<boolean> {
 
 function useClaudeCodeStatusControl(): RemoteStatusControl {
   const mounted = useMountedRef();
+  const requestGeneration = useRef(0);
   const [state, setState] = useState<RemoteStatusState>({ status: null, loading: true, error: null });
   const refresh = useCallback(async (silent = false): Promise<ClaudeCodeAgentStatus | null> => {
+    const generation = ++requestGeneration.current;
     if (!silent) setState((current) => ({ ...current, loading: true, error: null }));
     try {
       const status = await fetchClaudeCodeStatus();
+      if (generation !== requestGeneration.current) return null;
       if (mounted.current) setState({ status, loading: false, error: null });
       return status;
     } catch {
-      if (mounted.current) {
+      if (generation === requestGeneration.current && mounted.current) {
         setState((current) => ({
-          ...current, loading: false, error: t('无法连接 Claude Code 服务，请确认开发服务正在运行。'),
+          ...current, loading: false,
+          error: t('Could not reach the Claude Agent SDK service. Make sure the local service is running, then click Recheck.'),
         }));
       }
       return null;
@@ -63,14 +69,14 @@ function useClaudeCodeModels(autoDiscover: boolean) {
   const mounted = useMountedRef();
   const autoStarted = useRef(false);
   const requestGeneration = useRef(0);
-  const [models, setModels] = useState<readonly ClaudeCodeAgentModel[]>([]);
+  const [models, setModels] = useState<readonly ClaudeCodeAgentModel[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const reset = useCallback((): void => {
     requestGeneration.current += 1;
     autoStarted.current = false;
     if (!mounted.current) return;
-    setModels([]);
+    setModels(null);
     setBusy(false);
     setError(null);
   }, [mounted]);
@@ -81,14 +87,18 @@ function useClaudeCodeModels(autoDiscover: boolean) {
       const response = await fetchClaudeCodeModels();
       if (generation !== requestGeneration.current) return [];
       if (response.error) {
-        if (mounted.current) setError(t('读取模型失败：{message}', { message: response.error }));
+        if (mounted.current) {
+          setModels(EMPTY_MODELS);
+          setError(t('Failed to load models: {message}', { message: response.error }));
+        }
         return [];
       }
       if (mounted.current) setModels(response.models);
       return response.models;
     } catch {
       if (generation === requestGeneration.current && mounted.current) {
-        setError(t('无法读取 Claude Code 模型，请稍后重试。'));
+        setModels(EMPTY_MODELS);
+        setError(t('Could not load Claude models. Please try again.'));
       }
       return [];
     } finally {
@@ -109,19 +119,21 @@ function useClaudeCodeModels(autoDiscover: boolean) {
 
 export function useClaudeCodeSettings(savedModel?: string): ClaudeCodeSettingsController {
   const remote = useClaudeCodeStatusControl();
-  const models = useClaudeCodeModels(remote.state.status?.account?.loggedIn === true);
+  const isSignedIn = remote.state.status?.installed === true
+    && remote.state.status.account?.loggedIn === true;
+  const models = useClaudeCodeModels(isSignedIn);
   useEffect(() => {
-    if (remote.state.status) {
-      applyClaudeCodeAgentStatus(remote.state.status, savedModel, models.models);
-    }
-  }, [models.models, remote.state.status, savedModel]);
+    if (!remote.state.status) return;
+    const discovered = isSignedIn ? (models.models ?? undefined) : EMPTY_MODELS;
+    applyClaudeCodeAgentStatus(remote.state.status, savedModel, discovered);
+  }, [isSignedIn, models.models, remote.state.status, savedModel]);
   return {
     status: remote.state.status,
     loading: remote.state.loading,
     error: remote.state.error,
     modelBusy: models.busy,
     modelError: models.error,
-    models: models.models,
+    models: models.models ?? EMPTY_MODELS,
     refresh: remote.refresh,
     discoverModels: models.discoverModels,
   };

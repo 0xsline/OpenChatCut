@@ -160,7 +160,6 @@ export default {
   'Key 同时用于音效生成（submit_sound）。': 'The key is also used for sound-effect generation (submit_sound).',
   '按成片生成：把渲染好的视频交给 Sonilo，配乐跟着画面节奏走（可选一句风格提示，不填也行）。配乐自带授权、可商用（以条款为准）；每条音轨附 license_id 留档。同一个 Key 也用于按成片生成音效（submit_sound，免版税）。':
     'Generates from the finished cut: hand Sonilo the rendered video and the music follows its pacing (one optional style hint; works without one). Music is licensed, safe for commercial use (terms apply); each track comes with a license_id record. The same key also powers video-matched sound effects (submit_sound, royalty-free).',
-  '可直接使用 Anthropic 官方 API Key；如使用兼容服务，再修改 Base URL 和模型。': 'Use an official Anthropic API key directly, or change the Base URL and model for a compatible service.',
   '默认使用 Claude Fable 5；自定义兼容地址时，也可填写该服务支持的模型 ID。': 'Claude Fable 5 is the default. With a compatible endpoint, enter any model ID supported by that service.',
   '每个厂商独立保存地址、密钥与模型。先测试连接，成功后可从接口返回的模型中选择。': 'Each provider keeps its own endpoint, key, and model. Test the connection, then choose from the models returned by that API.',
   '填写完整 API 前缀；可使用官方地址、自建网关或兼容中转。': 'Enter the complete API prefix. You can use the official endpoint, your own gateway, or a compatible relay.',
@@ -297,31 +296,9 @@ export default {
   'Codex 返回了无效的登录地址。': 'Codex returned an invalid sign-in URL.',
   'Codex 返回了无效的验证地址。': 'Codex returned an invalid verification URL.',
   '复制失败': 'Copy failed',
-  // ── Claude Code account (TODO: not yet translated for it/ru/zh locales) ──
-  '内置 Agent 可使用 Anthropic API Key，也可以在下方「Anthropic · Claude Code」页用 Claude 订阅登录（无需 API Key）。独立运行的 Claude Code 会话也可以通过「外部 Agent 接入 (MCP)」驱动 OpenChatCut。':
-    'The built-in Agent can use an Anthropic API key, or sign in with a Claude subscription on the “Anthropic · Claude Code” page below (no API key needed). A standalone Claude Code session can also drive OpenChatCut through “External agents (MCP)”.',
-  '使用 Claude 订阅登录，由官方 Claude Code CLI 管理凭据、续期与退出，OpenChatCut 不会读取或显示 OAuth 凭据。在终端运行 claude auth login（或 claude setup-token 获取长期令牌）完成登录后，点击“重新检测”。':
-    'Sign in with a Claude subscription. The official Claude Code CLI manages credentials, renewal, and logout; OpenChatCut never reads or displays OAuth credentials. Run claude auth login (or claude setup-token for a long-lived token) in a terminal, then click “Recheck”.',
-  'Claude Code 模型': 'Claude Code model',
-  'Claude Code 默认模型': 'Claude Code default model',
-  '登录后可从可用模型中选择，也可以手动填写别名（如 sonnet / opus / haiku）。':
-    'After signing in, choose from the available models or enter an alias manually (e.g. sonnet / opus / haiku).',
-  '正在检查 Claude Code CLI…': 'Checking Claude Code CLI…',
-  '正在读取本机 Claude Code 运行时状态。': 'Reading the local Claude Code runtime status.',
-  '未检测到 Claude Code CLI': 'Claude Code CLI was not found',
-  '请先安装官方 Claude Code CLI，然后刷新状态。': 'Install the official Claude Code CLI, then refresh the status.',
-  '尚未登录 Claude': 'Not signed in to Claude',
-  '在终端完成登录后点击“重新检测”。': 'After signing in from a terminal, click “Recheck”.',
-  '已登录 Claude': 'Signed in to Claude',
-  '凭据与续期均由 Claude Code CLI 管理。': 'Credentials and renewal are managed by the Claude Code CLI.',
-  'Claude Code 暂时不可用': 'Claude Code is temporarily unavailable',
-  'Claude Code CLI {version}': 'Claude Code CLI {version}',
-  '无法连接 Claude Code 服务，请确认开发服务正在运行。':
-    'Could not reach the Claude Code service. Make sure the development server is running.',
-  '无法读取 Claude Code 模型，请稍后重试。': 'Could not load Claude Code models. Please try again.',
+  // ── Shared account actions ──
   '重新检测': 'Recheck',
   '登录': 'Sign in',
-  '长期令牌': 'Long-lived token',
   // ──Provider page status/test connection/field rendering──
   '已配置': 'Configured',
   '未配置': 'Not configured',
