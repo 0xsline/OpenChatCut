@@ -17,9 +17,7 @@ import { setAutoTranscribeIngest } from '../../transcript/provider';
 import { FieldRow, ON, VendorPane, WARN, type FieldCtx } from './settingsVendorPane';
 import { useCodexSettings } from './useCodexSettings';
 import { useClaudeCodeSettings } from './useClaudeCodeSettings';
-import type { CodexAgentStatus } from '../../../shared/codex-agent';
-import type { CopilotAgentStatus } from '../../../shared/copilot-agent';
-import type { ClaudeCodeAgentStatus } from '../../../shared/claude-code-agent';
+import { useAntigravitySettings } from './useAntigravitySettings';
 import { useCopilotSettings } from './useCopilotSettings';
 import { stageFieldValue } from './codexReasoning';
 import { SettingsVersionControl } from './SettingsVersionControl';
@@ -246,6 +244,10 @@ function useFieldContext(
   );
   const copilot = useCopilotSettings(copilotEnabled);
   const claudeCode = useClaudeCodeSettings(modelValue(status, 'CLAUDE_CODE_MODEL'));
+  const antigravity = useAntigravitySettings(
+    modelValue(status, 'ANTIGRAVITY_MODEL'),
+    modelValue(status, 'ANTIGRAVITY_REASONING_EFFORT'),
+  );
   const onStage = (field: SettingsField, raw: string): void => {
     const staged = stageFieldValue(values, field, raw, status, codex.models, autoClearedEffort);
     setValues(staged.values);
@@ -257,7 +259,7 @@ function useFieldContext(
     }
   }, [values]);
   const onToggleClear = (field: SettingsField): void => {
-    if (field.name === 'CODEX_MODEL' || field.name === 'CLAUDE_CODE_MODEL') {
+    if (field.name === 'CODEX_MODEL' || field.name === 'CLAUDE_CODE_MODEL' || field.name === 'ANTIGRAVITY_MODEL') {
       onStage(field, values[field.name] === '' ? modelValue(status, field.name) : '');
       return;
     }
@@ -266,7 +268,7 @@ function useFieldContext(
       : { ...previous, [field.name]: '' });
   };
   return {
-    status, values, reveal, onStage, onToggleClear, modelOptions, codex, copilot, claudeCode,
+    status, values, reveal, onStage, onToggleClear, modelOptions, codex, copilot, claudeCode, antigravity,
     refreshStatus, openPage,
     onModelsDiscovered: (name, models) => {
       setModelOptions((previous) => ({ ...previous, [name]: [...new Set(models)] }));
@@ -317,10 +319,6 @@ export function SettingsDialog({ onClose, initialVendor }: { onClose: () => void
 
   const updateAction = resolveUpstreamUpdateAction(updateState, hasDesktopUpdateSupport());
 
-  const codexStatus = ctx.codex.status;
-  const copilotStatus = ctx.copilot.status;
-  const claudeCodeStatus = ctx.claudeCode.status;
-
   const shownError = error ?? loadError;
   const message = shownError ? { text: shownError, color: WARN }
     : warn ? { text: warn, color: theme.gold }
@@ -345,9 +343,7 @@ export function SettingsDialog({ onClose, initialVendor }: { onClose: () => void
           </div>
         </header>
         <div style={bodyRow}>
-          <CapabilityTree status={status} codexStatus={codexStatus} copilotStatus={copilotStatus}
-            claudeCodeStatus={claudeCodeStatus}
-            activeGroup={group.key} onSelect={selectGroup} />
+          <CapabilityTree ctx={ctx} activeGroup={group.key} onSelect={selectGroup} />
           <VendorList group={group} activeVendor={page.key} onSelectVendor={selectVendor} ctx={ctx} />
           <VendorPane page={page} hint={group.hint} ctx={ctx} />
         </div>
@@ -360,13 +356,8 @@ export function SettingsDialog({ onClose, initialVendor }: { onClose: () => void
 
 // ── Left column (categories can be folded → capabilities can be selected) ──────────────────────────────────────
 
-function CapabilityTree({
-  status, codexStatus, copilotStatus, claudeCodeStatus, activeGroup, onSelect,
-}: {
-  status: KeyStatusResponse | null; codexStatus: CodexAgentStatus | null;
-  copilotStatus: CopilotAgentStatus | null;
-  claudeCodeStatus: ClaudeCodeAgentStatus | null;
-  activeGroup: string; onSelect: (key: string) => void;
+function CapabilityTree({ ctx, activeGroup, onSelect }: {
+  ctx: FieldCtx; activeGroup: string; onSelect: (key: string) => void;
 }) {
   const t = useT();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -380,8 +371,7 @@ function CapabilityTree({
     <nav style={sidebar}>
       <div style={treeScroll}>
         {SETTINGS_CATEGORIES.map((cat) => (
-          <TreeCategory key={cat.key} category={cat} status={status} codexStatus={codexStatus}
-            copilotStatus={copilotStatus} claudeCodeStatus={claudeCodeStatus}
+          <TreeCategory key={cat.key} category={cat} ctx={ctx}
             open={!collapsed.has(cat.key)} activeGroup={activeGroup}
             onToggle={() => toggle(cat.key)} onSelect={onSelect} />
         ))}
@@ -394,17 +384,15 @@ function CapabilityTree({
 }
 
 interface TreeCategoryProps {
-  category: SettingsCategory; status: KeyStatusResponse | null; codexStatus: CodexAgentStatus | null;
-  copilotStatus: CopilotAgentStatus | null;
-  claudeCodeStatus: ClaudeCodeAgentStatus | null;
+  category: SettingsCategory; ctx: FieldCtx;
   open: boolean; activeGroup: string; onToggle: () => void; onSelect: (key: string) => void;
 }
 
-function TreeCategory({
-  category, status, codexStatus, copilotStatus, claudeCodeStatus, open, activeGroup, onToggle, onSelect,
-}: TreeCategoryProps) {
+function TreeCategory({ category, ctx, open, activeGroup, onToggle, onSelect }: TreeCategoryProps) {
   const t = useT();
-  const { done, total } = categoryGroupStats(status, category, codexStatus, copilotStatus, claudeCodeStatus);
+  const { done, total } = categoryGroupStats(
+    ctx.status, category, ctx.codex.status, ctx.copilot.status, ctx.claudeCode.status, ctx.antigravity.status,
+  );
   return (
     <div>
       <button type="button" onClick={onToggle} title={open ? t('收起') : t('展开')} style={catRow}>
@@ -419,7 +407,9 @@ function TreeCategory({
       </button>
       {open && category.groups.map((g) => (
         <GroupRow key={g.key} title={g.title}
-          on={groupConfigured(status, g, codexStatus, copilotStatus, claudeCodeStatus)}
+          on={groupConfigured(
+            ctx.status, g, ctx.codex.status, ctx.copilot.status, ctx.claudeCode.status, ctx.antigravity.status,
+          )}
           active={g.key === activeGroup} onSelect={() => onSelect(g.key)} />
       ))}
     </div>
@@ -450,7 +440,9 @@ function VendorList({ group, activeVendor, onSelectVendor, ctx }: {
       {group.route && <div style={routeBox}><FieldRow field={group.route} ctx={ctx} /></div>}
       {group.vendors.map((p) => (
         <VendorRow key={p.key} page={p}
-          on={vendorConfigured(ctx.status, p, ctx.codex.status, ctx.copilot.status, ctx.claudeCode.status)}
+          on={vendorConfigured(
+            ctx.status, p, ctx.codex.status, ctx.copilot.status, ctx.claudeCode.status, ctx.antigravity.status,
+          )}
           active={p.key === activeVendor} onSelect={() => onSelectVendor(p.key)} />
       ))}
     </div>

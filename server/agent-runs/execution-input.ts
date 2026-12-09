@@ -6,7 +6,11 @@ import {
 } from '../../shared/llm-providers';
 import { resolveLlmProviderConfig } from '../llm-config';
 import { getKey, type KeyName } from '../keystore';
-import { copilotProviderForModel, type ModelCapabilityProvider } from '../../shared/model-capabilities';
+import {
+  antigravityProviderForModel,
+  copilotProviderForModel,
+  type ModelCapabilityProvider,
+} from '../../shared/model-capabilities';
 import { serverRunBackend, type ServerRunInput } from './executor';
 import type { ValidatedCreateInput } from './request';
 import { digestValue } from './store-values';
@@ -28,16 +32,18 @@ export function resolveRunExecution(
       ? { provider: 'anthropic' as const, model: '' }
       : backend === 'copilot'
         ? { provider: copilotProviderForModel(requestedModel), model: '' }
-        : resolveLlmProviderConfig(
-          provider === undefined || provider === null || provider === ''
-            ? normalizeLlmProvider(getKey('LLM_PROVIDER'))
-            : requireLlmProvider(provider),
-          readKey,
-        );
+        : backend === 'antigravity'
+          ? { provider: antigravityProviderForModel(requestedModel), model: '' }
+          : resolveLlmProviderConfig(
+            provider === undefined || provider === null || provider === ''
+              ? normalizeLlmProvider(getKey('LLM_PROVIDER'))
+              : requireLlmProvider(provider),
+            readKey,
+          );
   const effectiveProvider: ModelCapabilityProvider = backend === 'api'
     ? normalizeLlmProvider(config.provider)
     : config.provider;
-  const effectiveModel = backend === 'copilot' || backend === 'claude-code'
+  const effectiveModel = backend === 'copilot' || backend === 'claude-code' || backend === 'antigravity'
     ? requestedModel
     : requestedModel || config.model || defaultModelForProvider(effectiveProvider);
   const openAiApiMode = resolveModelRequestPolicy(effectiveProvider, body.openAiApiMode).apiMode;
@@ -47,7 +53,8 @@ export function resolveRunExecution(
     backend,
     provider: effectiveProvider,
     model: effectiveModel,
-    ...((backend === 'codex' || backend === 'copilot') && typeof body.reasoningEffort === 'string'
+    ...((backend === 'codex' || backend === 'copilot' || backend === 'antigravity')
+      && typeof body.reasoningEffort === 'string'
       && /^[A-Za-z0-9_-]{1,64}$/.test(body.reasoningEffort)
       ? { reasoningEffort: body.reasoningEffort } : {}),
     openAiApiMode,
@@ -58,7 +65,8 @@ export function resolveRunExecution(
     origin,
     tools,
     instructions: input.instructions,
-    ...(backend === 'claude-code' && (body.approvalMode === 'auto' || body.approvalMode === 'manual')
+    ...((backend === 'claude-code' || backend === 'antigravity')
+      && (body.approvalMode === 'auto' || body.approvalMode === 'manual')
       ? { approvalMode: body.approvalMode } : {}),
   };
 }
@@ -82,9 +90,11 @@ export function runRequestDigests(
       context: input.context,
       provider: execution.provider,
       model: execution.model,
-      ...(execution.backend === 'copilot' || (execution.backend === 'codex' && execution.reasoningEffort)
+      ...(execution.backend === 'copilot'
+        || execution.backend === 'antigravity'
+        || (execution.backend === 'codex' && execution.reasoningEffort)
         ? { backend: execution.backend, reasoningEffort: execution.reasoningEffort ?? null } : {}),
-      ...(execution.backend === 'claude-code'
+      ...(execution.backend === 'claude-code' || execution.backend === 'antigravity'
         ? { approvalMode: execution.approvalMode ?? null } : {}),
       openAiApiMode: execution.openAiApiMode,
       cacheMode: execution.cacheMode,

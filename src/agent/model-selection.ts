@@ -1,6 +1,7 @@
 import type { CodexAgentModel, CodexAgentStatus } from '../../shared/codex-agent';
 import type { CopilotAgentModel, CopilotAgentStatus } from '../../shared/copilot-agent';
 import type { ClaudeCodeAgentModel, ClaudeCodeAgentStatus } from '../../shared/claude-code-agent';
+import type { AntigravityAgentModel, AntigravityAgentStatus } from '../../shared/antigravity-agent';
 import { loadAgentModelPref, saveAgentModelPref } from '../persist/sessionPrefs';
 import {
   LLM_PROVIDER_PRESETS,
@@ -13,6 +14,7 @@ import {
 } from '../../shared/llm-providers';
 import {
   MODEL_CAPABILITY_OVERRIDES_KEY,
+  antigravityProviderForModel,
   copilotProviderForModel,
   parseModelCapabilityOverrides,
   resolveCopilotModelCapabilities,
@@ -30,7 +32,7 @@ interface KeyStateLike {
 
 export interface AgentModelChoice {
   readonly id: string;
-  readonly backend: 'api' | 'codex' | 'copilot' | 'claude-code';
+  readonly backend: 'api' | 'codex' | 'copilot' | 'claude-code' | 'antigravity';
   readonly provider: ModelCapabilityProvider;
   readonly providerLabel: string;
   readonly model: string;
@@ -66,6 +68,7 @@ let snapshot: AgentModelSnapshot = { choices: [], activeId: '', loaded: false };
 let apiModelChoices: readonly AgentModelChoice[] = [];
 let codexModelChoices: readonly AgentModelChoice[] = [];
 let claudeCodeModelChoices: readonly AgentModelChoice[] = [];
+let antigravityModelChoices: readonly AgentModelChoice[] = [];
 let capabilityOverrides: readonly ModelCapabilityOverride[] = [];
 let codexStatus: CodexAgentStatus | null = null;
 let codexSavedModel = '';
@@ -79,6 +82,10 @@ let copilotDiscoveredModels: readonly CopilotAgentModel[] = [];
 let claudeCodeStatus: ClaudeCodeAgentStatus | null = null;
 let claudeCodeSavedModel = '';
 let claudeCodeDiscoveredModels: readonly ClaudeCodeAgentModel[] = [];
+let antigravityStatus: AntigravityAgentStatus | null = null;
+let antigravitySavedModel = '';
+let antigravitySavedReasoningEffort = '';
+let antigravityDiscoveredModels: readonly AntigravityAgentModel[] = [];
 const listeners = new Set<() => void>();
 
 function emit(): void {
@@ -150,7 +157,37 @@ function allChoices(): readonly AgentModelChoice[] {
     ...codexModelChoices,
     ...copilotModelChoices,
     ...claudeCodeModelChoices,
+    ...antigravityModelChoices,
   ];
+}
+function rebuildAntigravityChoices(): void {
+  if (!antigravityStatus?.installed || antigravityStatus.account?.loggedIn !== true) {
+    antigravityModelChoices = [];
+    return;
+  }
+  const savedModel = antigravitySavedModel.trim();
+  const entries = antigravityDiscoveredModels.length > 0
+    ? antigravityDiscoveredModels
+    : (savedModel ? [{ id: savedModel, label: savedModel, isDefault: false }] : []);
+  antigravityModelChoices = entries.map((entry) => {
+    const requested = entry.id === antigravitySavedModel;
+    const provider = antigravityProviderForModel(entry.id);
+    const identity: ModelIdentity = { backend: 'antigravity', provider, modelId: entry.id };
+    const capabilities = modelCapabilities(identity);
+    const reasoningEffort = entry.reasoningEfforts?.length
+      ? (entry.reasoningEfforts.includes(antigravitySavedReasoningEffort) ? antigravitySavedReasoningEffort : '')
+      : selectedReasoningEffort(antigravitySavedReasoningEffort, capabilities);
+    return {
+      id: `antigravity:${entry.id}`,
+      backend: 'antigravity',
+      provider,
+      providerLabel: 'Antigravity',
+      model: entry.id,
+      ...(requested ? { requestModel: entry.id } : {}),
+      ...(reasoningEffort ? { reasoningEffort } : {}),
+      capabilities,
+    };
+  });
 }
 function rebuildClaudeCodeChoices(): void {
   if (!claudeCodeStatus?.installed || claudeCodeStatus.account?.loggedIn !== true) {
@@ -267,9 +304,12 @@ export function applyAgentModelStatus(
   copilotSavedModel = models.COPILOT_MODEL?.trim() ?? copilotSavedModel;
   copilotSavedReasoningEffort = models.COPILOT_REASONING_EFFORT?.trim() ?? copilotSavedReasoningEffort;
   claudeCodeSavedModel = models.CLAUDE_CODE_MODEL?.trim() ?? claudeCodeSavedModel;
+  antigravitySavedModel = models.ANTIGRAVITY_MODEL?.trim() ?? antigravitySavedModel;
+  antigravitySavedReasoningEffort = models.ANTIGRAVITY_REASONING_EFFORT?.trim() ?? antigravitySavedReasoningEffort;
   rebuildCodexChoices();
   rebuildCopilotChoices();
   rebuildClaudeCodeChoices();
+  rebuildAntigravityChoices();
   const choices = allChoices();
   const initialApiId = chooseInitialApiId(apiModelChoices, models);
   const preferred = loadAgentModelPref();
@@ -277,7 +317,7 @@ export function applyAgentModelStatus(
     : choices.some((choice) => choice.id === snapshot.activeId) ? snapshot.activeId : '';
   commitChoices(
     choices,
-    preserved || codexModelChoices[0]?.id || claudeCodeModelChoices[0]?.id || initialApiId || choices[0]?.id || '',
+    preserved || codexModelChoices[0]?.id || claudeCodeModelChoices[0]?.id || antigravityModelChoices[0]?.id || initialApiId || choices[0]?.id || '',
     true,
     apiModelChoices.find((choice) => choice.id === initialApiId),
   );
@@ -344,6 +384,28 @@ export function applyClaudeCodeAgentStatus(
   const preserved = choices.some((choice) => choice.id === preferred) ? preferred
     : choices.some((choice) => choice.id === snapshot.activeId) ? snapshot.activeId : '';
   commitChoices(choices, preserved || claudeCodeModelChoices[0]?.id || choices[0]?.id || '', true);
+}
+
+export function applyAntigravityAgentStatus(
+  status: AntigravityAgentStatus,
+  savedModel?: string,
+  savedReasoningEffort?: string,
+  discoveredModels?: readonly AntigravityAgentModel[],
+): void {
+  antigravityStatus = status;
+  antigravitySavedModel = savedModel?.trim() ?? antigravitySavedModel;
+  antigravitySavedReasoningEffort = savedReasoningEffort?.trim() ?? antigravitySavedReasoningEffort;
+  if (discoveredModels) {
+    antigravityDiscoveredModels = discoveredModels;
+  } else if (!status.installed || status.account?.loggedIn !== true) {
+    antigravityDiscoveredModels = [];
+  }
+  rebuildAntigravityChoices();
+  const choices = allChoices();
+  const preferred = loadAgentModelPref();
+  const preserved = choices.some((choice) => choice.id === preferred) ? preferred
+    : choices.some((choice) => choice.id === snapshot.activeId) ? snapshot.activeId : '';
+  commitChoices(choices, preserved || antigravityModelChoices[0]?.id || choices[0]?.id || '', true);
 }
 
 export function getAgentModelSnapshot(): AgentModelSnapshot {

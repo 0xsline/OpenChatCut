@@ -8,6 +8,7 @@ import { CodexAccountCard } from './CodexAccountCard';
 import type { CodexAgentModel } from '../../../shared/codex-agent';
 import { copilotReasoningOptions } from './copilotReasoning';
 import { ClaudeCodeVendorPane } from './ClaudeCodeVendorPane';
+import { AntigravityVendorPane } from './AntigravityVendorPane';
 import { FalModelNote } from './FalModelNote';
 import { shouldRenderModelPicker } from './codexReasoning';
 import { llmProviderConfigNames, normalizeLlmProvider } from '../../../shared/llm-providers';
@@ -70,10 +71,18 @@ export function VendorPane({ page, hint, ctx }: {
       {page.fields.map((field) => <FieldRow key={field.name} field={field} ctx={ctx} />)}
     </ClaudeCodeVendorPane>
   );
+  if (page.connection === 'antigravity') return (
+    <AntigravityVendorPane page={page} hint={hint} ctx={ctx} rawOverrides={capabilityOverridesValue(ctx)}
+      onOverridesChange={(value) => ctx.onStage(CAPABILITY_OVERRIDE_FIELD, value)}>
+      {page.fields.map((field) => <FieldRow key={field.name} field={field} ctx={ctx} />)}
+    </AntigravityVendorPane>
+  );
   if (page.connection === 'xai-oauth') return <XaiOauthVendorPane page={page} hint={hint} ctx={ctx} />;
   if (page.key === 'llm/vision') return <VisionModelPane />;
   if (page.kind === 'local-models') return <LocalModelsPane page={page} fields={page.fields} ctx={ctx} />;
-  const on = vendorConfigured(ctx.status, page, ctx.codex.status, ctx.copilot.status, ctx.claudeCode.status);
+  const on = vendorConfigured(
+    ctx.status, page, ctx.codex.status, ctx.copilot.status, ctx.claudeCode.status, ctx.antigravity.status,
+  );
   return (
     <div style={pane}>
       <div>
@@ -275,6 +284,19 @@ function codexReasoningOptions(
   ];
 }
 
+function antigravityReasoningOptions(
+  ctx: FieldCtx,
+  formatDefault: (effort?: string) => string,
+): readonly SelectOption[] {
+  const selectedId = ctx.values.ANTIGRAVITY_MODEL ?? modelValue(ctx.status, 'ANTIGRAVITY_MODEL');
+  const model = ctx.antigravity.models.find((item) => item.id === selectedId)
+    ?? (selectedId ? undefined : ctx.antigravity.models.find((item) => item.isDefault));
+  return [
+    { value: '', label: formatDefault(model?.defaultReasoningEffort) },
+    ...(model?.reasoningEfforts?.map((effort) => ({ value: effort, label: effort })) ?? []),
+  ];
+}
+
 export function FieldRow({ field, ctx }: { field: SettingsField; ctx: FieldCtx }) {
   const t = useT();
   const { status, reveal, onStage, onToggleClear } = ctx;
@@ -293,7 +315,9 @@ export function FieldRow({ field, ctx }: { field: SettingsField; ctx: FieldCtx }
       ? ctx.copilot.models.filter((model) => model.supportsTools).map((model) => model.id)
       : field.name === 'CLAUDE_CODE_MODEL'
         ? ctx.claudeCode.models.map((model) => model.id)
-        : field.discoverableModel ? ctx.modelOptions[field.name] ?? [] : [];
+        : field.name === 'ANTIGRAVITY_MODEL'
+          ? ctx.antigravity.models.map((model) => model.id)
+          : field.discoverableModel ? ctx.modelOptions[field.name] ?? [] : [];
   // Pickers offer only models that still work; a saved value survives filtering
   // and is warned about below instead of being silently dropped.
   const models = filterSelectableModels(discovered, { keep: shown });
@@ -303,7 +327,9 @@ export function FieldRow({ field, ctx }: { field: SettingsField; ctx: FieldCtx }
       : t('模型默认'))
     : field.name === 'COPILOT_REASONING_EFFORT'
       ? copilotReasoningOptions(ctx, t('模型默认'))
-      : undefined;
+      : field.name === 'ANTIGRAVITY_REASONING_EFFORT'
+        ? antigravityReasoningOptions(ctx, (effort) => effort ? `Model Default (${effort})` : 'Model Default')
+        : undefined;
   return (
     <label style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <span style={fieldHead}>
@@ -324,7 +350,8 @@ export function FieldRow({ field, ctx }: { field: SettingsField; ctx: FieldCtx }
           ? <ModelInput field={field} shown={shown} models={models} reveal={reveal}
               loading={(field.name === 'CODEX_MODEL' && ctx.codex.modelBusy)
                 || (field.name === 'COPILOT_MODEL' && ctx.copilot.modelBusy)
-                || (field.name === 'CLAUDE_CODE_MODEL' && ctx.claudeCode.modelBusy)}
+                || (field.name === 'CLAUDE_CODE_MODEL' && ctx.claudeCode.modelBusy)
+                || (field.name === 'ANTIGRAVITY_MODEL' && ctx.antigravity.modelBusy)}
               configured={configured} stagedClear={stagedClear} onStage={onStage} />
           : field.kind === 'select'
           ? <SelectInput field={field} status={status} shown={shown} options={options} onStage={onStage} />

@@ -8,7 +8,7 @@ import {
 } from '../../shared/llm-providers';
 import {
   MODEL_CAPABILITY_OVERRIDES_KEY,
-  copilotProviderForModel,
+  antigravityProviderForModel, copilotProviderForModel,
   parseModelCapabilityOverrides,
   resolveCopilotModelCapabilities,
   resolveModelCapabilities,
@@ -28,9 +28,7 @@ import {
 } from '../../src/agent/context-compaction';
 import type { AgentToolSchema } from '../../src/agent/tool-schema';
 import { ToolActivation } from '../../src/agent/tool-activation';
-import {
-  buildServerRunPrompt,
-} from './context';
+import { buildServerRunPrompt } from './context';
 import {
   pushRunEvent,
   setRunStatus,
@@ -79,13 +77,18 @@ export interface ServerRunInput {
   readonly origin: string;
   readonly tools: readonly AgentToolSchema[];
   readonly instructions?: string;
-  /** claude-code only: enforced on that turn's own MCP server, not a model choice. */
+  /** claude-code / antigravity only: enforced on that turn's own MCP server, not a model choice. */
   readonly approvalMode?: 'manual' | 'auto';
 }
 
 /** Narrow a persisted or request-supplied backend string to the known set. */
 export function serverRunBackend(value: unknown): ModelBackend {
-  return value === 'codex' || value === 'copilot' || value === 'claude-code' ? value : 'api';
+  return value === 'codex'
+    || value === 'copilot'
+    || value === 'claude-code'
+    || value === 'antigravity'
+    ? value
+    : 'api';
 }
 
 
@@ -136,13 +139,10 @@ async function resolveCopilotRunCapabilities(
 async function createExecutionPlan(run: ServerRun, input: ServerRunInput, deps: ExecuteRunDeps) {
   const backend = serverRunBackend(input.backend);
   const provider = normalizeLlmProvider(input.provider);
-  const capabilityProvider: ModelCapabilityProvider = backend === 'claude-code'
-    ? 'anthropic'
-    : backend === 'copilot'
-      ? copilotProviderForModel(input.model)
-      : backend === 'codex'
-        ? 'openai'
-        : provider;
+  const capabilityProvider: ModelCapabilityProvider = backend === 'claude-code' ? 'anthropic'
+    : backend === 'copilot' ? copilotProviderForModel(input.model)
+      : backend === 'antigravity' ? antigravityProviderForModel(input.model)
+        : backend === 'codex' ? 'openai' : provider;
   const apiMode = resolveModelRequestPolicy(provider, input.openAiApiMode, input.cacheMode).apiMode;
   const requested = resolveServerRunToolCatalog(input.tools, run.askOnly);
   const capabilities = backend === 'copilot'
@@ -195,7 +195,7 @@ async function createExecutionPlan(run: ServerRun, input: ServerRunInput, deps: 
     maxInputTokens,
     activation,
     prompt,
-    model: backend === 'codex' || backend === 'copilot' || backend === 'claude-code'
+    model: backend === 'codex' || backend === 'copilot' || backend === 'claude-code' || backend === 'antigravity'
       ? undefined
       : (deps.createApiModel ?? createServerLanguageModel)(
           provider,
@@ -344,6 +344,12 @@ async function executeRunTurns(
       }
       if (plan.backend === 'claude-code') {
         return (await import('./claude-code-turn')).executeServerClaudeCodeTurn(subprocessTurnInput);
+      }
+      if (plan.backend === 'antigravity') {
+        return (await import('./antigravity-turn')).executeServerAntigravityTurn({
+          ...subprocessTurnInput,
+          reasoningEffort: input.reasoningEffort ?? null,
+        });
       }
       return (await import('./copilot-turn')).executeServerCopilotTurn({
         ...subprocessTurnInput,

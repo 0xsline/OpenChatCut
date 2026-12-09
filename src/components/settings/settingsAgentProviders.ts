@@ -101,6 +101,32 @@ const CLAUDE_CODE_PAGE: SettingsVendorPage = {
   ],
 };
 
+const ANTIGRAVITY_PAGE: SettingsVendorPage = {
+  key: 'llm/antigravity',
+  vendor: 'antigravity',
+  title: 'Google · Antigravity',
+  connection: 'antigravity',
+  note: 'Sign in with your Google account via the official Antigravity CLI (agy acp --login). '
+    + 'OpenChatCut never collects, stores, or displays OAuth credentials.',
+  fields: [
+    {
+      name: 'ANTIGRAVITY_MODEL',
+      label: 'Antigravity model',
+      kind: 'text',
+      defaultLabel: 'Antigravity model',
+      discoverableModel: true,
+      note: 'Select a discovered model after signing in, or enter a model ID manually.',
+    },
+    {
+      name: 'ANTIGRAVITY_REASONING_EFFORT',
+      label: 'Reasoning effort',
+      kind: 'select',
+      options: [{ value: '', label: 'Model default' }],
+      note: 'Shows supported levels for the selected model; leave blank to use the model default.',
+    },
+  ],
+};
+
 const XAI_OAUTH_PAGE: SettingsVendorPage = {
   key: 'llm/xai-oauth', vendor: 'xai-oauth', title: 'xAI · Grok (订阅登录)',
   connection: 'xai-oauth',
@@ -118,6 +144,7 @@ const XAI_OAUTH_PAGE: SettingsVendorPage = {
 const OFOX_PRESET = LLM_PROVIDER_PRESETS.find((preset) => preset.id === 'ofox');
 const AGENT_VENDOR_PAGES: readonly SettingsVendorPage[] = [
   CLAUDE_CODE_PAGE,
+  ANTIGRAVITY_PAGE,
   ...LLM_PROVIDER_PRESETS.flatMap((preset) => {
     if (preset.id === 'xai-oauth') return [XAI_OAUTH_PAGE];
     if (preset.id === 'ofox') return [];

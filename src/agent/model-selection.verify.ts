@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  applyAgentModelStatus, applyClaudeCodeAgentStatus, getAgentModelSnapshot, isAgentModelReady, type AgentModelSnapshot,
+  applyAgentModelStatus, applyAntigravityAgentStatus, applyClaudeCodeAgentStatus, getAgentModelSnapshot, isAgentModelReady, type AgentModelSnapshot,
 } from './model-selection';
 import {
   parseModelCapabilityOverrides,
@@ -169,6 +169,139 @@ assert.equal(
   getAgentModelSnapshot().activeId,
   'kimi:kimi-k3',
   'legacy LLM_PROVIDER=anthropic falls back to first configured API choice when openai is unconfigured',
+);
+
+// ── Antigravity choices only appear installed + signed in ───────────────────
+applyAntigravityAgentStatus({ installed: false, version: null, account: null });
+assert.equal(
+  getAgentModelSnapshot().choices.some((choice) => choice.backend === 'antigravity'),
+  false,
+  'not installed yields no antigravity choices',
+);
+
+applyAntigravityAgentStatus({
+  installed: true,
+  version: '0.9.1',
+  account: { loggedIn: false, email: null, authMethod: null },
+});
+assert.equal(
+  getAgentModelSnapshot().choices.some((choice) => choice.backend === 'antigravity'),
+  false,
+  'installed but signed out yields no antigravity choices',
+);
+
+applyAntigravityAgentStatus(
+  {
+    installed: true,
+    version: '0.9.1',
+    account: { loggedIn: true, email: 'user@example.com', authMethod: 'google' },
+  },
+  'gemini-2.5-pro',
+  'high',
+  [
+    {
+      id: 'gemini-2.5-pro',
+      label: 'Gemini 2.5 Pro',
+      isDefault: true,
+      reasoningEfforts: ['low', 'medium', 'high'],
+      defaultReasoningEffort: 'medium',
+    },
+    {
+      id: 'claude-sonnet-4-6',
+      label: 'Claude Sonnet 4.6',
+      isDefault: false,
+    },
+  ],
+);
+const antigravitySnapshot = getAgentModelSnapshot();
+const agGemini = antigravitySnapshot.choices.find((choice) => choice.id === 'antigravity:gemini-2.5-pro');
+const agClaude = antigravitySnapshot.choices.find((choice) => choice.id === 'antigravity:claude-sonnet-4-6');
+assert.ok(agGemini, 'installed + signed in with discovered models yields antigravity choices');
+assert.equal(agGemini!.backend, 'antigravity');
+assert.equal(agGemini!.provider, 'gemini');
+assert.equal(agGemini!.requestModel, 'gemini-2.5-pro');
+assert.equal(agGemini!.reasoningEffort, 'high', 'supported saved reasoning effort is forwarded');
+assert.ok(agClaude, 'non-Gemini Antigravity model is also included');
+assert.equal(agClaude!.provider, 'anthropic', 'Antigravity attributes Claude models to anthropic');
+
+// Unsupported saved reasoning effort is dropped instead of forwarded.
+applyAgentModelStatus(
+  { OPENAI_API_KEY: { configured: true } },
+  { LLM_PROVIDER: 'openai', ANTIGRAVITY_MODEL: 'gemini-2.5-pro', ANTIGRAVITY_REASONING_EFFORT: 'unsupported-level' },
+);
+const agInvalidEffort = getAgentModelSnapshot().choices.find((choice) => choice.id === 'antigravity:gemini-2.5-pro');
+assert.equal(agInvalidEffort?.reasoningEffort, undefined, 'unsupported reasoning effort is ignored');
+
+// Clearing saved ANTIGRAVITY_MODEL / ANTIGRAVITY_REASONING_EFFORT via applyAgentModelStatus resets overrides.
+applyAgentModelStatus(
+  { OPENAI_API_KEY: { configured: true } },
+  { LLM_PROVIDER: 'openai', ANTIGRAVITY_MODEL: '', ANTIGRAVITY_REASONING_EFFORT: '' },
+);
+const agCleared = getAgentModelSnapshot().choices.find((choice) => choice.id === 'antigravity:gemini-2.5-pro');
+assert.equal(agCleared?.requestModel, undefined, 'clearing ANTIGRAVITY_MODEL removes requestModel override');
+assert.equal(agCleared?.reasoningEffort, undefined, 'clearing ANTIGRAVITY_REASONING_EFFORT removes effort override');
+
+// Manual saved ANTIGRAVITY_MODEL appears when no discovered models are present, and disappears when cleared.
+applyAntigravityAgentStatus(
+  {
+    installed: true,
+    version: '0.9.1',
+    account: { loggedIn: true, email: 'user@example.com', authMethod: 'google' },
+  },
+  'custom-ag-only',
+  '',
+  [],
+);
+assert.ok(
+  getAgentModelSnapshot().choices.some((choice) => choice.id === 'antigravity:custom-ag-only'),
+  'manual saved ANTIGRAVITY_MODEL appears when discovered list is empty',
+);
+applyAgentModelStatus(
+  { OPENAI_API_KEY: { configured: true } },
+  { LLM_PROVIDER: 'openai', ANTIGRAVITY_MODEL: '', ANTIGRAVITY_REASONING_EFFORT: '' },
+);
+assert.equal(
+  getAgentModelSnapshot().choices.some((choice) => choice.id === 'antigravity:custom-ag-only'),
+  false,
+  'clearing saved ANTIGRAVITY_MODEL removes the manual entry',
+);
+
+// Re-populate discovered models, then verify status-only sign-out clears the cache so a subsequent
+// status-only sign-in cannot resurface stale models.
+applyAntigravityAgentStatus(
+  {
+    installed: true,
+    version: '0.9.1',
+    account: { loggedIn: true, email: 'user@example.com', authMethod: 'google' },
+  },
+  '',
+  '',
+  [{ id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', isDefault: true }],
+);
+assert.equal(
+  getAgentModelSnapshot().choices.some((choice) => choice.id === 'antigravity:gemini-2.5-pro'),
+  true,
+  'discovered model is cached before sign-out',
+);
+applyAntigravityAgentStatus({
+  installed: true,
+  version: '0.9.1',
+  account: { loggedIn: false, email: null, authMethod: null },
+});
+assert.equal(
+  getAgentModelSnapshot().choices.some((choice) => choice.backend === 'antigravity'),
+  false,
+  'signing out removes antigravity choices',
+);
+applyAntigravityAgentStatus({
+  installed: true,
+  version: '0.9.1',
+  account: { loggedIn: true, email: 'user@example.com', authMethod: 'google' },
+});
+assert.equal(
+  getAgentModelSnapshot().choices.some((choice) => choice.backend === 'antigravity'),
+  false,
+  'status-only sign-in after sign-out does not resurface stale discovered models',
 );
 
 console.log('model-selection.verify: ok');

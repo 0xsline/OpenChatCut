@@ -18,7 +18,7 @@ import type { ExternalApprovalMode } from '../../src/agent/external-edit-session
  * backend; no third-party MCP client (Claude Desktop, Cursor, a hand-rolled
  * driver) can have its approvalMode overridden by this path.
  */
-const BUILTIN_CLIENT = 'claude-code-builtin';
+const BUILTIN_CLIENTS = new Set(['claude-code-builtin', 'antigravity-builtin']);
 export const BUILTIN_CLIENT_HEADER = 'x-openchatcut-mcp-client';
 export const BUILTIN_APPROVAL_MODE_HEADER = 'x-openchatcut-approval-mode';
 
@@ -34,7 +34,7 @@ function headerValue(req: IncomingMessage, name: string): string {
  * toggle's value is always the one that was live when the turn began.
  */
 export function builtinApprovalMode(req: IncomingMessage): ExternalApprovalMode | null {
-  if (headerValue(req, BUILTIN_CLIENT_HEADER) !== BUILTIN_CLIENT) return null;
+  if (!BUILTIN_CLIENTS.has(headerValue(req, BUILTIN_CLIENT_HEADER))) return null;
   const mode = headerValue(req, BUILTIN_APPROVAL_MODE_HEADER);
   return mode === 'auto' || mode === 'manual' ? mode : null;
 }

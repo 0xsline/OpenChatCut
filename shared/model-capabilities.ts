@@ -3,7 +3,7 @@ import { LLM_PROVIDER_PRESETS, type LlmProvider } from './llm-providers.js';
 import { filterSelectableModels } from './model-retirements.js';
 
 export const MODEL_CAPABILITY_OVERRIDES_KEY = 'AGENT_MODEL_CAPABILITY_OVERRIDES';
-export type ModelBackend = 'api' | 'codex' | 'copilot' | 'claude-code';
+export type ModelBackend = 'api' | 'codex' | 'copilot' | 'claude-code' | 'antigravity';
 export type ModelCapabilityProvider = LlmProvider | 'anthropic' | 'gemini';
 export type ModelCapabilitySource = 'catalog' | 'provider-fallback' | 'settings-override';
 
@@ -127,7 +127,13 @@ function parseIdentity(value: Record<string, unknown>): ModelIdentity {
   const backend = value.backend;
   const provider = value.provider;
   const modelId = typeof value.modelId === 'string' ? value.modelId.trim() : '';
-  if (backend !== 'api' && backend !== 'codex' && backend !== 'copilot' && backend !== 'claude-code') {
+  if (
+    backend !== 'api'
+    && backend !== 'codex'
+    && backend !== 'copilot'
+    && backend !== 'claude-code'
+    && backend !== 'antigravity'
+  ) {
     throw new Error('Invalid model capability backend.');
   }
   if (typeof provider !== 'string' || !PROVIDERS.has(provider)) throw new Error('Invalid model capability provider.');
@@ -356,6 +362,19 @@ export function copilotProviderForModel(modelId: string): ModelCapabilityProvide
   if (id.startsWith('gemini')) return 'gemini';
   if (id.startsWith('grok')) return 'xai';
   return 'openai';
+}
+
+/**
+ * Antigravity serves Gemini and Claude models behind its local ACP server.
+ * Attributing each model id to its upstream provider keeps capability lookup
+ * and overrides aligned with the bundled models.dev catalog.
+ */
+export function antigravityProviderForModel(modelId: string): ModelCapabilityProvider {
+  const id = modelId.toLowerCase();
+  if (id.startsWith('claude')) return 'anthropic';
+  if (id.startsWith('gpt') || /^o[1-9]/.test(id)) return 'openai';
+  if (id.startsWith('grok')) return 'xai';
+  return 'gemini';
 }
 
 export function resolveCopilotModelCapabilities(

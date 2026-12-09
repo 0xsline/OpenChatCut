@@ -5,7 +5,8 @@ import { applyLiveCaps, applyLiveKeyStatus, applyLiveModels, applyLocalTranscrip
 import { fetchCodexModels, fetchCodexStatus } from '../agent/codex/client';
 import { fetchCopilotModels, fetchCopilotStatus } from '../agent/copilot/client';
 import { fetchClaudeCodeModels, fetchClaudeCodeStatus } from '../agent/claude-code/client';
-import { applyAgentModelStatus, applyClaudeCodeAgentStatus, applyCodexAgentStatus, applyCopilotAgentStatus, selectAgentModel, getActiveAgentModelChoice, getAgentModelSnapshot } from '../agent/model-selection';
+import { fetchAntigravityModels, fetchAntigravityStatus } from '../agent/antigravity/client';
+import { applyAgentModelStatus, applyAntigravityAgentStatus, applyClaudeCodeAgentStatus, applyCodexAgentStatus, applyCopilotAgentStatus, selectAgentModel, getActiveAgentModelChoice, getAgentModelSnapshot } from '../agent/model-selection';
 import { loadAgentModelPref } from '../persist/sessionPrefs';
 import type { ProjectDoc, TimelineState } from '../editor/types';
 import {
@@ -105,6 +106,30 @@ async function syncClaudeCodeBackend(isActive: () => boolean, savedModel?: strin
   }
 }
 
+async function syncAntigravityBackend(
+  isActive: () => boolean,
+  savedModel?: string,
+  savedReasoningEffort?: string,
+): Promise<void> {
+  try {
+    const status = await fetchAntigravityStatus();
+    if (!isActive()) return;
+    const models = status.installed && status.account?.loggedIn === true
+      ? await fetchAntigravityModels().catch(() => null)
+      : null;
+    if (isActive()) {
+      applyAntigravityAgentStatus(
+        status,
+        savedModel,
+        savedReasoningEffort,
+        models && !models.error ? models.models : [],
+      );
+    }
+  } catch {
+    // An optional backend must not prevent configured API/Codex models from loading.
+  }
+}
+
 export async function syncAgentBackends(isActive: () => boolean): Promise<void> {
   const [keyResult, codexResult, localAsrResult] = await Promise.allSettled([
     fetch('/api/keys').then(async (response): Promise<LiveAgentStatus> => {
@@ -118,6 +143,8 @@ export async function syncAgentBackends(isActive: () => boolean): Promise<void> 
   let savedCodexModel: string | undefined;
   let savedCodexReasoningEffort: string | undefined;
   let savedClaudeCodeModel: string | undefined;
+  let savedAntigravityModel: string | undefined;
+  let savedAntigravityReasoningEffort: string | undefined;
   if (keyResult.status === 'fulfilled') {
     const { caps, keys, models } = keyResult.value;
     if (caps) applyLiveCaps(caps);
@@ -130,6 +157,8 @@ export async function syncAgentBackends(isActive: () => boolean): Promise<void> 
       savedCodexModel = models.CODEX_MODEL;
       savedCodexReasoningEffort = models.CODEX_REASONING_EFFORT;
       savedClaudeCodeModel = models.CLAUDE_CODE_MODEL;
+      savedAntigravityModel = models.ANTIGRAVITY_MODEL;
+      savedAntigravityReasoningEffort = models.ANTIGRAVITY_REASONING_EFFORT;
       if (models.COPILOT_MODEL || loadAgentModelPref()?.startsWith('copilot:')) {
         void syncCopilotBackend(isActive, models.COPILOT_MODEL, models.COPILOT_REASONING_EFFORT);
       }
@@ -141,6 +170,7 @@ export async function syncAgentBackends(isActive: () => boolean): Promise<void> 
   // while it runs. Unlike Copilot it is never gated on a saved model, because
   // an unconfigured install is exactly the case this has to surface.
   void syncClaudeCodeBackend(isActive, savedClaudeCodeModel);
+  void syncAntigravityBackend(isActive, savedAntigravityModel, savedAntigravityReasoningEffort);
   if (codexResult.status !== 'fulfilled') return;
   const modelResult = codexResult.value.installed && codexResult.value.account?.type !== 'apiKey'
     ? await fetchCodexModels().catch(() => null)
