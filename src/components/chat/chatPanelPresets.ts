@@ -10,7 +10,15 @@ interface ProjectStarter {
 interface QuickAction {
   readonly label: string;
   readonly prompt: string;
+  readonly type: 'edit' | 'generate' | 'style';
+  readonly generateConfig?: {
+    videoType: string;
+    needsAssets: number;
+    assetLabels: string[];
+  };
 }
+
+export type { QuickAction };
 
 export const EMPTY_PROJECT_STARTERS: readonly ProjectStarter[] = [
   { label: '口播净剪', description: '去停顿、赘词并同步字幕', prompt: '精剪当前口播：去掉无效停顿和赘词，并生成同步字幕', icon: 'scissors' },
@@ -22,11 +30,18 @@ export const EMPTY_PROJECT_STARTERS: readonly ProjectStarter[] = [
 ];
 
 export const QUICK_ACTIONS: readonly QuickAction[] = [
-  { label: '删除填充词', prompt: '删除当前口播中的填充词，并保持字幕与画面同步' },
-  { label: '删除静音', prompt: '删除当前时间线中的静音停顿，并收紧空隙' },
-  { label: '跳切', prompt: '把当前口播剪成节奏紧凑的跳切版本' },
-  { label: '生成字幕', prompt: '为当前口播生成并应用同步字幕' },
-  { label: '响度标准化', prompt: '将当前时间线中的人声音量标准化' },
-  { label: '横转竖', prompt: '将当前工程转换为 9:16 竖屏，并调整主要画面构图' },
+  { label: '删除填充词', prompt: '删除当前口播中的填充词，并保持字幕与画面同步', type: 'edit' },
+  { label: '删除静音', prompt: '删除当前时间线中的静音停顿，并收紧空隙', type: 'edit' },
+  { label: '跳切', prompt: '把当前口播剪成节奏紧凑的跳切版本', type: 'edit' },
+  { label: '生成字幕', prompt: '为当前口播生成并应用同步字幕', type: 'edit' },
+  { label: '响度标准化', prompt: '将当前时间线中的人声音量标准化', type: 'edit' },
+  { label: '横转竖', prompt: '将当前工程转换为 9:16 竖屏，并调整主要画面构图', type: 'edit' },
+  // Visual style is an independent action, separate from video format/type.
+  { label: '99 Video Styles · 选择画面风格', prompt: '', type: 'style' },
+  // Video selling types (generate with assets)
+  { label: 'Unboxing (Mở hộp sản phẩm)', prompt: '', type: 'generate', generateConfig: { videoType: 'unboxing', needsAssets: 2, assetLabels: ['Nhân vật', 'Sản phẩm'] } },
+  { label: 'Nhân vật cầm sản phẩm giới thiệu', prompt: '', type: 'generate', generateConfig: { videoType: 'character_holding_product', needsAssets: 2, assetLabels: ['Nhân vật', 'Sản phẩm'] } },
+  { label: 'Tổng kho / Xưởng sản xuất', prompt: '', type: 'generate', generateConfig: { videoType: 'factory_warehouse', needsAssets: 1, assetLabels: ['Sản phẩm / Không gian'] } },
+  { label: 'Zoom cận cảnh sản phẩm (Hero Shot)', prompt: '', type: 'generate', generateConfig: { videoType: 'hero_shot', needsAssets: 1, assetLabels: ['Sản phẩm'] } },
+  { label: 'Trước – Sau (Before & After)', prompt: '', type: 'generate', generateConfig: { videoType: 'before_after', needsAssets: 2, assetLabels: ['Trước', 'Sau'] } },
 ];
-

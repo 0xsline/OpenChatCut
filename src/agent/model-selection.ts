@@ -28,12 +28,22 @@ interface KeyStateLike {
   readonly configured: boolean;
 }
 
+export interface OpenRouterModelDetails {
+  readonly name: string;
+  readonly upstream: string;
+  readonly promptPrice: string;
+  readonly completionPrice: string;
+  readonly supportsTools: boolean;
+  readonly supportsImages: boolean;
+}
+
 export interface AgentModelChoice {
   readonly id: string;
   readonly backend: 'api' | 'codex' | 'copilot' | 'claude-code';
   readonly provider: LlmProvider;
   readonly providerLabel: string;
   readonly model: string;
+  readonly openRouter?: OpenRouterModelDetails;
   readonly requestModel?: string;
   readonly openAiApiMode?: OpenAiApiMode;
   readonly reasoningEffort?: string;
@@ -48,6 +58,13 @@ export interface AgentModelSnapshot {
 
 let snapshot: AgentModelSnapshot = { choices: [], activeId: '', loaded: false };
 let apiModelChoices: readonly AgentModelChoice[] = [];
+let openRouterCatalog: readonly {
+  id: string; name: string; provider: string; promptPrice: string; completionPrice: string;
+  contextLength: number | null; supportsTools: boolean; supportsImages: boolean;
+}[] = [];
+let latestKeys: Record<string, KeyStateLike> = {};
+let latestModels: Record<string, string> = {};
+let openRouterCatalogRequest: Promise<{ count: number; stale: boolean }> | null = null;
 let codexModelChoices: readonly AgentModelChoice[] = [];
 let claudeCodeModelChoices: readonly AgentModelChoice[] = [];
 let capabilityOverrides: readonly ModelCapabilityOverride[] = [];
@@ -128,13 +145,82 @@ function chooseInitialApiId(
   return choices.find((choice) => choice.provider === preferred)?.id ?? choices[0]?.id ?? '';
 }
 
+function openRouterCatalogChoices(): readonly AgentModelChoice[] {
+  if (!latestKeys.LLM_OPENROUTER_API_KEY?.configured) return [];
+  return openRouterCatalog.map((model) => {
+    const identity: ModelIdentity = { backend: 'api', provider: 'openrouter', modelId: model.id };
+    const base = modelCapabilities(identity);
+    const exact = <T,>(value: T) => ({ value, estimated: false, source: 'catalog' as const });
+    const capabilities: ModelCapabilities = {
+      ...base,
+      ...(model.contextLength ? { contextWindowTokens: exact(model.contextLength) } : {}),
+      supportsTools: exact(model.supportsTools),
+      supportsImages: exact(model.supportsImages),
+    };
+    return {
+      id: `openrouter:${model.id}`,
+      backend: 'api' as const,
+      provider: 'openrouter' as const,
+      providerLabel: 'OpenRouter',
+      model: model.id,
+      openRouter: {
+        name: model.name,
+        upstream: model.provider,
+        promptPrice: model.promptPrice,
+        completionPrice: model.completionPrice,
+        supportsTools: model.supportsTools,
+        supportsImages: model.supportsImages,
+      },
+      capabilities,
+    };
+  });
+}
+
 function allChoices(): readonly AgentModelChoice[] {
+  const catalogChoices = openRouterCatalogChoices();
+  const catalogIds = new Set(catalogChoices.map((choice) => choice.model));
+  const apiChoicesWithoutDuplicates = apiModelChoices.filter((choice) =>
+    choice.provider !== 'openrouter' || !catalogIds.has(choice.model));
   return [
-    ...apiModelChoices,
+    ...apiChoicesWithoutDuplicates,
+    ...catalogChoices,
     ...codexModelChoices,
     ...copilotModelChoices,
     ...claudeCodeModelChoices,
   ];
+}
+
+export async function loadOpenRouterModelCatalog(): Promise<{ count: number; stale: boolean }> {
+  if (openRouterCatalogRequest) return openRouterCatalogRequest;
+  if (!apiModelChoices.some((choice) => choice.provider === 'openrouter')) {
+    return { count: 0, stale: false };
+  }
+  openRouterCatalogRequest = (async () => {
+    const response = await fetch('/api/openrouter/models');
+    if (!response.ok) throw new Error(`OpenRouter model list unavailable (HTTP ${response.status})`);
+    const payload = await response.json() as { models?: unknown; stale?: boolean };
+    if (!Array.isArray(payload.models)) throw new Error('OpenRouter model list response is invalid');
+    openRouterCatalog = payload.models.flatMap((raw: any) => {
+      if (!raw || typeof raw.id !== 'string' || typeof raw.name !== 'string') return [];
+      return [{
+        id: raw.id, name: raw.name, provider: typeof raw.provider === 'string' ? raw.provider : raw.id.split('/')[0],
+        promptPrice: typeof raw.promptPrice === 'string' ? raw.promptPrice : '',
+        completionPrice: typeof raw.completionPrice === 'string' ? raw.completionPrice : '',
+        contextLength: typeof raw.contextLength === 'number' ? raw.contextLength : null,
+        supportsTools: raw.supportsTools === true, supportsImages: raw.supportsImages === true,
+      }];
+    });
+    const choices = allChoices();
+    const preferred = loadAgentModelPref();
+    const initialApiId = chooseInitialApiId(apiModelChoices, latestModels);
+    const preserved = choices.some((choice) => choice.id === preferred) ? preferred
+      : choices.some((choice) => choice.id === snapshot.activeId) ? snapshot.activeId : '';
+    commitChoices(choices, preserved || initialApiId || choices[0]?.id || '', true,
+      apiModelChoices.find((choice) => choice.id === initialApiId));
+    return { count: openRouterCatalog.length, stale: payload.stale === true };
+  })();
+  try { return await openRouterCatalogRequest; }
+  finally { openRouterCatalogRequest = null; }
 }
 function rebuildClaudeCodeChoices(): void {
   if (!claudeCodeStatus?.installed || claudeCodeStatus.account?.loggedIn !== true) {
@@ -240,6 +326,8 @@ export function applyAgentModelStatus(
   keys: Record<string, KeyStateLike>,
   models: Record<string, string>,
 ): void {
+  latestKeys = keys;
+  latestModels = models;
   capabilityOverrides = safeOverrides(models[MODEL_CAPABILITY_OVERRIDES_KEY]);
   apiModelChoices = apiChoices(keys, models);
   codexSavedModel = models.CODEX_MODEL?.trim() ?? codexSavedModel;

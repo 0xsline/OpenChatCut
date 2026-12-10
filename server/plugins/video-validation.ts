@@ -8,6 +8,9 @@ export interface VideoRequest {
   model?: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'fal' | 'bao-wan2gp';
   /** Explicit curated Fal model ID; omitted uses the saved Fal default. */
   falModel?: string;
+  /** Explicit WanGP model type (Quick Action sends ltx2_25_22B_msr for image references). */
+  model_type?: string;
+  modelType?: string;
   /** Explicitly request immediate Wan2GP Pod startup; starts GPU billing. */
   dispatchNow?: boolean;
   prompt?: string;
@@ -36,6 +39,7 @@ export interface VideoRequest {
   priority?: number;
   multiPrompts?: MultiPrompt[];
   shotType?: 'customize' | 'intelligence';
+  settings?: Record<string, unknown>;
 }
 
 export interface ValidVideoRequest extends Omit<VideoRequest, 'model' | 'prompt' | 'durationSeconds' | 'ratio' | 'refImagePaths' | 'refVideoPaths' | 'refAudioPaths'> {
@@ -245,7 +249,18 @@ export function validateVideoRequest(input: VideoRequest): ValidVideoRequest {
     if (normalized.durationSeconds < 1 || normalized.durationSeconds > 30) throw new Error('Bao Wan2GP durationSeconds must be between 1 and 30');
     if (normalized.resolution && !['720p', '1080p'].includes(normalized.resolution)) throw new Error('Bao Wan2GP supports 720p or 1080p only');
     if (normalized.ratio !== '16:9') throw new Error('Bao Wan2GP API currently supports 16:9 only');
-    if (normalized.firstFramePath || normalized.lastFramePath || normalized.refImagePaths.length || normalized.refVideoPaths.length || normalized.refAudioPaths.length) throw new Error('Bao Wan2GP API currently supports text-to-video only');
+    // Allow image_refs for ltx2_25_22B_msr model which supports multiple reference images.
+    // Quick Action sends model_type at the top level; common() spreads input, so honor it here
+    // instead of silently falling back to the env-configured distilled model in the provider.
+    const requestedModelType = String(normalized.model_type || normalized.modelType || normalized.settings?.model_type || '').trim();
+    const isMSRModel = requestedModelType === 'ltx2_25_22B_msr';
+    if (!isMSRModel && (normalized.firstFramePath || normalized.lastFramePath || normalized.refImagePaths.length || normalized.refVideoPaths.length || normalized.refAudioPaths.length)) {
+      throw new Error('Bao Wan2GP API currently supports text-to-video only (use ltx2_25_22B_msr for image references)');
+    }
+    if (requestedModelType) {
+      normalized.model_type = requestedModelType;
+      normalized.settings = { ...(normalized.settings ?? {}), model_type: requestedModelType };
+    }
     if (normalized.mode || normalized.shotType || normalized.multiPrompts?.length || normalized.refVideoMode || normalized.promptOptimizer !== undefined || normalized.fastPretreatment !== undefined || normalized.generateAudio !== undefined || normalized.seed !== undefined || normalized.cameraFixed !== undefined || normalized.watermark !== undefined || normalized.returnLastFrame !== undefined || normalized.executionExpiresAfter !== undefined || normalized.priority !== undefined) throw new Error('Bao Wan2GP does not support these advanced video options yet');
     if (normalized.dispatchNow !== undefined && typeof normalized.dispatchNow !== 'boolean') throw new Error('dispatchNow must be a boolean');
     return normalized;

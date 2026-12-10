@@ -43,6 +43,7 @@ import { generationProgressPlugin } from "./generation-jobs.ts";
 import { stockSearchPlugin } from "./stock.ts";
 import { firecrawlPlugin } from "./firecrawl.ts";
 import { settingsPlugin } from "./settings.ts";
+import { openRouterModelsPlugin } from './openrouter-models.ts';
 import { skillFilesPlugin } from "./skill-files.ts";
 import { skillInstallPlugin } from "./skill-install.ts";
 import { skillExecPlugin } from "./skill-exec.ts";
@@ -87,6 +88,7 @@ export function serverPlugins(options: { projectStoreHttp?: boolean } = {}): Plu
     copilotAgentPlugin(),
     claudeCodeAgentPlugin(),
     settingsPlugin(),
+    openRouterModelsPlugin(),
     exportStagePlugin(),
     exportPlugin(),
     exportDestinationPlugin(),

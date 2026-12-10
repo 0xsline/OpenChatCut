@@ -155,7 +155,7 @@ async function compileUncached(code: string): Promise<MgComponent> {
   const output = Babel.transform(code, {
     presets: [['react', { runtime: 'classic' }]],
     filename: 'template.jsx',
-  }).code;
+  })?.code ?? null;
   if (!output) throw new Error('template: babel 无输出');
   return evaluateTemplate(output, name);
 }

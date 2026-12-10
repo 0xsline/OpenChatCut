@@ -9,7 +9,7 @@ import {
 } from './providerConfig';
 import type { LlmProvider, OpenAiApiMode } from './providerConfig';
 import { normalizeLlmMessages, withoutModelImages } from './messages';
-import { getActiveAgentModelChoice, getAgentModelSnapshot, type AgentModelChoice } from './model-selection';
+import { getActiveAgentModelChoice, getAgentModelSnapshot, loadOpenRouterModelCatalog, type AgentModelChoice } from './model-selection';
 import { effectiveOutputTokenBudget } from './context-compaction';
 import type { AgentCacheMode } from './settings/agentSettings';
 
@@ -221,6 +221,13 @@ export async function generateAgentText(options: {
   messages?: readonly unknown[];
   maxOutputTokens: number;
 }): Promise<string> {
+  // The catalog-backed choice the user picked may not be in the snapshot yet
+  // (it is normally loaded lazily by the chat model picker). Load it first so
+  // generationChoice() does not silently fall back to the env default model.
+  const snapshotBefore = getAgentModelSnapshot();
+  if (snapshotBefore.activeId?.startsWith('openrouter:') || PROVIDER === 'openrouter') {
+    await loadOpenRouterModelCatalog().catch(() => undefined);
+  }
   const choice = generationChoice();
   const provider = choice?.provider ?? PROVIDER;
   const model = choice?.model ?? MODEL;
@@ -244,8 +251,24 @@ export async function generateAgentText(options: {
   const messages = normalized && choice?.capabilities.supportsImages.value === false
     ? withoutModelImages(normalized)
     : normalized;
-  const result = messages
-    ? await generateText({ ...base, messages })
-    : await generateText({ ...base, prompt: options.prompt ?? '' });
-  return result.text;
+
+  async function tryGenerate(modelName: string): Promise<string> {
+    const lm = await getLanguageModel(provider, modelName, apiMode);
+    const result = messages
+      ? await generateText({ ...base, model: lm, messages })
+      : await generateText({ ...base, model: lm, prompt: options.prompt ?? '' });
+    return result.text;
+  }
+
+  // Try primary model first
+  try {
+    return await tryGenerate(model);
+  } catch (error: any) {
+    // If 429 rate limit and not already using auto router, fallback to openrouter/auto
+    if (error?.statusCode === 429 && provider === 'openrouter' && model !== 'openrouter/auto') {
+      console.warn(`[OpenRouter] Model ${model} rate limited (429), falling back to openrouter/auto`);
+      return await tryGenerate('openrouter/auto');
+    }
+    throw error;
+  }
 }

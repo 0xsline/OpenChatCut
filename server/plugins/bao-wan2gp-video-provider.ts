@@ -1,6 +1,7 @@
 import { proxyDispatcher } from '../outbound-proxy.ts';
 import type { RegisterGenerationProviderTask } from './generation-jobs.ts';
 import type { ValidVideoRequest } from './video-validation.ts';
+import { mediaDataUrl } from './video-media.ts';
 
 type FetchInit = Parameters<typeof fetch>[1] & { dispatcher?: unknown };
 const fetchWithProxy = (url: RequestInfo | URL, init?: FetchInit) =>
@@ -47,17 +48,24 @@ export async function generateBaoWan2gpVideo(
     const frames = Math.max(9, Math.round((input.durationSeconds * 16 - 9) / 4) * 4 + 9);
     const resolution = input.resolution === '1080p' ? '1920x1088' : '1280x704';
     const clientRequestId = `openchatcut-${operationId.replace(/[^a-zA-Z0-9._:-]/g, '-')}`;
+    const requestedModelType = String(input.settings?.model_type || input.model_type || input.modelType || '').trim();
+    const modelType = requestedModelType || options.baoWan2gpModelType || 'ltx2_25_22B_distilled';
+    const isMSRModel = modelType === 'ltx2_25_22B_msr';
+    const imageRefs = isMSRModel && input.refImagePaths.length > 0
+      ? await Promise.all(input.refImagePaths.map(mediaDataUrl))
+      : undefined;
+    const body: Record<string, unknown> = {
+      client_request_id: clientRequestId,
+      confirm_queue: true,
+      model_type: modelType,
+      prompt: input.prompt,
+      settings: { resolution, video_length: frames, ...(imageRefs ? { image_refs: imageRefs } : {}) },
+      ...(input.dispatchNow === true ? { dispatch_now: true, confirm_gpu_start: true } : {}),
+    };
     const response = await fetchWithProxy(`${baseUrl}/v1/videos`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({
-        client_request_id: clientRequestId,
-        confirm_queue: true,
-        model_type: options.baoWan2gpModelType || 'ltx2_25_22B_distilled',
-        prompt: input.prompt,
-        settings: { resolution, video_length: frames },
-        ...(input.dispatchNow === true ? { dispatch_now: true, confirm_gpu_start: true } : {}),
-      }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     });
     if (!response.ok) throw new Error(await errorMessage(response));

@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom';
+import { useState } from 'react';
 import { theme } from '../../theme';
 import { BrandMark, Icon, OpenChatCutWordmark } from '../icons';
 import { AgentChangeLogMenu } from './AgentChangeLogMenu';
@@ -10,7 +11,8 @@ import { ExternalProposalCard } from './ExternalProposalCard';
 import { ProposalCard } from './ProposalCard';
 import { ToolGroupRow } from './ToolGroupRow';
 import { groupMessages } from './message-groups';
-import { EMPTY_PROJECT_STARTERS, QUICK_ACTIONS } from './chatPanelPresets';
+import { EMPTY_PROJECT_STARTERS, QUICK_ACTIONS, type QuickAction } from './chatPanelPresets';
+import QuickActionModal from './QuickActionModal';
 import type { DisplayMessage } from '../../agent/agent-session';
 import { readStoredServerRun } from '../../agent/serverRunSessionStorage';
 import type { ChatPanelController } from './chatPanelController';
@@ -199,21 +201,50 @@ function MessageWorkspace({ controller }: { controller: ChatPanelController }) {
 }
 
 function QuickActionSelect({ controller }: { controller: ChatPanelController }) {
-  const { agent, composer, t } = controller;
-  return <select aria-label={t('快速操作')} value="" disabled={agent.running}
-    onChange={(event) => {
-      if (!event.target.value) return;
-      const action = QUICK_ACTIONS[Number(event.target.value)];
-      if (!action) return;
+  const { props, agent, composer, t, references } = controller;
+  const [modalAction, setModalAction] = useState<QuickAction | null>(null);
+  const assets = references.filter((r) => r.kind === 'image' || r.kind === 'video').map((r) => ({
+    id: r.id,
+    name: r.name,
+    kind: r.kind,
+    src: `media/${r.id}`,
+    thumbnail: `media/${r.id}?thumb=1`,
+  }));
+
+  const handleActionChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    if (!event.target.value) return;
+    const action = QUICK_ACTIONS[Number(event.target.value)];
+    if (!action) return;
+    event.target.value = '';
+    if (action.type === 'generate' || action.type === 'style') {
+      setModalAction(action);
+    } else {
       composer.setInput(t(action.prompt));
       requestAnimationFrame(() => composer.taRef.current?.focus());
-    }}
-    style={{ width: '100%', marginBottom: 8, border: `0.5px solid ${theme.border}`, borderRadius: 6, padding: '6px 8px', background: theme.panelAlt, color: theme.text, fontSize: 12 }}>
-    <option value="">{t('快速操作…')}</option>
-    {QUICK_ACTIONS.map((action, index) => (
-      <option key={action.label} value={index}>{t(action.label)}</option>
-    ))}
-  </select>;
+    }
+  };
+
+  return (
+    <>
+      <select aria-label={t('快速操作')} value="" disabled={agent.running}
+        onChange={handleActionChange}
+        style={{ width: '100%', marginBottom: 8, border: `0.5px solid ${theme.border}`, borderRadius: 6, padding: '6px 8px', background: theme.panelAlt, color: theme.text, fontSize: 12 }}>
+        <option value="">{t('快速操作…')}</option>
+        {QUICK_ACTIONS.map((action, index) => (
+          <option key={action.label} value={index}>{t(action.label)}</option>
+        ))}
+      </select>
+      {modalAction && (
+        <QuickActionModal
+          action={modalAction}
+          assets={assets}
+          projectId={props.projectId}
+          onClose={() => setModalAction(null)}
+          t={t}
+        />
+      )}
+    </>
+  );
 }
 
 function ComposerInput({ controller }: { controller: ChatPanelController }) {

@@ -17,8 +17,22 @@ interface AssetRef {
 interface QuickActionModalProps {
   action: QuickAction;
   assets: AssetRef[];
+  projectId: string;
   onClose: () => void;
   t: (key: string, params?: Record<string, string | number>) => string;
+}
+
+function readSavedVideoStyle(projectId: string): { styleCategory: string; visualStyleId: string } | null {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(`bao.video-style.selection:${projectId}`) || 'null');
+    if (!saved || typeof saved !== 'object') return null;
+    return {
+      styleCategory: VIDEO_STYLE_CATEGORIES.includes(saved.styleCategory) ? saved.styleCategory : VIDEO_STYLE_CATEGORIES[0],
+      visualStyleId: VIDEO_STYLES.some((style) => style.id === saved.visualStyleId) ? saved.visualStyleId : '',
+    };
+  } catch {
+    return null;
+  }
 }
 
 const VARIATION_PROMPTS: Record<string, string> = {
@@ -92,8 +106,9 @@ Yêu cầu:
 7. Thứ tự ảnh: image_refs[0] = Trước, image_refs[1] = Sau`,
 };
 
-function QuickActionModal({ action, assets, onClose, t }: QuickActionModalProps) {
+function QuickActionModal({ action, assets, projectId, onClose, t }: QuickActionModalProps) {
   const config = action.generateConfig;
+  const savedStyle = readSavedVideoStyle(projectId);
   const [selectedAssets, setSelectedAssets] = useState<(AssetRef | null)[]>(
     config?.needsAssets ? Array(config.needsAssets).fill(null) : []
   );
@@ -104,8 +119,8 @@ function QuickActionModal({ action, assets, onClose, t }: QuickActionModalProps)
   const [error, setError] = useState<string | null>(null);
   const [renderResult, setRenderResult] = useState<{ url: string; name: string } | null>(null);
   const [topic, setTopic] = useState<string>('');
-  const [styleCategory, setStyleCategory] = useState<string>(VIDEO_STYLES[0]?.category ?? VIDEO_STYLE_CATEGORIES[0]);
-  const [visualStyleId, setVisualStyleId] = useState<string>(VIDEO_STYLES[0]?.id ?? '');
+  const [styleCategory, setStyleCategory] = useState<string>(savedStyle?.styleCategory ?? VIDEO_STYLE_CATEGORIES[0]);
+  const [visualStyleId, setVisualStyleId] = useState<string>(savedStyle?.visualStyleId ?? '');
   const selectedStyle = VIDEO_STYLES.find((s) => s.id === visualStyleId) ?? null;
   const fileInputsRef = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -161,8 +176,11 @@ function QuickActionModal({ action, assets, onClose, t }: QuickActionModalProps)
       const prompt = await generateAgentText({
         system: systemPrompt,
         prompt: userPrompt,
-        maxOutputTokens: 800,
+        // Reasoning models spend part of the completion budget on hidden
+        // reasoning tokens; 800 was fully consumed before any visible text.
+        maxOutputTokens: 4000,
       });
+      if (!prompt.trim()) throw new Error('Model returned empty prompt text');
       setGeneratedPrompt(prompt);
       setShowPromptEditor(true);
     } catch (err) {
@@ -251,6 +269,79 @@ function QuickActionModal({ action, assets, onClose, t }: QuickActionModalProps)
 
   const canGenerate = selectedAssets.filter((a): a is AssetRef => a !== null).length >= (config?.needsAssets ?? 0);
 
+  if (action.type === 'style') {
+    const saveStyle = (nextStyleId: string) => {
+      try {
+        window.localStorage.setItem(`bao.video-style.selection:${projectId}`, JSON.stringify({ styleCategory, visualStyleId: nextStyleId }));
+      } catch (err) {
+        setError(t('Không lưu được phong cách: {msg}', { msg: String(err) }));
+        return;
+      }
+      onClose();
+    };
+
+    return createPortal(
+      <div className="cc-quick-action-modal-overlay" onClick={onClose} style={{
+        position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 1000,
+        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
+      }}>
+        <div className="cc-quick-action-modal" onClick={(e) => e.stopPropagation()} style={{
+          width: '100%', maxWidth: 620, maxHeight: '90vh', overflow: 'auto',
+          background: theme.panel, border: `1px solid ${theme.border}`, borderRadius: 12,
+          boxShadow: '0 20px 60px rgba(0,0,0,0.4)', color: theme.text,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: `1px solid ${theme.border}` }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{t('99 Video Styles')}</h3>
+              <p style={{ margin: '5px 0 0', fontSize: 12, color: theme.textDim }}>{t('Chọn phong cách hình ảnh độc lập với kiểu video.')}</p>
+            </div>
+            <button onClick={onClose} aria-label={t('Đóng')} style={{ background: 'none', border: 'none', color: theme.textDim, cursor: 'pointer', fontSize: 20, lineHeight: 1, padding: 4 }}>✕</button>
+          </div>
+          <div style={{ padding: 20 }}>
+            <p style={{ margin: '0 0 14px', fontSize: 13, color: theme.textDim }}>{t('Chọn một trong {count} phong cách. Lựa chọn được lưu riêng cho project và sẽ áp dụng khi tạo video; kiểu video vẫn được chọn ở mục Quick Action riêng.', { count: VIDEO_STYLES.length })}</p>
+            <label style={{ display: 'block', fontSize: 12, color: theme.textDim, marginBottom: 12 }}>
+              {t('Danh mục phong cách')}
+              <select
+                data-testid="qa-style-category"
+                aria-label="Danh mục Video Style (Quick Action)"
+                value={styleCategory}
+                onChange={(e) => {
+                  const category = e.target.value;
+                  setStyleCategory(category);
+                  const first = VIDEO_STYLES.find((item) => item.category === category);
+                  if (first) setVisualStyleId(first.id);
+                }}
+                style={{ display: 'block', width: '100%', marginTop: 6, padding: 8, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13 }}
+              >
+                {VIDEO_STYLE_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
+              </select>
+            </label>
+            <label style={{ display: 'block', fontSize: 12, color: theme.textDim }}>
+              {t('Phong cách hình ảnh')}
+              <select
+                data-testid="qa-style-select"
+                aria-label="Phong cách hình ảnh (99 Video Styles)"
+                value={visualStyleId}
+                onChange={(e) => setVisualStyleId(e.target.value)}
+                style={{ display: 'block', width: '100%', marginTop: 6, padding: 8, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13 }}
+              >
+                <option value="">{t('Chưa chọn')}</option>
+                {VIDEO_STYLES.filter((item) => item.category === styleCategory).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            {selectedStyle && <p style={{ margin: '10px 0 0', fontSize: 12, color: theme.textDim }}><strong style={{ color: theme.text }}>{selectedStyle.name}</strong>{' · '}{selectedStyle.look}</p>}
+            {error && <p role="alert" style={{ color: theme.danger, fontSize: 12 }}>{error}</p>}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+              <button onClick={() => saveStyle('')} style={{ padding: '8px 12px', border: `1px solid ${theme.border}`, borderRadius: 6, background: 'transparent', color: theme.text, cursor: 'pointer', fontSize: 12 }}>{t('Bỏ chọn style')}</button>
+              <button onClick={() => saveStyle(visualStyleId)} disabled={!visualStyleId} style={{ padding: '8px 14px', border: 'none', borderRadius: 6, background: visualStyleId ? theme.accent : theme.border, color: visualStyleId ? theme.onAccent : theme.textDim, cursor: visualStyleId ? 'pointer' : 'not-allowed', fontSize: 12, fontWeight: 600 }}>{t('Lưu phong cách cho project')}</button>
+            </div>
+          </div>
+        </div>
+      </div>,
+      document.body,
+    );
+  }
+
   return createPortal(
     <div className="cc-quick-action-modal-overlay" onClick={onClose} style={{
       position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 1000,
@@ -330,10 +421,10 @@ function QuickActionModal({ action, assets, onClose, t }: QuickActionModalProps)
             </details>
           </div>
 
-          {/* Step 1.5: Topic + 99 Video Styles */}
+      {/* Step 1.5: Video topic. Visual style is selected in its own Quick Action. */}
           <div style={{ marginBottom: 24, padding: 16, border: `1px solid ${theme.border}`, borderRadius: 8, background: theme.panelAlt }}>
             <h4 style={{ margin: '0 0 12px', fontSize: 14, fontWeight: 600, color: theme.textDim }}>
-              {t('Bước 1.5: Chủ đề & Phong cách hình ảnh (99 Video Styles)')}
+              {t('Bước 1.5: Chủ đề video')}
             </h4>
             <label style={{ display: 'block', fontSize: 12, color: theme.textDim, marginBottom: 12 }}>
               {t('Chủ đề video')}
@@ -345,43 +436,9 @@ function QuickActionModal({ action, assets, onClose, t }: QuickActionModalProps)
                 style={{ display: 'block', width: '100%', marginTop: 6, padding: 8, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13, boxSizing: 'border-box' }}
               />
             </label>
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              <label style={{ flex: '1 1 180px', fontSize: 12, color: theme.textDim }}>
-                {t('Danh mục')}
-                <select
-                  data-testid="qa-style-category"
-                  aria-label="Danh mục Video Style (Quick Action)"
-                  value={styleCategory}
-                  onChange={(e) => {
-                    const category = e.target.value;
-                    setStyleCategory(category);
-                    const first = VIDEO_STYLES.find((item) => item.category === category);
-                    if (first) setVisualStyleId(first.id);
-                  }}
-                  style={{ display: 'block', width: '100%', marginTop: 6, padding: 8, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13 }}
-                >
-                  {VIDEO_STYLE_CATEGORIES.map((category) => (
-                    <option key={category} value={category}>{category}</option>
-                  ))}
-                </select>
-              </label>
-              <label style={{ flex: '2 1 260px', fontSize: 12, color: theme.textDim }}>
-                {t('Phong cách hình ảnh')}
-                <select
-                  data-testid="qa-style-select"
-                  aria-label="Phong cách hình ảnh (99 Video Styles)"
-                  value={visualStyleId}
-                  onChange={(e) => setVisualStyleId(e.target.value)}
-                  style={{ display: 'block', width: '100%', marginTop: 6, padding: 8, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13 }}
-                >
-                  {VIDEO_STYLES.filter((item) => item.category === styleCategory).map((item) => (
-                    <option key={item.id} value={item.id}>{item.name}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
             {selectedStyle && (
-              <p style={{ margin: '10px 0 0', fontSize: 12, color: theme.textDim }}>
+              <p data-testid="qa-active-style" style={{ margin: '10px 0 0', fontSize: 12, color: theme.textDim }}>
+                {t('Phong cách được chọn riêng trong Quick Action → 99 Video Styles: ')}
                 <strong style={{ color: theme.text }}>{selectedStyle.name}</strong>
                 {' · '}{selectedStyle.look}
               </p>

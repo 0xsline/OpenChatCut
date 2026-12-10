@@ -1,7 +1,7 @@
 // Product-bundled static files live under repo `assets/` (fonts, SFX, thumbs, …).
 // User/runtime media stays under `public/media/uploads/` (or MEDIA_DIR).
 // URL paths stay root-absolute (`/fonts/...`, `/thumbnails/...`) — only the disk layout changed.
-import { cpSync, createReadStream, existsSync, mkdirSync, statSync } from 'node:fs';
+import { cpSync, createReadStream, existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolve, sep } from 'node:path';
 import type { Plugin } from 'vite';
@@ -104,7 +104,9 @@ export async function sendProductAsset(
 export function copyProductAssetsTo(destRoot: string): void {
   if (!existsSync(PRODUCT_ASSETS_DIR)) return;
   mkdirSync(destRoot, { recursive: true });
-  cpSync(PRODUCT_ASSETS_DIR, destRoot, { recursive: true });
+  // dist may be a symlink to the live build directory; cpSync rejects a
+  // symlink destination, so copy into the resolved target instead.
+  cpSync(PRODUCT_ASSETS_DIR, realpathSync(destRoot), { recursive: true });
 }
 
 /**
