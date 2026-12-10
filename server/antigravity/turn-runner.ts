@@ -233,6 +233,7 @@ export async function runAntigravityTurn(
   const translationState = createAntigravityTranslationState();
   const mcpServer = antigravityMcpServer(mcpUrl, mcpToken, request.approvalMode);
   const fullSystemPrompt = request.system ? `${RUNTIME_RULES}\n\n${request.system}` : RUNTIME_RULES;
+  let deniedTool: string | null = null;
 
   try {
     await withAntigravityAcpSession(
@@ -240,6 +241,9 @@ export async function runAntigravityTurn(
       {
         timeoutMs: TURN_TIMEOUT_MS,
         signal,
+        onPermissionDenied: (toolCall) => {
+          deniedTool ??= toolCall.name || toolCall.title || 'unknown';
+        },
         onSessionUpdate: (notification) => {
           for (const event of translateAntigravityUpdate(notification.update, translationState)) {
             emit(event);
@@ -343,6 +347,16 @@ export async function runAntigravityTurn(
             sessionId,
             prompt: [{ type: 'text', text: promptText }],
           });
+          // agy cancels the whole turn on any denied permission, yet may still
+          // report `end_turn` with no text, so key off the denial itself.
+          if (deniedTool && !signal.aborted) {
+            emit({
+              type: 'error',
+              message: `Antigravity stopped because it tried to use "${deniedTool}", which OpenChatCut blocks. Only OpenChatCut project tools can run here.`,
+            });
+            emit({ type: 'done' });
+            return;
+          }
           if (promptResponse.stopReason === 'cancelled') {
             if (!signal.aborted) {
               emit({ type: 'error', message: 'Antigravity turn was cancelled.' });

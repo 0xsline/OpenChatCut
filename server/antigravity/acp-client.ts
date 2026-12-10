@@ -55,10 +55,21 @@ function matchesOpenChatCutToolName(name: string): boolean {
  * `locations`, and never trusts free-form `toolCall.title`.
  */
 export function isOpenChatCutToolCall(toolCall: ToolCallUpdate): boolean {
-  if (typeof toolCall.kind === 'string' && HOST_TOOL_KINDS.has(toolCall.kind)) {
+  if (Array.isArray(toolCall.locations) && toolCall.locations.length > 0) {
     return false;
   }
-  if (Array.isArray(toolCall.locations) && toolCall.locations.length > 0) {
+
+  // agy (1.5.x) reports every MCP call as `call_mcp_tool` with kind `execute`
+  // and routes it by `rawInput.ServerName`, so it must be matched before the
+  // host-kind check. A call routed to our server only reaches our own MCP
+  // endpoint, which enforces its own approval mode.
+  if (toolCall.name === 'call_mcp_tool') {
+    const input = asRecord(toolCall.rawInput);
+    return nonEmptyString(input?.ServerName) === OPENCHATCUT_MCP_SERVER_NAME
+      && /^[A-Za-z0-9_-]+$/.test(nonEmptyString(input?.ToolName));
+  }
+
+  if (typeof toolCall.kind === 'string' && HOST_TOOL_KINDS.has(toolCall.kind)) {
     return false;
   }
 
@@ -278,6 +289,8 @@ export interface AntigravityAcpSessionHandle {
 
 export interface AntigravityAcpSessionOptions {
   readonly onSessionUpdate?: (notification: SessionNotification) => void;
+  /** Called when a permission request is denied; agy then cancels the whole turn. */
+  readonly onPermissionDenied?: (toolCall: ToolCallUpdate) => void;
   readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
 }
@@ -322,7 +335,10 @@ export async function withAntigravityAcpSession<T>(
   child.once('error', () => resolveExit(null));
 
   const app = client({ name: 'openchatcut-antigravity' })
-    .onRequest(methods.client.session.requestPermission, ({ params }) => resolvePermissionResponse(params))
+    .onRequest(methods.client.session.requestPermission, ({ params }) => {
+      if (!isOpenChatCutToolCall(params.toolCall)) options.onPermissionDenied?.(params.toolCall);
+      return resolvePermissionResponse(params);
+    })
     .onRequest(methods.client.fs.readTextFile, () => {
       throw RequestError.methodNotFound(methods.client.fs.readTextFile);
     })

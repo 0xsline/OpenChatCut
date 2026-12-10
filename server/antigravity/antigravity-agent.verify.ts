@@ -86,6 +86,44 @@ import { runAntigravityTurn } from './turn-runner.ts';
     false,
     'empty suffix after openchatcut-builtin prefix must be rejected',
   );
+  // Real agy 1.5.27 payload shapes, captured from `agy acp --stdio --sandbox` (issue #8).
+  const agyMcpCall = (serverName: string, toolName: string) => ({
+    toolCallId: 'm1',
+    kind: 'execute' as const,
+    status: 'pending' as const,
+    title: `MCP Tool ${toolName}`,
+    name: 'call_mcp_tool',
+    rawInput: { Arguments: {}, ServerName: serverName, ToolName: toolName },
+  });
+  assert.equal(
+    isOpenChatCutToolCall(agyMcpCall('openchatcut-builtin', 'openchatcut_status')),
+    true,
+    'agy call_mcp_tool routed to openchatcut-builtin must be allowed despite kind=execute',
+  );
+  assert.equal(isOpenChatCutToolCall(agyMcpCall('other-server', 'openchatcut_status')), false);
+  assert.equal(isOpenChatCutToolCall(agyMcpCall('openchatcut-builtin', '../evil')), false);
+  assert.equal(
+    isOpenChatCutToolCall({
+      toolCallId: 'r1',
+      kind: 'execute',
+      status: 'pending',
+      title: 'echo hi',
+      name: 'run_command',
+      rawInput: { CommandLine: 'echo hi', ServerName: 'openchatcut-builtin' },
+    }),
+    false,
+    'agy run_command must stay rejected',
+  );
+  const allowedMcp = resolvePermissionResponse({
+    sessionId: 's1',
+    toolCall: agyMcpCall('openchatcut-builtin', 'list_projects'),
+    options: [
+      { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+      { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
+    ],
+  });
+  assert.deepEqual(allowedMcp.outcome, { outcome: 'selected', optionId: 'allow' });
+
   const denied = resolvePermissionResponse({
     sessionId: 's1',
     toolCall: { toolCallId: '2', name: 'bash' },
@@ -243,6 +281,21 @@ const app = agent({ name: 'mock-agy' })
         }, 20);
       });
       return { stopReason: 'cancelled' };
+    }
+    if (mode === 'deny-cancels') {
+      // Real agy behaviour: a rejected permission cancels the whole turn.
+      const perm = await client.request(methods.client.session.requestPermission, {
+        sessionId: params.sessionId,
+        toolCall: { toolCallId: 'tc-run', kind: 'execute', status: 'pending', title: 'echo hi', name: 'run_command', rawInput: { CommandLine: 'echo hi' } },
+        options: [
+          { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+          { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
+        ],
+      });
+      recorded.permissions = { runCommand: perm };
+      flushRecord();
+      // Live agy 1.5.27 cancels internally but still answers end_turn.
+      return { stopReason: 'end_turn' };
     }
 
     // 1. Verify client rejects fs/read_text_file and terminal/create
@@ -463,7 +516,22 @@ try {
   assert.equal(resumeRec.resumeSession?.sessionId, 'acp-sess-1', 'resumes existing ACP session');
   assert.equal(resumeEvents.at(-1)?.type, 'done');
 
-  // 5. Abort sends session/cancel and terminates cleanly
+  // 5. A denied host tool cancels the agy turn; the user gets an explicit reason, not a silent stop (#8)
+  process.env.AGY_MOCK_MODE = 'deny-cancels';
+  const denyEvents: AntigravityTurnStreamEvent[] = [];
+  await runAntigravityTurn(
+    shimPath,
+    { requestId: 'r-deny', system: '', prompt: 'Run a command', projectId: 'p1' },
+    'http://127.0.0.1:5199/api/external-mcp/mcp',
+    'tok-deny',
+    (ev) => denyEvents.push(ev),
+    new AbortController().signal,
+  );
+  const denyError = denyEvents.find((e) => e.type === 'error');
+  assert.match(denyError?.type === 'error' ? denyError.message : '', /"run_command".*OpenChatCut blocks/);
+  assert.equal(denyEvents.at(-1)?.type, 'done');
+
+  // 6. Abort sends session/cancel and terminates cleanly
   process.env.AGY_MOCK_MODE = 'hang-until-cancel';
   const abortController = new AbortController();
   const abortEvents: AntigravityTurnStreamEvent[] = [];
