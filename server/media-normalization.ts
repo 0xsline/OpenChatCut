@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { realpath, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import {
+  forcedKeyframeArgs,
   h264EncoderAttempts,
   h264EncoderFallbackReason,
   h264EncodingArgs,
@@ -431,9 +432,7 @@ export async function encodeTranscodedVideo(
       }),
       '-profile:v', 'high',
       ...(options.convertToCfr ? ['-fps_mode', 'cfr'] : []),
-      ...(options.forceKeyframes
-        ? ['-force_key_frames', `expr:gte(t,n_forced*${FORCED_KEYFRAME_INTERVAL_SECONDS})`]
-        : []),
+      ...(options.forceKeyframes ? forcedKeyframeArgs(encoder, options.targetFps, FORCED_KEYFRAME_INTERVAL_SECONDS) : []),
       ...audioArgs, ...outputArgs,
     ];
     try {

@@ -438,3 +438,17 @@ export function h264EncodingArgs({
   if (bufferSize) args.push('-bufsize', String(bufferSize));
   return args;
 }
+
+/**
+ * Seekable keyframes every `seconds`. libx264 and VideoToolbox turn -force_key_frames
+ * into IDR frames. NVENC and QSV emit plain I frames unless told otherwise, and AMF (no
+ * such switch in FFmpeg 6.1) only yields IDRs on its GOP boundary, so those need the
+ * extra flag or players still cannot seek to the forced frames.
+ */
+export function forcedKeyframeArgs(encoder: string, fps: number, seconds: number): string[] {
+  const args = ['-force_key_frames', `expr:gte(t,n_forced*${seconds})`];
+  if (encoder === 'h264_nvenc') return [...args, '-forced-idr', '1'];
+  if (encoder === 'h264_qsv') return [...args, '-forced_idr', '1'];
+  if (encoder === 'h264_amf') return [...args, '-g', String(Math.max(1, Math.round(fps * seconds)))];
+  return args;
+}
