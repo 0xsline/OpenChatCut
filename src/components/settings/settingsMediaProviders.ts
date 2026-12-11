@@ -1,8 +1,6 @@
 import {
-  modelPicker,
   modelText,
   routeSelect,
-  secret,
   localSecret,
   text,
   type SettingsField,
@@ -10,7 +8,6 @@ import {
   type SettingsVendorPage,
 } from './settingsFields';
 
-const MINIMAX_NOTE = 'MiniMax 同一个 Key，配置一次全能力（生图 / 配音 / 视频 / 音乐）通用。';
 
 const COMMON_TRANSCRIPTION_FIELDS: readonly SettingsField[] = [
   {
@@ -99,95 +96,8 @@ export const VOICE_SETTINGS_GROUP: SettingsGroup = {
   key: 'voice',
   title: '配音 / TTS',
   hint: 'submit_voice · 文字转配音，任一厂商即可。',
-  route: routeSelect('PREFERRED_VOICE_VENDOR', [
-    { value: 'elevenlabs', label: 'ElevenLabs' },
-    { value: 'doubao', label: '豆包' },
-    { value: 'minimax', label: 'MiniMax' },
-    { value: 'inworld', label: 'Inworld' },
-    { value: 'fishaudio', label: 'Fish Audio' },
-    { value: 'speechify', label: 'Speechify' },
-    { value: 'openai', label: 'OpenAI' },
-    { value: 'gemini', label: 'Google Gemini' },
-    { value: 'mistral', label: 'Mistral Voxtral' },
-    { value: 'cartesia', label: 'Cartesia' },
-    { value: 'vieneu', label: 'VieNeu TTS · VPS riêng' },
-  ]),
+  route: routeSelect('PREFERRED_VOICE_VENDOR', [{ value: 'vieneu', label: 'VieNeu TTS · VPS riêng' }]),
   vendors: [
-    {
-      key: 'voice/elevenlabs', vendor: 'elevenlabs', title: 'ElevenLabs',
-      note: 'Key 同时用于音效生成（submit_sound）。',
-      fields: [
-        secret('ELEVENLABS_API_KEY', 'API Key'),
-        text('ELEVENLABS_BASE_URL', 'Base URL', '默认 https://api.elevenlabs.io'),
-        modelPicker('ELEVENLABS_TTS_MODEL', '配音模型', 'eleven_multilingual_v2',
-          ['eleven_multilingual_v2', 'eleven_turbo_v2_5', 'eleven_flash_v2_5']),
-        modelText('ELEVENLABS_SOUND_MODEL', '音效模型', 'eleven_text_to_sound_v2'),
-      ],
-    },
-    {
-      key: 'voice/doubao', vendor: 'doubao', title: '豆包 TTS · 火山', fields: [
-        secret('DOUBAO_TTS_API_KEY', 'API Key'),
-        text('DOUBAO_TTS_BASE_URL', 'Base URL', '默认 https://openspeech.bytedance.com'),
-        modelText('DOUBAO_TTS_MODEL', '配音模型', 'seed-audio-1.0'),
-      ],
-    },
-    {
-      key: 'voice/minimax', vendor: 'minimax', title: 'MiniMax', note: MINIMAX_NOTE, fields: [
-        secret('MINIMAX_API_KEY', 'API Key'),
-        text('MINIMAX_BASE_URL', 'Base URL', '默认 https://api.minimaxi.com'),
-        modelPicker('MINIMAX_TTS_MODEL', '配音模型', 'speech-2.6-hd',
-          ['speech-2.6-hd', 'speech-2.8-hd', 'speech-2.8-turbo', 'speech-2.6-turbo', 'speech-02-hd', 'speech-02-turbo']),
-      ],
-    },
-    {
-      key: 'voice/inworld', vendor: 'inworld', title: 'Inworld', fields: [
-        secret('INWORLD_TTS_API_KEY', 'API Key'),
-        text('INWORLD_TTS_BASE_URL', 'Base URL', '默认 https://api.inworld.ai'),
-        modelText('INWORLD_TTS_MODEL', '配音模型', 'inworld-tts-2'),
-      ],
-    },
-    {
-      key: 'voice/fishaudio', vendor: 'fishaudio', title: 'Fish Audio', fields: [
-        secret('FISHAUDIO_TTS_API_KEY', 'API Key'),
-        text('FISHAUDIO_TTS_BASE_URL', 'Base URL', '默认 https://api.fish.audio'),
-        modelText('FISHAUDIO_TTS_MODEL', '配音模型', 's2.1-pro'),
-      ],
-    },
-    {
-      key: 'voice/speechify', vendor: 'speechify', title: 'Speechify', fields: [
-        secret('SPEECHIFY_TTS_API_KEY', 'API Key'),
-        text('SPEECHIFY_TTS_BASE_URL', 'Base URL', '默认 https://api.sws.speechify.com'),
-        modelPicker('SPEECHIFY_TTS_MODEL', '配音模型', 'simba-multilingual',
-          ['simba-multilingual', 'simba-english', 'simba-3.2']),
-      ],
-    },
-    {
-      key: 'voice/openai', vendor: 'openai', title: 'OpenAI', fields: [
-        secret('OPENAI_API_KEY', 'API Key'),
-        text('IMAGE_BASE_URL', 'Base URL', '默认 https://api.openai.com'),
-        modelText('OPENAI_TTS_MODEL', '配音模型', 'gpt-4o-mini-tts'),
-      ],
-    },
-    {
-      key: 'voice/gemini', vendor: 'gemini', title: 'Google Gemini', fields: [
-        secret('GEMINI_API_KEY', 'API Key'),
-        text('GEMINI_BASE_URL', 'Base URL', '默认 https://generativelanguage.googleapis.com'),
-        modelText('GEMINI_TTS_MODEL', '配音模型', 'gemini-2.5-flash-preview-tts'),
-      ],
-    },
-    {
-      key: 'voice/mistral', vendor: 'mistral', title: 'Mistral Voxtral', fields: [
-        secret('LLM_MISTRAL_API_KEY', 'API Key'),
-        text('LLM_MISTRAL_BASE_URL', 'Base URL', '默认 https://api.mistral.ai/v1'),
-        modelText('MISTRAL_TTS_MODEL', '配音模型', 'voxtral-mini-tts-2603'),
-      ],
-    },
-    {
-      key: 'voice/cartesia', vendor: 'cartesia', title: 'Cartesia', fields: [
-        secret('CARTESIA_API_KEY', 'API Key'),
-        modelText('CARTESIA_TTS_MODEL', '配音模型', 'sonic-3'),
-      ],
-    },
     {
       key: 'voice/vieneu', vendor: 'vieneu', title: 'VieNeu TTS · VPS riêng',
       note: 'Tạo key ở Bao Studio → API của tôi → VieNeu. Key được lưu riêng trong trình duyệt này, không ghi vào cấu hình chung trên VPS; chỉ gửi khi tạo giọng đọc.',
@@ -205,46 +115,9 @@ export const TRANSCRIPTION_SETTINGS_GROUP: SettingsGroup = {
   key: 'transcription',
   title: '转写 / 口播剪辑',
   hint: 'transcribe_track · 词级字幕、清口水、删词。',
-  route: routeSelect('PREFERRED_TRANSCRIPTION_PROVIDER', [
-    { value: 'assemblyai', label: 'AssemblyAI（云端）' },
-    { value: 'local', label: '本地模型（免费 · 离线）' },
-    { value: 'openai', label: 'OpenAI（云端）' },
-    { value: 'mistral', label: 'Mistral Voxtral（云端）' },
-    { value: 'deepgram', label: 'Deepgram（云端）' },
-    { value: 'groq', label: 'Groq（云端）' },
-    { value: 'elevenlabs', label: 'ElevenLabs Scribe（云端）' },
-    { value: 'cartesia', label: 'Cartesia（云端）' },
-  ], 'AssemblyAI（默认）'),
+  route: routeSelect('PREFERRED_TRANSCRIPTION_PROVIDER', [{ value: 'local', label: '本地模型（免费 · 离线）' }]),
   vendors: [
-    transcriptionPage('assemblyai', 'assemblyai', 'AssemblyAI', [secret('ASSEMBLYAI_API_KEY', 'API Key')]),
     localAsrPage,
-    transcriptionPage('openai', 'openai', 'OpenAI', [
-      secret('OPENAI_API_KEY', 'API Key'),
-      text('IMAGE_BASE_URL', 'Base URL', '默认 https://api.openai.com'),
-      modelText('OPENAI_TRANSCRIPTION_MODEL', '转写模型', 'gpt-4o-mini-transcribe'),
-    ]),
-    transcriptionPage('mistral', 'mistral', 'Mistral Voxtral', [
-      secret('LLM_MISTRAL_API_KEY', 'API Key'),
-      text('LLM_MISTRAL_BASE_URL', 'Base URL', '默认 https://api.mistral.ai/v1'),
-      modelText('MISTRAL_TRANSCRIPTION_MODEL', '转写模型', 'voxtral-mini-latest'),
-    ]),
-    transcriptionPage('deepgram', 'deepgram', 'Deepgram', [
-      secret('DEEPGRAM_API_KEY', 'API Key'),
-      modelText('DEEPGRAM_TRANSCRIPTION_MODEL', '转写模型', 'nova-3'),
-    ]),
-    transcriptionPage('groq', 'groq', 'Groq', [
-      secret('GROQ_API_KEY', 'API Key'),
-      text('GROQ_BASE_URL', 'Base URL', '默认 https://api.groq.com/openai/v1'),
-      modelText('GROQ_TRANSCRIPTION_MODEL', '转写模型', 'whisper-large-v3-turbo'),
-    ]),
-    transcriptionPage('elevenlabs', 'elevenlabs', 'ElevenLabs Scribe', [
-      secret('ELEVENLABS_API_KEY', 'API Key'),
-      modelText('ELEVENLABS_TRANSCRIPTION_MODEL', '转写模型', 'scribe_v2'),
-    ]),
-    transcriptionPage('cartesia', 'cartesia', 'Cartesia', [
-      secret('CARTESIA_API_KEY', 'API Key'),
-      modelText('CARTESIA_TRANSCRIPTION_MODEL', '转写模型', 'ink-whisper'),
-    ]),
   ],
 };
 

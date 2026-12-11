@@ -1,4 +1,3 @@
-import { FAL_MODELS } from '../../../shared/fal-models';
 // Set the information architecture of the panel (first-level classification → second-level capability group → third-level provider page → fields) and pure display logic.
 // Three columns: Left tree = Category → Capability; Middle column = Vendor list under this capability; Right column = Configuration page of the selected vendor.
 // Agent LLM saves independent API URLs, API Keys and models for each vendor; the capability to generate classes can be additionally provided
@@ -13,10 +12,8 @@ import {
 import type { CodexAgentStatus } from '../../../shared/codex-agent';
 import type { CopilotAgentStatus } from '../../../shared/copilot-agent';
 import type { ClaudeCodeAgentStatus } from '../../../shared/claude-code-agent';
-import type { VendorId } from './vendorIcons';
 import {
   directory,
-  modelPicker,
   modelText,
   routeSelect,
   secret,
@@ -49,43 +46,8 @@ export type {
   SettingsVendorPage,
 } from './settingsFields';
 
-const MINIMAX_NOTE = 'MiniMax 同一个 Key，配置一次全能力（生图 / 配音 / 视频 / 音乐）通用。';
-const minimaxPage = (cap: string, modelField: SettingsField, title = 'MiniMax', vendor: VendorId = 'minimax'): SettingsVendorPage => ({
-  key: `${cap}/${vendor}`, vendor, title, note: MINIMAX_NOTE,
-  fields: [
-    secret('MINIMAX_API_KEY', 'API Key'),
-    text('MINIMAX_BASE_URL', 'Base URL', '默认 https://api.minimaxi.com'),
-    modelField,
-  ],
-});
 
-// BytePlus ModelArk serves image (Seedream) and video (Seedance) from the same Key/Base URL,
-// separate from LLM_BYTEPLUS_* (Agent chat) — same sharing convention as MiniMax above.
-const BYTEPLUS_NOTE = 'BytePlus ModelArk 同一个 Key，图生 / 视频生成通用；与「Agent 大脑」的 BytePlus 配置各自独立。';
-const byteplusPage = (cap: string, modelField: SettingsField, title = 'BytePlus · ModelArk'): SettingsVendorPage => ({
-  key: `${cap}/byteplus`, vendor: 'byteplus', title, note: BYTEPLUS_NOTE,
-  fields: [
-    secret('BYTEPLUS_API_KEY', 'API Key'),
-    text('BYTEPLUS_BASE_URL', 'Base URL', '默认 https://ark.ap-southeast.bytepluses.com/api/v3'),
-    modelField,
-  ],
-});
 
-const falPage = (cap: 'image' | 'video'): SettingsVendorPage => ({
-  key: `${cap}/fal`, vendor: 'fal', title: 'Fal.ai',
-  note: '选择 Fal.ai 作为默认厂商，然后选择模型。聊天中指定的模型优先于此默认值。',
-  fields: [
-    secret('FAL_KEY', 'API Key'),
-    {
-      name: cap === 'image' ? 'FAL_IMAGE_MODEL' : 'FAL_VIDEO_MODEL',
-      label: cap === 'image' ? '生图模型' : '视频模型', kind: 'select',
-      options: [
-        { value: '', label: '每次询问（默认）' },
-        ...FAL_MODELS.filter((model) => model.kind === cap).map(({ id, label }) => ({ value: id, label })),
-      ],
-    },
-  ],
-});
 
 export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
@@ -106,118 +68,23 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     key: 'generation', title: 'AI 生成', icon: 'image',
     groups: [
       { key: 'image', title: '生图', hint: 'submit_image · 文生图 / 图生图，任一厂商即可。',
-        route: routeSelect('PREFERRED_IMAGE_VENDOR', [
-          { value: 'fal', label: 'Fal.ai' },
-          { value: 'gpt-image-2', label: 'OpenAI gpt-image' },
-          { value: 'nano-banana', label: 'Gemini Nano Banana' },
-          { value: 'image-01', label: 'MiniMax' },
-          { value: 'wavespeed', label: 'WaveSpeed' },
-          { value: 'byteplus', label: 'BytePlus · Seedream' },
-          { value: 'grok-imagine', label: 'xAI Grok Imagine' },
-          { value: 'bao-wan2gp', label: 'Bao Wan2GP' },
-        ]),
+        route: routeSelect('PREFERRED_IMAGE_VENDOR', [{ value: 'bao-wan2gp', label: 'Bao Wan2GP' }]),
         vendors: [
-          { key: 'image/openai', vendor: 'openai', title: 'OpenAI', fields: [
-            secret('IMAGE_API_KEY', 'API Key（gpt-image）'),
-            text('IMAGE_BASE_URL', 'Base URL', '默认 https://api.openai.com'),
-          ] },
-          { key: 'image/gemini', vendor: 'gemini', title: 'Google Gemini', fields: [
-            secret('GEMINI_API_KEY', 'API Key（Nano Banana）'),
-            text('GEMINI_BASE_URL', 'Base URL', '默认 https://generativelanguage.googleapis.com'),
-            modelText('GEMINI_IMAGE_MODEL', '生图模型', 'gemini-3.1-flash-image'),
-          ] },
-          falPage('image'),
-          minimaxPage('image', modelPicker('MINIMAX_IMAGE_MODEL', '生图模型', 'image-01', ['image-01', 'image-01-live'])),
-          { key: 'image/wavespeed', vendor: 'wavespeed', title: 'WaveSpeed', fields: [
-            secret('WAVESPEED_API_KEY', 'API Key'),
-            text('WAVESPEED_BASE_URL', 'Base URL', '默认 https://api.wavespeed.ai'),
-            modelText('WAVESPEED_IMAGE_MODEL', '生图模型', 'wavespeed-ai/flux-dev'),
-          ] },
-          byteplusPage('image', modelText('BYTEPLUS_IMAGE_MODEL', '生图模型', 'seedream-4-5-251128',
-            '测试连接后可直接选择接口返回的模型，也可以手动填写模型 ID。', true), 'BytePlus · Seedream'),
-          { key: 'image/xai', vendor: 'xai', title: 'xAI · Grok Imagine',
-            note: '使用 xAI 订阅会话（SuperGrok / X Premium+，优先）或 LLM_XAI_API_KEY 生成图片。文生图：最多 4 张，1K / 2K。',
-            fields: [
-              modelText('XAI_IMAGE_MODEL', '生图模型', 'grok-imagine-image-2.0',
-                '测试连接后可直接选择接口返回的模型，也可以手动填写模型 ID。', true),
-            ] },
           { key: 'image/bao-wan2gp', vendor: 'baowan2gp', title: 'Bao Wan2GP · ảnh',
             note: 'Tạo API key tại Bao Studio → API của tôi rồi dán vào đây. Key được lưu riêng trên trình duyệt này; không ghi vào cấu hình chung OpenChatCut.',
             fields: [localSecret('BAO_WANGP_MEDIA_API_KEY', 'API key WanGP', 'Tạo key trong API của tôi · key này dùng cho ảnh và nhạc WanGP.') ] },
         ] },
       VOICE_SETTINGS_GROUP,
       { key: 'video', title: '生视频', hint: 'submit_video · 文 / 图生视频，任一厂商即可。',
-        route: routeSelect('PREFERRED_VIDEO_VENDOR', [
-          { value: 'fal', label: 'Fal.ai' },
-          { value: 'seedance2', label: 'Seedance' },
-          { value: 'kling', label: '可灵' },
-          { value: 'hailuo', label: 'MiniMax 海螺' },
-          { value: 'byteplus', label: 'BytePlus · Seedance' },
-          { value: 'grok-imagine-video', label: 'xAI Grok Imagine' },
-          { value: 'ofox', label: 'OFox · 多模型' },
-          { value: 'bao-wan2gp', label: 'Bao Wan2GP · LTX 2.5 Dev' },
-        ]),
+        route: routeSelect('PREFERRED_VIDEO_VENDOR', [{ value: 'bao-wan2gp', label: 'Bao Wan2GP · LTX 2.5 Dev' }]),
         vendors: [
-          falPage('video'),
-          { key: 'video/seedance', vendor: 'seedance', title: 'Seedance · 火山', fields: [
-            secret('SEEDANCE_API_KEY', 'API Key'),
-            text('SEEDANCE_BASE_URL', 'Base URL', '默认 https://ark.cn-beijing.volces.com/api/v3'),
-            modelText('SEEDANCE_VIDEO_MODEL', '视频模型', 'doubao-seedance-2-0-260128'),
-          ] },
-          { key: 'video/kling', vendor: 'kling', title: '可灵 Kling', fields: [
-            secret('KLING_API_KEY', 'API Key'),
-            text('KLING_BASE_URL', 'Base URL', '默认 https://api-singapore.klingai.com'),
-            modelText('KLING_VIDEO_MODEL', '视频模型', 'kling-v3-omni'),
-          ] },
-          minimaxPage('video', modelPicker('MINIMAX_VIDEO_MODEL', '视频模型', 'MiniMax-Hailuo-02',
-            ['MiniMax-Hailuo-02', 'MiniMax-Hailuo-2.3', 'MiniMax-Hailuo-2.3-Fast', 'S2V-01']), 'MiniMax 海螺', 'hailuo'),
-          byteplusPage('video', modelText('BYTEPLUS_VIDEO_MODEL', '视频模型', 'seedance-1-5-pro-251215',
-            '测试连接后可直接选择接口返回的模型，也可以手动填写模型 ID。', true), 'BytePlus · Seedance'),
-          { key: 'video/xai', vendor: 'xai', title: 'xAI · Grok Imagine (视频)',
-            note: '使用 xAI 订阅会话（SuperGrok / X Premium+，优先）或 LLM_XAI_API_KEY 生成视频。文生视频：1–15 秒，自带音轨，480p / 720p / 1080p。',
-            fields: [
-              modelText('XAI_VIDEO_MODEL', '视频模型', 'grok-imagine-video-1.5',
-                '测试连接后可直接选择接口返回的模型，也可以手动填写模型 ID。', true),
-            ] },
           { key: 'video/bao-wan2gp', vendor: 'baowan2gp', title: 'Bao Wan2GP · LTX 2.5 Dev',
             note: 'Bao Studio API key riêng của tài khoản bạn. Video được đưa vào hàng đợi Wan2GP; giá API tính theo số frame/độ phân giải, mở Pod ngay sẽ tính phí GPU.',
             fields: [secret('BAOWAN2GP_API_KEY', 'API Key'), text('BAOWAN2GP_BASE_URL', 'Base URL', 'Mặc định https://taovideoai-api.bao-trangia012.workers.dev'), modelText('BAOWAN2GP_MODEL_TYPE', 'Model type', 'ltx2_25_22B_distilled')] },
-          { key: 'video/ofox', vendor: 'ofox', title: 'OFox · 多模型网关',
-            note: '使用 LLM_OFOX_API_KEY（在 Agent 供应商里配置 OFox）生成视频。一个 Key 覆盖 Seedance、Wan 等视频模型；支持文生视频、首帧/首尾帧图生视频与图片参考（最多 9 张）；时长/分辨率按模型由 API 校验，2–30 秒。',
-            fields: [
-              modelText('OFOX_VIDEO_MODEL', '视频模型', 'bytedance/seedance-2.0-fast',
-                '测试连接后可直接选择接口返回的模型，也可以手动填写模型 ID。', true),
-            ] },
         ] },
       { key: 'music', title: '生音乐', hint: 'submit_music · 文字 / 成片生成配乐，任一厂商即可。',
-        route: routeSelect('PREFERRED_MUSIC_VENDOR', [
-          { value: 'mureka', label: 'Mureka' },
-          { value: 'minimax', label: 'MiniMax' },
-          { value: 'atlas', label: 'Atlas Cloud' },
-          { value: 'sonilo', label: 'Sonilo' },
-          { value: 'bao-wan2gp', label: 'Bao Wan2GP' },
-        ]),
+        route: routeSelect('PREFERRED_MUSIC_VENDOR', [{ value: 'bao-wan2gp', label: 'Bao Wan2GP' }]),
         vendors: [
-          { key: 'music/mureka', vendor: 'mureka', title: 'Mureka', fields: [
-            secret('MUREKA_API_KEY', 'API Key'),
-            text('MUREKA_BASE_URL', 'Base URL', '默认 https://api.mureka.ai'),
-            modelText('MUREKA_MUSIC_MODEL', '音乐模型', 'auto'),
-          ] },
-          minimaxPage('music', modelPicker('MINIMAX_MUSIC_MODEL', '音乐模型', 'music-2.6',
-            ['music-3.0', 'music-2.6', 'music-3.0-free', 'music-2.6-free', 'music-cover', 'music-cover-free'])),
-          { key: 'music/atlas', vendor: 'atlas', title: 'Atlas Cloud', fields: [
-            secret('ATLASCLOUD_API_KEY', 'API Key'),
-            text('ATLASCLOUD_API_BASE', 'Base URL', '默认 https://api.atlascloud.ai/api/v1'),
-            modelPicker('ATLASCLOUD_MUSIC_MODEL', '音乐模型', 'minimax/music-2.6', ['minimax/music-2.6']),
-          ] },
-          { key: 'music/sonilo', vendor: 'sonilo', title: 'Sonilo',
-            note: '按成片生成：把渲染好的视频交给 Sonilo，配乐跟着画面节奏走（可选一句风格提示，不填也行）。'
-              + '配乐自带授权、可商用（以条款为准）；每条音轨附 license_id 留档。'
-              + '同一个 Key 也用于按成片生成音效（submit_sound，免版税）。',
-            fields: [
-              secret('SONILO_API_KEY', 'API Key'),
-              text('SONILO_BASE_URL', 'Base URL', '默认 https://api.sonilo.com'),
-            ] },
           { key: 'music/bao-wan2gp', vendor: 'baowan2gp', title: 'Bao Wan2GP · nhạc',
             note: 'Dùng cùng API key WanGP khách tạo tại Bao Studio → API của tôi. Key lưu riêng trong trình duyệt này, không chia sẻ qua tài khoản khác.',
             fields: [localSecret('BAO_WANGP_MEDIA_API_KEY', 'API key WanGP', 'Cùng key với mục ảnh; chỉ cần nhập một lần trên trình duyệt này.') ] },
@@ -227,13 +94,6 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
     key: 'assets', title: '素材 · 转写', icon: 'folder',
     groups: [
-      { key: 'stock', title: '在线图库', hint: 'search_stock_media · 搜索可商用图片 / 视频素材。',
-        vendors: [
-          { key: 'stock/pexels', vendor: 'pexels', title: 'Pexels', fields: [secret('PEXELS_API_KEY', 'API Key')] },
-          { key: 'stock/pixabay', vendor: 'pixabay', title: 'Pixabay', fields: [secret('PIXABAY_API_KEY', 'API Key')] },
-          { key: 'stock/unsplash', vendor: 'unsplash', title: 'Unsplash', fields: [secret('UNSPLASH_ACCESS_KEY', 'Access Key')] },
-          { key: 'stock/freesound', vendor: 'freesound', title: 'Freesound', fields: [secret('FREESOUND_API_KEY', 'API Key')] },
-        ] },
       TRANSCRIPTION_SETTINGS_GROUP,
     ],
   },
@@ -369,6 +229,18 @@ export function modelValue(status: KeyStatusResponse | null, name: string): stri
   return status?.models?.[name] ?? '';
 }
 
+/** A browser-local secret counts as configured when this browser holds the key,
+ * or when the matching system API already exists server-side:
+ * - Bao WanGP image/music share the system WanGP token (BAOWAN2GP_API_KEY in
+ *   .env.local), so they light up like a filled key whenever the API is present.
+ * - VieNeu lights up when the server reports the key or any voice capability. */
+export function localSecretConfigured(status: KeyStatusResponse | null, fieldName: string): boolean {
+  if (readLocalSecret(fieldName)) return true;
+  if (fieldName === 'BAO_WANGP_MEDIA_API_KEY') return Boolean(status?.keys?.BAOWAN2GP_API_KEY?.configured);
+  if (fieldName === 'VIENEU_TTS_API_KEY') return Boolean(status?.keys?.VIENEU_TTS_API_KEY?.configured) || Boolean(status?.caps?.voice);
+  return false;
+}
+
 /** provider page "Configured": Every secret field on the page is configured; */
 export function vendorConfigured(
   status: KeyStatusResponse | null,
@@ -392,7 +264,7 @@ export function vendorConfigured(
   const secrets = page.fields.filter((field) => field.kind === 'secret' || field.kind === 'local-secret');
   if (secrets.some((field) => field.kind === 'local-secret')) {
     return secrets.every((field) => field.kind === 'local-secret'
-      ? Boolean(readLocalSecret(field.name))
+      ? localSecretConfigured(status, field.name)
       : Boolean(status?.keys?.[field.name]?.configured));
   }
   if (!status) return false;
