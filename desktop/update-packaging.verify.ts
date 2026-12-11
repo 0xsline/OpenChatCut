@@ -12,6 +12,8 @@ interface BuilderConfig {
   publish?: PublishConfig[];
   mac?: { target?: string[] };
   files?: string[];
+  asar?: boolean;
+  asarUnpack?: string[];
 }
 
 async function configFor(target: string): Promise<BuilderConfig> {
@@ -106,6 +108,15 @@ assert.equal(
 assert.ok(
   windows.files?.includes('!node_modules/sqlite-vec-linux-x64/**'),
   'Windows packages must exclude foreign sqlite-vec extensions',
+);
+
+// server/claude-code/installation.ts spawns the SDK's native claude binary through
+// unpackedPath(); inside app.asar it cannot be executed. @agentclientprotocol/sdk is
+// pure JavaScript and `agy` is user-installed, so neither needs an entry here.
+assert.ok(
+  windows.asar === true
+    && windows.asarUnpack?.includes('node_modules/@anthropic-ai/claude-agent-sdk-*/**'),
+  'packages must unpack the Claude Agent SDK native binary next to app.asar',
 );
 
 const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as {

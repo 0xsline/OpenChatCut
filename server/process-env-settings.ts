@@ -10,6 +10,10 @@ export const PROCESS_ENV_SETTING_NAMES = [
   'OPENCHATCUT_MAX_ACTIVE_EXPORTS',
   'OPENCHATCUT_DISABLE_HARDWARE_ENCODING',
   'OPENCHATCUT_H264_ENCODER',
+  // Executable overrides for the local agent runtimes (server/claude-code/installation.ts,
+  // server/antigravity/installation.ts). Paths, not credentials.
+  'OPENCHATCUT_CLAUDE_CODE_PATH',
+  'OPENCHATCUT_AGY_PATH',
 ] as const;
 
 /**

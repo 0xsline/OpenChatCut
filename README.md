@@ -278,7 +278,7 @@ docker run --rm -v openchatcut_openchatcut-data:/data -v "$PWD":/backup busybox 
 
 **Agent local media import.** In the browser editor, the Agent's local-path tools need an allowlist. To give the Agent a host folder, uncomment the `./media-import:/import:ro` volume and `AGENT_IMPORT_ROOTS: /import` in [`docker-compose.yml`](docker-compose.yml), then run `docker compose up -d`. Uploading through the editor works without this.
 
-**External agents (Claude Code / Codex via MCP).** The MCP endpoint is the same `http://localhost:5199/api/external-mcp/mcp`. To get a stable token, set `OPENCHATCUT_MCP_TOKEN` in `docker-compose.yml` or `.env.local`; otherwise the generated token is kept in the data volume. Built-in Agent backends that drive a locally installed CLI (OpenAI · Codex, Claude Code, GitHub Copilot) are not installed in the image; use API-key providers in the container, or the desktop app or a source checkout for those backends.
+**External agents (Claude Code / Codex via MCP).** The MCP endpoint is the same `http://localhost:5199/api/external-mcp/mcp`. To get a stable token, set `OPENCHATCUT_MCP_TOKEN` in `docker-compose.yml` or `.env.local`; otherwise the generated token is kept in the data volume. Built-in Agent backends that drive a locally installed CLI (OpenAI · Codex, Anthropic Claude (Agent SDK), Google · Antigravity, GitHub Copilot) are not installed in the image; use API-key providers in the container, or the desktop app or a source checkout for those backends.
 
 **Notes.**
 
@@ -287,9 +287,11 @@ docker run --rm -v openchatcut_openchatcut-data:/data -v "$PWD":/backup busybox 
 
 ### Built-in Agent authentication
 
-- **API keys:** open **Settings → Agent model**, choose a provider, and save its API key and model. Keys remain server-side.
+- **API keys:** open **Settings → Agent model**, choose a provider, and save its API key and model. Keys remain server-side. In this fork, Claude and Google/Gemini are not API-key providers; they run through the official local runtimes described below.
 - **ChatGPT subscription:** install the official Codex CLI 0.146.0 or newer, then open **Settings → Agent model → OpenAI · Codex**. Sign in through the browser or device-code flow, load the account's models, choose a model-specific reasoning effort (or keep its default), and select Codex from the chat model picker. OpenChatCut uses a dedicated Codex profile; the official CLI owns credential storage, token renewal, and logout, while OAuth tokens are never exposed to the browser.
-- **Claude subscription:** OpenChatCut does not collect Claude OAuth credentials. Use Claude Code through the local MCP connection below. The built-in Agent can use Anthropic through an API key.
+- **Claude (Agent SDK):** open **Settings → Agent model → Anthropic Claude (Agent SDK)**. The built-in Agent runs Claude through the official `@anthropic-ai/claude-agent-sdk`. The desktop app ships the SDK's own Claude Code binary; a source checkout uses the same bundled binary or an installed Claude Code 2.1.326 or newer. Sign in with the official `claude` CLI, then load the account's models. Set `OPENCHATCUT_CLAUDE_CODE_PATH` only when the executable is not found automatically (on Windows it must be a `.exe`, not a `.cmd` shim).
+- **Google · Antigravity:** install the official Antigravity CLI and sign in with `agy acp --login`, then open **Settings → Agent model → Google · Antigravity** and choose a discovered model. OpenChatCut starts an unmodified `agy acp --stdio --sandbox` in a temporary working directory for each turn. Set `OPENCHATCUT_AGY_PATH` only when `agy` is not on `PATH`. `GEMINI_API_KEY` is still used, but only for image, video, and voice generation.
+- **Terms-of-service guardrails for both:** OpenChatCut never collects, stores, displays, or proxies Anthropic or Google OAuth tokens or cookies; the official CLI owns sign-in, credential storage, and logout. Both backends are for interactive, single-user, local use. The agent reaches the editor only through OpenChatCut's own loopback MCP tools (`openchatcut-builtin`), under the approval mode you chose. Any other tool the CLI asks permission for, such as running a shell command, is denied, and the chat names the tool that was blocked.
 
 The built-in Agent always runs the model loop on the local server. Chat, drafts, and proposals survive page refreshes and local service restarts. Timeline changes still go through the active editor's validated, undoable commands.
 
@@ -490,10 +492,10 @@ Clients must send `Authorization: Bearer <token>`. The current bridge is designe
 |---|---|
 | Frontend | React 19, TypeScript 6, Vite 8 |
 | Editing core | Immutable timeline state, command layer, and proposal-based application |
-| Agent | Vercel AI SDK 7 (Anthropic, OpenAI, Gemini, Kimi, Qwen, GLM, DeepSeek, MiniMax, Xiaomi MiMo, Mistral, xAI Grok by API key or SuperGrok/X Premium+ subscription sign-in, OpenRouter, OrcaRouter, OFox, Requesty, Cheaper Inference, Opper, and compatible APIs), Agent Skills, MCP SDK |
+| Agent | Claude Agent SDK, Antigravity ACP (`agy acp`), Vercel AI SDK 7 (OpenAI, Kimi, Qwen, GLM, DeepSeek, MiniMax, Xiaomi MiMo, Mistral, xAI Grok by API key or SuperGrok/X Premium+ subscription sign-in, OpenRouter, OrcaRouter, OFox, Requesty, Cheaper Inference, Opper, and compatible APIs), Agent Skills, MCP SDK |
 | Preview and visuals | Remotion Player, WebGL / GLSL |
-| Agent | Vercel AI SDK 7 (Anthropic, OpenAI, Gemini, Kimi, Qwen, GLM, DeepSeek, MiniMax, Xiaomi MiMo, Mistral, xAI Grok by API key or SuperGrok/X Premium+ subscription sign-in, OpenRouter, OrcaRouter, OFox, Requesty, API Route, and compatible APIs), Agent Skills, MCP SDK |
-| Agent | Vercel AI SDK 7 (Anthropic, OpenAI, Gemini, Kimi, Qwen, GLM, DeepSeek, MiniMax, Xiaomi MiMo, Mistral, xAI Grok by API key or SuperGrok/X Premium+ subscription sign-in, OpenRouter, OrcaRouter, OFox, Requesty, Cheaper Inference, Runcrate, and compatible APIs), Agent Skills, MCP SDK || Preview and visuals | Remotion Player, WebGL / GLSL || Server | Dual-host Vite / Electron plugins and a server-side keystore |
+| Agent | Claude Agent SDK, Antigravity ACP (`agy acp`), Vercel AI SDK 7 (OpenAI, Kimi, Qwen, GLM, DeepSeek, MiniMax, Xiaomi MiMo, Mistral, xAI Grok by API key or SuperGrok/X Premium+ subscription sign-in, OpenRouter, OrcaRouter, OFox, Requesty, API Route, and compatible APIs), Agent Skills, MCP SDK |
+| Agent | Claude Agent SDK, Antigravity ACP (`agy acp`), Vercel AI SDK 7 (OpenAI, Kimi, Qwen, GLM, DeepSeek, MiniMax, Xiaomi MiMo, Mistral, xAI Grok by API key or SuperGrok/X Premium+ subscription sign-in, OpenRouter, OrcaRouter, OFox, Requesty, Cheaper Inference, Runcrate, and compatible APIs), Agent Skills, MCP SDK || Preview and visuals | Remotion Player, WebGL / GLSL || Server | Dual-host Vite / Electron plugins and a server-side keystore |
 | Persistence | Shared local project store under `~/.openchatcut`, IndexedDB cache, configurable local media directory, optional Cloudflare R2 |
 | Desktop | Electron 43 |
 | Export | Remotion, FFmpeg, FCPXML, SRT |
