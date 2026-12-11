@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_RUN_OWNER_TTL_MS,
   MAX_RUN_RECOVERY_TOOLS_PER_RUN,
@@ -469,7 +470,7 @@ try {
     const moduleUrl = new URL('./run-recovery-store.ts', import.meta.url).href;
     const script = `import { RunRecoveryStore } from ${JSON.stringify(moduleUrl)}; new RunRecoveryStore(process.argv[1]).close();`;
     const child = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', script, v2Path],
-      { cwd: new URL('../..', import.meta.url).pathname, stdio: ['ignore', 'pipe', 'pipe'] });
+      { cwd: fileURLToPath(new URL('../..', import.meta.url)), stdio: ['ignore', 'pipe', 'pipe'] });
     let errors = '';
     child.stderr.on('data', (chunk) => { errors += chunk.toString(); });
     child.once('error', reject);

@@ -104,39 +104,44 @@ async function main(): Promise<void> {
       assert.equal(config.mcpServers.openchatcut.headers.Authorization, 'Bearer tok_QOD2', `${file} refreshed`);
     }
 
-    // 7. Codex: stub CLI must receive the right args; .zshrc export is added,
-    //    then updated (not duplicated) when the token changes.
-    const stubDir = path.join(home, 'bin');
-    await mkdir(stubDir, { recursive: true });
-    await mkdir(path.join(home, '.codex'), { recursive: true });
-    const stub = path.join(stubDir, 'codex-stub');
-    await writeFile(stub, '#!/bin/sh\necho "$@" >> "$CODEX_HOME/stub-args"\nexit 0\n');
-    await chmod(stub, 0o755);
-    const codex = await connectExternalClient('codex', ENDPOINT, TOKEN, { baseDir: home, codexBin: stub });
-    assert.equal(codex.ok, true);
-    if (codex.ok) assert.deepEqual(codex.paths, ['~/.codex/config.toml', '~/.zshrc']);
-    const stubArgs = (await readFile(path.join(home, '.codex/stub-args'), 'utf8')).trim();
-    assert.equal(
-      stubArgs,
-      `mcp add openchatcut --url ${ENDPOINT} --bearer-token-env-var OPENCHATCUT_MCP_TOKEN`,
-    );
-    const zshrcFirst = await readFile(path.join(home, '.zshrc'), 'utf8');
-    assert.match(zshrcFirst, /# OpenChatCut MCP token \(added by OpenChatCut\)\nexport OPENCHATCUT_MCP_TOKEN='tok_AbC123-_xyz'\n$/);
-    const rotated = await connectExternalClient('codex', ENDPOINT, 'tok_NEW456', { baseDir: home, codexBin: stub });
-    assert.equal(rotated.ok, true);
-    const zshrcSecond = await readFile(path.join(home, '.zshrc'), 'utf8');
-    assert.match(zshrcSecond, /export OPENCHATCUT_MCP_TOKEN='tok_NEW456'/);
-    assert.equal((zshrcSecond.match(/OPENCHATCUT_MCP_TOKEN=/g) ?? []).length, 1, 'no duplicate export');
+    // 7-8 spawn real `#!/bin/sh` stubs and write ~/.zshrc: the POSIX path. Windows cannot
+    // execute them, and a stub that did succeed there would set the real user environment
+    // variable. The Windows path is covered below with a recording runner.
+    if (process.platform !== 'win32') {
+      // 7. Codex: stub CLI must receive the right args; .zshrc export is added,
+      //    then updated (not duplicated) when the token changes.
+      const stubDir = path.join(home, 'bin');
+      await mkdir(stubDir, { recursive: true });
+      await mkdir(path.join(home, '.codex'), { recursive: true });
+      const stub = path.join(stubDir, 'codex-stub');
+      await writeFile(stub, '#!/bin/sh\necho "$@" >> "$CODEX_HOME/stub-args"\nexit 0\n');
+      await chmod(stub, 0o755);
+      const codex = await connectExternalClient('codex', ENDPOINT, TOKEN, { baseDir: home, codexBin: stub });
+      assert.equal(codex.ok, true);
+      if (codex.ok) assert.deepEqual(codex.paths, ['~/.codex/config.toml', '~/.zshrc']);
+      const stubArgs = (await readFile(path.join(home, '.codex/stub-args'), 'utf8')).trim();
+      assert.equal(
+        stubArgs,
+        `mcp add openchatcut --url ${ENDPOINT} --bearer-token-env-var OPENCHATCUT_MCP_TOKEN`,
+      );
+      const zshrcFirst = await readFile(path.join(home, '.zshrc'), 'utf8');
+      assert.match(zshrcFirst, /# OpenChatCut MCP token \(added by OpenChatCut\)\nexport OPENCHATCUT_MCP_TOKEN='tok_AbC123-_xyz'\n$/);
+      const rotated = await connectExternalClient('codex', ENDPOINT, 'tok_NEW456', { baseDir: home, codexBin: stub });
+      assert.equal(rotated.ok, true);
+      const zshrcSecond = await readFile(path.join(home, '.zshrc'), 'utf8');
+      assert.match(zshrcSecond, /export OPENCHATCUT_MCP_TOKEN='tok_NEW456'/);
+      assert.equal((zshrcSecond.match(/OPENCHATCUT_MCP_TOKEN=/g) ?? []).length, 1, 'no duplicate export');
 
-    // 8. Codex CLI failure surfaces as codex-cli-failed.
-    const failStub = path.join(stubDir, 'codex-fail');
-    await writeFile(failStub, '#!/bin/sh\necho boom >&2\nexit 3\n');
-    await chmod(failStub, 0o755);
-    const codexFail = await connectExternalClient('codex', ENDPOINT, TOKEN, { baseDir: home, codexBin: failStub });
-    assert.equal(codexFail.ok, false);
-    if (!codexFail.ok) {
-      assert.equal(codexFail.error, 'codex-cli-failed');
-      assert.match(codexFail.detail ?? '', /boom/);
+      // 8. Codex CLI failure surfaces as codex-cli-failed.
+      const failStub = path.join(stubDir, 'codex-fail');
+      await writeFile(failStub, '#!/bin/sh\necho boom >&2\nexit 3\n');
+      await chmod(failStub, 0o755);
+      const codexFail = await connectExternalClient('codex', ENDPOINT, TOKEN, { baseDir: home, codexBin: failStub });
+      assert.equal(codexFail.ok, false);
+      if (!codexFail.ok) {
+        assert.equal(codexFail.error, 'codex-cli-failed');
+        assert.match(codexFail.detail ?? '', /boom/);
+      }
     }
 
     // 9. macOS/Linux lookup: bare `codex`, then ~/.local/bin, then the CLI in

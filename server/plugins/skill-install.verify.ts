@@ -54,10 +54,18 @@ async function checkCloneBoundaries(): Promise<void> {
   await mkdir(source);
   await mkdir(stage);
   await writeFile(outside, 'outside fixture');
-  await symlink(outside, join(source, 'SKILL.md'));
-  await assert.rejects(stageCloneSkillFiles(source, stage), /symbolic links/);
-  assert.deepEqual(await readdir(stage), []);
-  await rm(join(source, 'SKILL.md'));
+  // A file symlink needs a privilege Windows withholds by default (EPERM); the
+  // junction case below still exercises the link rejection there.
+  const fileLink = await symlink(outside, join(source, 'SKILL.md')).then(() => true, (error: NodeJS.ErrnoException) => {
+    if (process.platform !== 'win32' || error.code !== 'EPERM') throw error;
+    console.warn('skill-install.verify: file-symlink clone check SKIPPED (Windows symlink privilege missing)');
+    return false;
+  });
+  if (fileLink) {
+    await assert.rejects(stageCloneSkillFiles(source, stage), /symbolic links/);
+    assert.deepEqual(await readdir(stage), []);
+    await rm(join(source, 'SKILL.md'));
+  }
   await writeFile(join(source, 'SKILL.md'), skill);
   await symlink(root, join(source, 'references'), process.platform === 'win32' ? 'junction' : 'dir');
   await assert.rejects(stageCloneSkillFiles(source, stage), /symbolic links/);
@@ -161,7 +169,11 @@ try {
   const outside = join(root, 'outside');
   await mkdir(outside);
   await symlink(outside, join(dir, 'assets'), process.platform === 'win32' ? 'junction' : 'dir');
-  await assert.rejects(installGitHubSkill('fixtures/skill'), /destination must be a directory/);
+  // Without the symlink privilege Windows refuses to copy the junction at all (EPERM)
+  // before the directory check runs. Either way the install is rejected and the
+  // assertions below prove nothing was written through the link.
+  await assert.rejects(installGitHubSkill('fixtures/skill'),
+    process.platform === 'win32' ? /destination must be a directory|EPERM/ : /destination must be a directory/);
   assert.deepEqual(await readdir(outside), []);
   assert.equal(await readFile(join(dir, 'SKILL.md'), 'utf8'), skill);
   await checkCloneBoundaries();

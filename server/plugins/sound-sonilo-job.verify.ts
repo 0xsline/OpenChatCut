@@ -105,6 +105,11 @@ try {
   // it (ENOTEMPTY under the parallel suite).
   const { persistJobs } = await import('./generation-job-store.ts');
   await persistJobs().catch(() => undefined);
+  // Windows cannot unlink a SQLite file (or its -wal) while a connection is open.
+  const { resetSqliteStoreForTests } = await import('../storage/sqlite-store.ts');
+  const { resetSearchForTests } = await import('../storage/fulltext-search.ts');
+  resetSqliteStoreForTests();
+  resetSearchForTests();
   await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   process.env = oldEnv;
 }

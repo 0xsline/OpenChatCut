@@ -84,6 +84,9 @@ try {
   for (const path of ['/race.mp4', '/race.js']) {
     await assert.rejects(async () => { await (await fetch(origin + path)).text(); });
   }
+  // The client can observe the reset before the server's rejected pipeline reaches the
+  // error handler (seen on Windows loopback), so give the second report a moment to land.
+  for (let waited = 0; waited < 100 && errors.length < 2; waited += 1) await new Promise((done) => setTimeout(done, 10));
   assert.deepEqual(errors.map((error) => error.code), ['ENOENT', 'ENOENT'], 'async source errors reach existing middleware catch');
   await new Promise<void>((resolve, reject) => {
     get(`${origin}/cancel.mp4`, (res) => {

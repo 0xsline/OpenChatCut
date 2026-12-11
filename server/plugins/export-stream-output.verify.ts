@@ -32,7 +32,7 @@ assert.doesNotMatch(
   'Content-Length must come from stat, not from an in-memory buffer',
 );
 // Cleanup must stay for failed renders, and must not run for a completed one.
-assert.match(route, /if \(!keepRenderedOutput\) \{\n {8}if \(outputLocation\)/, 'failed renders must still be deleted');
+assert.match(route, /if \(!keepRenderedOutput\) \{\r?\n {8}if \(outputLocation\)/, 'failed renders must still be deleted');
 assert.match(route, /keepRenderedOutput = rendered && !clientAborted;/, 'a finished render must survive a failed transfer');
 const helper = await readFile(new URL('./export-http.ts', import.meta.url), 'utf8');
 assert.match(

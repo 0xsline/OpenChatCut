@@ -57,9 +57,20 @@ try {
   writeFileSync(join(nested, 'canonical.ttf'), canonicalFont);
   const links = join(fixture, 'links');
   mkdirSync(links);
-  symlinkSync(join(nested, 'canonical.ttf'), join(links, 'linked.ttf'));
-  symlinkSync(join(fixture, 'missing.ttf'), join(links, 'broken.ttf'));
-  assert.deepEqual(scanSystemFonts(true, { userDirs: [links], systemDirs: [] }).allFonts, ['Canonical Font Fixture']);
+  // Windows refuses symlinks without Developer Mode or elevation (EPERM); the
+  // link-following scan cannot be exercised there, the rest of the check still runs.
+  let canSymlink = true;
+  try {
+    symlinkSync(join(nested, 'canonical.ttf'), join(links, 'linked.ttf'));
+    symlinkSync(join(fixture, 'missing.ttf'), join(links, 'broken.ttf'));
+  } catch (error) {
+    if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+    canSymlink = false;
+    console.warn('system-fonts.verify: symlink scan SKIPPED (Windows symlink privilege missing)');
+  }
+  if (canSymlink) {
+    assert.deepEqual(scanSystemFonts(true, { userDirs: [links], systemDirs: [] }).allFonts, ['Canonical Font Fixture']);
+  }
   writeFileSync(join(nested, 'broken.ttf'), Buffer.from('broken'));
   assert.deepEqual(scanSystemFonts(true, { userDirs: [fixture], systemDirs: [] }).allFonts, ['Canonical Font Fixture', 'Nested Font Fixture']);
 

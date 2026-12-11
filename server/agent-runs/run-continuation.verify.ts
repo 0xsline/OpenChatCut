@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { copyFile, chmod, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openServerRunEventStream } from '../../src/agent/serverRunFetchEventStream';
@@ -99,10 +99,10 @@ export async function exerciseContinuation(backend: Backend, unknownClaim = fals
     assert(address && typeof address === 'object');
     child = fork(fileURLToPath(new URL('./continuation-editor.fixture.ts', import.meta.url)), [], {
       execArgv: ['--import', 'tsx'], env: {
-        PATH: dirname(process.execPath) + ':' + process.env.PATH, SystemRoot: process.env.SystemRoot, NODE_ENV: 'test',
+        PATH: dirname(process.execPath) + delimiter + process.env.PATH, SystemRoot: process.env.SystemRoot, NODE_ENV: 'test',
         OPENCHATCUT_DATA_DIR: profile, OPENCHATCUT_RUN_RECOVERY_DB: join(profile, 'recovery.sqlite'),
         TEST_CONTINUATION_PROFILE: profile, TEST_PROVIDER_ORIGIN: 'http://127.0.0.1:' + address.port,
-        OPENCHATCUT_CODEX_PATH: join(profile, 'continuation-codex.cjs'),
+        OPENCHATCUT_CODEX_PATH: join(profile, process.platform === 'win32' ? 'continuation-codex.cmd' : 'continuation-codex.cjs'),
       },
     });
     const [port] = await Promise.race([
@@ -174,6 +174,10 @@ export async function exerciseContinuation(backend: Backend, unknownClaim = fals
   try {
     await copyFile(new URL('./continuation-codex.fixture.cjs', import.meta.url), join(profile, 'continuation-codex.cjs'));
     await chmod(join(profile, 'continuation-codex.cjs'), 0o700);
+    // Windows cannot execute a shebang script; give the fixture a .cmd launcher.
+    if (process.platform === 'win32') {
+      await writeFile(join(profile, 'continuation-codex.cmd'), `@"${process.execPath}" "%~dp0continuation-codex.cjs" %*\r\n`);
+    }
     // This fixture never reads .env or the user's ~/.codex directory.
     await writeFile(join(profile, 'fixture-profile'), 'isolated');
     provider.listen(0, '127.0.0.1');

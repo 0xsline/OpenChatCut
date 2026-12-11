@@ -61,6 +61,9 @@ try {
     // The store's search index keeps its own connection; Windows cannot remove
     // the fixture directory while that file handle is open.
     resetSearchForTests();
+    // Same for the run-recovery store the embedded server opens at startup.
+    const { resetRunRecoveryStoreForTest } = await import('../server/agent-runs/run-recovery-store.ts');
+    resetRunRecoveryStoreForTest();
   }
 } finally {
   if (previousHome === undefined) delete process.env.HOME;
