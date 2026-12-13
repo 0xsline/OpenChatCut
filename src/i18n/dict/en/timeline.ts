@@ -263,4 +263,5 @@ export default {
   '转场菜单': 'Transition menu',
   '{n} 秒': '{n}s',
   '删除转场': 'Remove transition',
+  '锁定轨道': 'Lock track',
 } as Record<string, string>;
