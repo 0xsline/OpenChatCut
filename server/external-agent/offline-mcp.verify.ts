@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { isolateVerifyHome } from '../../shared/verify-home.ts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { ToolListChangedNotificationSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { CURRENT_PROJECT_VERSION } from '../../shared/project-version.ts';
 import type { ProjectDoc } from '../../src/editor/types.ts';
 
@@ -98,6 +98,8 @@ async function connect(name: string): Promise<Client> {
 
 try {
   const client = await connect('offline-flow');
+  let catalogChanges = 0;
+  client.setNotificationHandler(ToolListChangedNotificationSchema, () => { catalogChanges++; });
   const initialTools = new Set((await client.listTools()).tools.map((tool) => tool.name));
   assert.equal(initialTools.has('target_project'), true);
   assert.equal(initialTools.has('set_aspect_ratio'), true);
@@ -107,6 +109,9 @@ try {
   assert.notEqual(target.isError, true);
   assert.equal(resultField(target, 'bindingMode'), 'offline');
   assert.equal(mcpSessionsForTest()[0].bindingMode, 'offline');
+  const afterTarget = new Set((await client.listTools()).tools.map((tool) => tool.name));
+  assert.deepEqual(afterTarget, initialTools, 'binding an offline project retains the available tools');
+  assert.equal(catalogChanges, 0, 'an unchanged tool list must not trigger a client refresh');
 
   const manual = await client.callTool({ name: 'begin_edit_session', arguments: { approvalMode: 'manual' } });
   assert.equal(manual.isError, true);
