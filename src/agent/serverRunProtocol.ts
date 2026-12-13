@@ -161,6 +161,7 @@ export interface ServerRunPayload {
   readonly model?: string;
   readonly backend?: ServerRunBackend;
   readonly reasoningEffort?: string;
+  readonly turnTimeoutMinutes?: number;
   readonly cacheMode: AgentCacheMode;
   readonly maxOutputTokens: number;
   readonly autonomousAcceptance: boolean;
@@ -178,6 +179,7 @@ interface ServerRunTransportContext {
   readonly model?: string;
   readonly backend?: ServerRunBackend;
   readonly reasoningEffort?: string;
+  readonly turnTimeoutMinutes?: number;
   readonly cacheMode: AgentCacheMode;
   readonly maxOutputTokens: number;
   readonly autonomousAcceptance?: boolean;
@@ -362,6 +364,7 @@ export function buildServerRunPayload(
     ...(transport.model ? { model: transport.model } : {}),
     ...(transport.backend ? { backend: transport.backend } : {}),
     ...(transport.reasoningEffort ? { reasoningEffort: transport.reasoningEffort } : {}),
+    ...(transport.turnTimeoutMinutes !== undefined ? { turnTimeoutMinutes: transport.turnTimeoutMinutes } : {}),
     cacheMode: transport.cacheMode,
     maxOutputTokens: transport.maxOutputTokens,
     autonomousAcceptance: transport.autonomousAcceptance === true,

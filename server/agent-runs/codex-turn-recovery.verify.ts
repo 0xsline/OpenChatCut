@@ -38,7 +38,7 @@ async function scenario(name: string) {
     schemas, model: run.model, askOnly: false, projectId, maxInputTokens: 100_000, maxOutputTokens: 1_000,
     contextWindowTokens: 128_000, contextWindowEstimated: false, signal: new AbortController().signal,
     activation: { current: new ToolActivation(schemas, [], schemas.map((schema) => schema.name)), tail: Promise.resolve(), followupText: null, toolFailures: new ToolFailureTracker(), acceptance: createAcceptanceLoop(false, 3) },
-    requestIndex: 1, recovery: runtime.sink,
+    requestIndex: 1, recovery: runtime.sink, turnTimeoutMs: 500,
   };
   return { run, key, input, runtime };
 }
@@ -80,11 +80,12 @@ try {
     let attempts = 0;
     let edits = 0;
     const input: ServerRunInput = { messages: [{ role: 'user', content: 'Trim clip-7.' }], backend: 'codex', provider: 'openai', model: run.model, openAiApiMode: 'chat', cacheMode: 'short', maxOutputTokens: 1_000, autonomousAcceptance: false, maxAcceptanceIterations: 3, origin: 'http://127.0.0.1', tools: schemas, instructions: 'Editor instructions.' };
-    await executeRun(run, input, {
+    await executeRun(run, { ...input, turnTimeoutMs: 500 }, {
       executeCodexTurn: async (turn) => {
         attempts += 1;
+        assert.equal(turn.turnTimeoutMs, 500, 'the original and retried turn use the configured limit');
         if (attempts === 2) assert.ok(turn.resumeFrom, 'retry rebuilds the interrupted request');
-        return executeServerCodexTurn(turn, { timeoutMs: 500, settleToolResult: transport.settleToolResult, runTurn: async (request, emit) => {
+        return executeServerCodexTurn(turn, { settleToolResult: transport.settleToolResult, runTurn: async (request, emit) => {
           requestIds.push(request.requestId);
           if (attempts === 1) {
             emit({ type: 'tool-start', callId: 'B', name: 'edit_item', args: editArgs });
@@ -112,7 +113,7 @@ try {
   {
     const { run, key, input } = await scenario('business-and-cache');
     const transport = bridge();
-    await executeServerCodexTurn(input, { timeoutMs: 500, settleToolResult: transport.settleToolResult, runTurn: async (_request, emit) => {
+    await executeServerCodexTurn(input, { settleToolResult: transport.settleToolResult, runTurn: async (_request, emit) => {
       emit({ type: 'tool-start', callId: 'music-first', name: 'analyze_music', args: {} });
       await browser(run, 'music-first', { bpm: 120 });
       await transport.wait('music-first');
@@ -136,7 +137,7 @@ try {
     let lateEmit: ((event: CodexTurnStreamEvent) => void) | undefined;
     let modelSignal: AbortSignal | undefined;
     await assert.rejects(executeServerCodexTurn({ ...input, recovery: { ...runtime.sink, finishTool: async () => { throw new Error('fixture disk failure'); } } }, {
-      timeoutMs: 500, settleToolResult: transport.settleToolResult,
+      settleToolResult: transport.settleToolResult,
       runTurn: async (_request, emit, signal) => {
         lateEmit = emit;
         modelSignal = signal;
@@ -167,7 +168,9 @@ try {
     const controller = new AbortController();
     let lateEmit: ((event: CodexTurnStreamEvent) => void) | undefined;
     let signal: AbortSignal | undefined;
-    const result = executeServerCodexTurn({ ...input, signal: controller.signal }, { timeoutMs: terminal === 'timeout' ? 25 : 1_000, settleToolResult: transport.settleToolResult, runTurn: async (_request, emit, modelSignal) => {
+    const result = executeServerCodexTurn({
+      ...input, signal: controller.signal, turnTimeoutMs: terminal === 'timeout' ? 25 : 1_000,
+    }, { settleToolResult: transport.settleToolResult, runTurn: async (_request, emit, modelSignal) => {
       lateEmit = emit;
       signal = modelSignal;
       if (terminal === 'timeout') return new Promise<void>(() => undefined);

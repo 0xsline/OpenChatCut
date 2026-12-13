@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   AGENT_CACHE_MODES, DEFAULT_AGENT_SETTINGS, loadAgentSettings, saveAgentSettings,
   agentSettingsPrompt, createInlineThinkingExtractor,
-  MG_TIERS,
+  MAX_TURN_TIMEOUT_MINUTES, MG_TIERS,
 } from './agentSettings';
 
 // ── Default value (node has no localStorage → load uses catch/empty storage, return to default in both cases) ──
@@ -53,6 +53,16 @@ assert.deepStrictEqual(
 // Illegal tier / Missing fields fall back to default
 store.set('cc.agentSettings.v1', JSON.stringify({ mgTier: 'ludicrous' }));
 assert.strictEqual(loadAgentSettings().mgTier, 'balance', '非法 tier 回落 balance');
+
+assert.equal(loadAgentSettings().turnTimeoutMinutes, undefined, 'old settings do not impose a deadline');
+saveAgentSettings({ ...DEFAULT_AGENT_SETTINGS, turnTimeoutMinutes: 45 });
+assert.equal(loadAgentSettings().turnTimeoutMinutes, 45);
+saveAgentSettings({ ...loadAgentSettings(), turnTimeoutMinutes: undefined });
+assert.equal(loadAgentSettings().turnTimeoutMinutes, undefined, 'clearing a limit persists');
+for (const value of [0, -1, 2.5, '30', MAX_TURN_TIMEOUT_MINUTES + 1]) {
+  store.set('cc.agentSettings.v1', JSON.stringify({ turnTimeoutMinutes: value }));
+  assert.equal(loadAgentSettings().turnTimeoutMinutes, undefined);
+}
 
 // ── <agent_settings> injection ──
 const off = agentSettingsPrompt({ mgTier: 'speed', planMode: false });

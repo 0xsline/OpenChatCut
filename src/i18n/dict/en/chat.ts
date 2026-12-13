@@ -243,6 +243,8 @@ export default {
   '质量': 'Quality',
   '速度=最快出活 / 均衡 / 质量=打磨动效细节。': 'Speed = fastest output / Balanced / Quality = polished motion detail.',
   '缓存时长': 'Cache duration',
+  '单轮时限（分钟）': 'Turn limit (minutes)',
+  '适用于 Codex 和 Claude Code。留空不限时，新任务生效。': 'Applies to new Codex and Claude Code tasks. Leave blank for no time limit.',
   '短对话': 'Short session',
   '长对话': 'Long session',
   '短对话使用默认缓存；长对话在支持的模型厂商上请求 1 小时缓存。': 'Short sessions use the default cache; long sessions request a 1-hour cache from supported providers.',

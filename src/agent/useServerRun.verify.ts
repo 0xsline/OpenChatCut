@@ -69,6 +69,7 @@ assert.notEqual(askPayload.references, references, 'payload snapshots references
 assert.equal(askPayload.externalSessionId, sessionId, 'retries and reconnects retain the external session identity');
 assert.equal(askPayload.autonomousAcceptance, false, 'old callers retain the previous completion behavior');
 assert.equal(askPayload.maxAcceptanceIterations, 3);
+assert.ok(!('turnTimeoutMinutes' in askPayload), 'omitted deadlines keep old payloads unchanged');
 
 {
   const model = 'codex-test-model';
@@ -99,12 +100,13 @@ assert.equal(askPayload.maxAcceptanceIterations, 3);
       projectId: 'codex-reasoning-project',
       trimmed: 'Trim the clip.',
       sendOptions: {},
-      settings: DEFAULT_AGENT_SETTINGS,
+      settings: { ...DEFAULT_AGENT_SETTINGS, turnTimeoutMinutes: 45 },
       ctx: { commands: draft.commands, getState: draft.getState, getDoc: draft.getDoc, getCreativeMode: () => null, templates: [], audio: [] },
       options: { enabled: true, codexReasoningOverride },
       choice,
     });
     assert.equal(payload.reasoningEffort, expected, 'Codex requests honor settings and supported chat overrides');
+    assert.equal(payload.turnTimeoutMinutes, 45);
   }
 }
 

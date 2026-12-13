@@ -1,4 +1,5 @@
 import assert from 'node:assert';
+import { mock } from 'node:test';
 import type { ModelMessage } from 'ai';
 import { createRunWithCapability, flushRunPersistence, MAX_SERVER_EVENT_BYTES } from './store';
 import { executeServerClaudeCodeTurn, type ServerClaudeCodeTurnDeps } from './claude-code-turn';
@@ -246,14 +247,15 @@ function sequence(events: readonly ClaudeCodeTurnStreamEvent[]): ServerClaudeCod
   const input = { ...makeInput(run), signal: runController.signal };
   let cliSignal: AbortSignal | null = null;
   let abortReachedCli = false;
-  await executeServerClaudeCodeTurn(input, {
+  await assert.rejects(executeServerClaudeCodeTurn(input, {
     runTurn: async (_request, emit, signal) => {
       cliSignal = signal;
       runController.abort();
       abortReachedCli = signal.aborted;
       emit({ type: 'done' });
+      return new Promise<void>(() => {});
     },
-  });
+  }), { name: 'AbortError' }, 'cancellation ends an unlimited turn even if the runner never settles');
   assert.ok(cliSignal, 'the CLI runner receives an abort signal');
   assert.notEqual(cliSignal, runController.signal,
     'the turn owns a separate signal, so its timeout can terminate the CLI on its own');
@@ -439,6 +441,39 @@ console.log('server agent claude-code turn verification passed');
     },
   });
   assert.equal(requests[2].sessionId, undefined, 'a failed turn forgets the session id');
+}
+
+{
+  resetClaudeCodeSessionsForTest();
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    await executeServerClaudeCodeTurn(makeInput(makeRun()), {
+      runTurn: async (_request, emit, signal) => {
+        await Promise.resolve();
+        mock.timers.tick(601_000);
+        assert.equal(signal.aborted, false);
+        emit({ type: 'session', sessionId: 'long-edit' });
+        emit({ type: 'done' });
+      },
+    });
+    const timed = { ...makeInput(makeRun()), turnTimeoutMs: 20 * 60_000 };
+    let attempts = 0;
+    await assert.rejects(executeServerClaudeCodeTurn(timed, {
+      runTurn: async (request, _emit, signal) => {
+        attempts++;
+        assert.equal(request.sessionId, 'long-edit');
+        await Promise.resolve();
+        mock.timers.tick(timed.turnTimeoutMs - 1);
+        assert.equal(signal.aborted, false);
+        mock.timers.tick(1);
+        assert.equal(signal.aborted, true);
+      },
+    }), /Claude Code turn timed out after 1200s/);
+    assert.equal(attempts, 1, 'a timed-out resume must not replay the edit in a new session');
+  } finally {
+    mock.timers.reset();
+    resetClaudeCodeSessionsForTest();
+  }
 }
 
 console.log('claude-code-turn.verify: session resume, fallback and invalidation passed');

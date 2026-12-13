@@ -3,6 +3,8 @@ import {
   DEFAULT_ACCEPTANCE_ITERATIONS,
   MAX_ACCEPTANCE_ITERATIONS,
   MIN_ACCEPTANCE_ITERATIONS,
+  isTurnTimeoutMinutes,
+  MAX_TURN_TIMEOUT_MINUTES,
   type AgentCacheMode,
 } from '../../src/agent/settings/agentSettings';
 
@@ -31,6 +33,7 @@ export interface ValidatedCreateInput {
   readonly context: unknown;
   readonly instructions?: string;
   readonly cacheMode: AgentCacheMode;
+  readonly turnTimeoutMs?: number;
   readonly maxOutputTokens: number;
   readonly autonomousAcceptance: boolean;
   readonly maxAcceptanceIterations: number;
@@ -180,6 +183,10 @@ export function validateCreateInput(body: Record<string, unknown>): ValidatedCre
   const cacheMode = validatedCacheMode(body.cacheMode);
   const maxOutputTokens = validatedMaxOutputTokens(body.maxOutputTokens);
   const acceptance = validatedAcceptance(body);
+  const minutes = body.turnTimeoutMinutes;
+  if (minutes !== undefined && !isTurnTimeoutMinutes(minutes)) {
+    throw new Error(`turnTimeoutMinutes must be an integer between 1 and ${MAX_TURN_TIMEOUT_MINUTES}`);
+  }
   const model = validatedOptionalIdentifier(body.model, 'model', MAX_MODEL_ID_CHARS);
   const externalSessionId = validatedOptionalIdentifier(
     body.externalSessionId,
@@ -203,6 +210,7 @@ export function validateCreateInput(body: Record<string, unknown>): ValidatedCre
     projectId,
     runId,
     capability,
+    ...(minutes !== undefined ? { turnTimeoutMs: minutes * 60_000 } : {}),
     messages,
     tools,
     references,

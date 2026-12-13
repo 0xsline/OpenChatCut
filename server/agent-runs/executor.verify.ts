@@ -116,6 +116,22 @@ const codexExecution = resolveRunExecution({ backend: 'codex', reasoningEffort: 
 const codexDefault = resolveRunExecution({ backend: 'codex' }, validatedRequest, 'http://localhost:5199', false);
 assert.equal(codexExecution.reasoningEffort, 'max');
 assert.equal(codexDefault.reasoningEffort, undefined, 'omitting an effort leaves the Codex default in charge');
+assert.ok(!('turnTimeoutMs' in codexDefault), 'existing requests have no deadline');
+for (const turnTimeoutMinutes of [0, -1, 1.5, '10', null, Number.MAX_SAFE_INTEGER]) {
+  assert.throws(() => validateCreateInput({ ...validRequest, turnTimeoutMinutes }), /turnTimeoutMinutes/);
+}
+const limitedRequest = validateCreateInput({ ...validRequest, turnTimeoutMinutes: 45 });
+for (const backend of ['codex', 'claude-code', 'api', 'copilot']) {
+  const timed = resolveRunExecution({ backend }, limitedRequest, 'http://localhost:5199', false);
+  const base = resolveRunExecution({ backend }, validatedRequest, 'http://localhost:5199', false);
+  const supported = backend === 'codex' || backend === 'claude-code';
+  assert.equal(timed.turnTimeoutMs, supported ? 45 * 60_000 : undefined);
+  assert.equal(
+    runRequestDigests(limitedRequest, timed, false, 'gen').requestShapeHash
+      !== runRequestDigests(validatedRequest, base, false, 'gen').requestShapeHash,
+    supported, 'only applicable explicit limits change the request identity',
+  );
+}
 assert.notEqual(
   runRequestDigests(validatedRequest, codexExecution, false, 'gen').requestShapeHash,
   runRequestDigests(validatedRequest, codexDefault, false, 'gen').requestShapeHash,

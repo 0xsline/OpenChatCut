@@ -24,8 +24,6 @@ import { RunRecoveryFault, asRecoveryFault, isRunRecoveryFault } from './run-rec
 import { createSubprocessToolDispatcher } from './subprocess-tool-dispatch';
 import { resumeSubprocessPrompt, prepareSubprocessResume } from './subprocess-turn-context';
 
-const CODEX_TURN_TIMEOUT_MS = 600_000;
-
 export interface ServerCodexTurnInput {
   readonly run: ServerRun;
   readonly messages: readonly ModelMessage[];
@@ -33,6 +31,7 @@ export interface ServerCodexTurnInput {
   readonly schemas: readonly AgentToolSchema[];
   readonly model: string;
   readonly reasoningEffort?: string | null;
+  readonly turnTimeoutMs?: number;
   readonly askOnly: boolean;
   readonly projectId: string;
   readonly maxInputTokens: number;
@@ -129,8 +128,6 @@ async function prepareCodexContext(
 }
 
 export interface ServerCodexTurnDeps {
-  /** Short deterministic deadlines for verification. */
-  readonly timeoutMs?: number;
   readonly settleToolResult?: typeof codexTurnManager.settleToolResult;
   /** Overridable for verification; defaults to the real server Codex runner. */
   readonly runTurn?: (
@@ -264,8 +261,10 @@ export async function executeServerCodexTurn(
   };
 
   let turnError: unknown = null;
-  const timeoutMs = deps.timeoutMs ?? CODEX_TURN_TIMEOUT_MS;
-  const timer = setTimeout(() => stop(new Error(`Codex turn timed out after ${Math.round(timeoutMs / 1000)}s.`)), timeoutMs);
+  const timeoutMs = input.turnTimeoutMs;
+  const timer = timeoutMs === undefined ? undefined : setTimeout(
+    () => stop(new Error(`Codex turn timed out after ${Math.round(timeoutMs / 1000)}s.`)), timeoutMs,
+  );
   try {
     if (input.signal.aborted) relayAbort();
     // Register the stop race before starting the runner: abort/fatal errors

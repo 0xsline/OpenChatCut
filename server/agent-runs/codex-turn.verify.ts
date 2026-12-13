@@ -1,4 +1,5 @@
 import assert from 'node:assert';
+import { mock } from 'node:test';
 import type { ModelMessage } from 'ai';
 import {
   claimToolRequest,
@@ -84,6 +85,41 @@ function sequence(events: readonly CodexTurnStreamEvent[]): ServerCodexTurnDeps 
       for (const event of events) emit(event);
     },
   };
+}
+
+// Advance a real turn through the old ten-minute boundary without wall-clock waits.
+{
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const input = makeInput(makeRun());
+    const outcome = await executeServerCodexTurn(input, {
+      runTurn: async (_request, emit, signal) => {
+        mock.timers.tick(601_000);
+        assert.equal(signal.aborted, false);
+        emit({ type: 'text-delta', delta: 'finished' });
+        emit({ type: 'done' });
+      },
+    });
+    assert.equal(outcome.text, 'finished');
+    const timed = { ...makeInput(makeRun()), turnTimeoutMs: 20 * 60_000 };
+    await assert.rejects(executeServerCodexTurn(timed, {
+      runTurn: async (_request, _emit, signal) => {
+        mock.timers.tick(timed.turnTimeoutMs - 1);
+        assert.equal(signal.aborted, false);
+        mock.timers.tick(1);
+        assert.equal(signal.aborted, true);
+      },
+    }), /Codex turn timed out after 1200s/);
+    const controller = new AbortController();
+    await assert.rejects(executeServerCodexTurn({ ...makeInput(makeRun()), signal: controller.signal }, {
+      runTurn: async (_request, _emit, signal) => {
+        controller.abort(new Error('stop editing'));
+        assert.equal(signal.aborted, true);
+      },
+    }), /stop editing/);
+  } finally {
+    mock.timers.reset();
+  }
 }
 
 // ── Text-only turn ────────────────────────────────────────────────────────────

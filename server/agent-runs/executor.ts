@@ -70,6 +70,7 @@ export interface ServerRunInput {
   readonly provider: string;
   readonly model: string;
   readonly reasoningEffort?: string | null;
+  readonly turnTimeoutMs?: number;
   readonly openAiApiMode: OpenAiApiMode;
   readonly cacheMode: 'short' | 'long';
   readonly maxOutputTokens: number;
@@ -291,6 +292,7 @@ async function executeRunTurns(
       activation: plan.activation,
       requestIndex,
       approvalMode: input.approvalMode,
+      turnTimeoutMs: input.turnTimeoutMs,
     };
     let attempt = 0;
     const outcome = await runServerTurnWithRetry(run, requestIndex, signal, async () => {

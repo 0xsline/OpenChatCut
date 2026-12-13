@@ -18,7 +18,8 @@ try {
     const run = createRun({ id: `admission-${backend}`, projectId: `admission-${backend}`,
       sessionGeneration: 'legacy', backend, provider: 'openai', model: input.model });
     admittedIds.push(run.id);
-    deferRunExecution(run, { ...input, backend });
+    const execution = { ...input, backend, ...(backend === 'codex' ? { turnTimeoutMs: 45 * 60_000 } : {}) };
+    deferRunExecution(run, execution);
     const key = runRecoveryKeyOf(run);
     const row = store.load(key);
     if (backend === 'copilot' || backend === 'claude-code') {
@@ -27,7 +28,8 @@ try {
     }
     assert(row);
     assert.equal(row.admissionExpiresAt, run.createdAt + 60_000);
-    ensureDeferredRunExecution(run, { ...input, backend });
+    assert.equal(row.executionInput?.turnTimeoutMs, execution.turnTimeoutMs, 'recovery retains the optional Codex limit');
+    ensureDeferredRunExecution(run, execution);
     assert.equal(store.load(key)?.admissionExpiresAt, row.admissionExpiresAt, 'a retry preserves the deadline');
     const stale = startResumedRun(run, { mode: 'resume', expectedRevision: row.revision + 1 }, input.origin);
     assert.deepEqual(stale, { ok: false, status: 409, reason: 'recovery revision is stale' });

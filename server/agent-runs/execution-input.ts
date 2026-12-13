@@ -42,6 +42,8 @@ export function resolveRunExecution(
     backend,
     provider: effectiveProvider,
     model: effectiveModel,
+    ...((backend === 'codex' || backend === 'claude-code') && input.turnTimeoutMs !== undefined
+      ? { turnTimeoutMs: input.turnTimeoutMs } : {}),
     ...((backend === 'codex' || backend === 'copilot') && typeof body.reasoningEffort === 'string'
       && /^[A-Za-z0-9_-]{1,64}$/.test(body.reasoningEffort)
       ? { reasoningEffort: body.reasoningEffort } : {}),
@@ -77,6 +79,7 @@ export function runRequestDigests(
       context: input.context,
       provider: execution.provider,
       model: execution.model,
+      ...(execution.turnTimeoutMs !== undefined ? { turnTimeoutMs: execution.turnTimeoutMs } : {}),
       ...(execution.backend === 'copilot' || (execution.backend === 'codex' && execution.reasoningEffort)
         ? { backend: execution.backend, reasoningEffort: execution.reasoningEffort ?? null } : {}),
       ...(execution.backend === 'claude-code'

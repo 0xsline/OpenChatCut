@@ -2,8 +2,10 @@ import type { CSSProperties } from 'react';
 import {
   AGENT_CACHE_MODES,
   MAX_ACCEPTANCE_ITERATIONS,
+  MAX_TURN_TIMEOUT_MINUTES,
   MIN_ACCEPTANCE_ITERATIONS,
   MG_TIERS,
+  isTurnTimeoutMinutes,
   normalizeAcceptanceIterations,
   type AgentCacheMode,
   type AgentSettings,
@@ -82,6 +84,19 @@ export function AgentComposerSettings(props: AgentComposerSettingsProps) {
       </div>
       <div style={{ fontSize: 11, color: theme.textDim, padding: '4px 10px 6px' }}>
         {t('短对话使用默认缓存；长对话在支持的模型厂商上请求 1 小时缓存。')}
+      </div>
+      <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '8px 10px 4px', color: theme.text, fontSize: 12.5 }}>
+        {t('单轮时限（分钟）')}
+        <input type="number" min={1} max={MAX_TURN_TIMEOUT_MINUTES} placeholder="∞"
+          value={settings.turnTimeoutMinutes ?? ''}
+          onChange={({ currentTarget: field }) => {
+            if (field.value === '' && !field.validity.badInput) onSettingsChange({ turnTimeoutMinutes: undefined });
+            else if (isTurnTimeoutMinutes(field.valueAsNumber)) onSettingsChange({ turnTimeoutMinutes: field.valueAsNumber });
+          }}
+          style={{ width: 68, color: theme.text, background: theme.panel, border: `1px solid ${theme.borderLight}`, borderRadius: 5 }} />
+      </label>
+      <div style={{ fontSize: 11, color: theme.textDim, padding: '0 10px 6px' }}>
+        {t('适用于 Codex 和 Claude Code。留空不限时，新任务生效。')}
       </div>
       <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', cursor: 'pointer', color: theme.text, fontSize: 12.5 }}>
         <input type="checkbox" checked={settings.planMode}

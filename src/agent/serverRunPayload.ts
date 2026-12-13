@@ -67,6 +67,8 @@ export async function buildPreparedServerRun(input: PrepareServerRunInput): Prom
     model: choice.model,
     backend: choice.backend,
     reasoningEffort,
+    turnTimeoutMinutes: choice.backend === 'codex' || choice.backend === 'claude-code'
+      ? settings.turnTimeoutMinutes : undefined,
     cacheMode: settings.cacheMode,
     autonomousAcceptance: settings.autonomousAcceptance,
     maxAcceptanceIterations: settings.maxAcceptanceIterations,

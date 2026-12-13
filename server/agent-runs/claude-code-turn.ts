@@ -26,10 +26,9 @@ import {
   rememberClaudeCodeSession,
 } from '../claude-code/resume-store.ts';
 
-const CLAUDE_CODE_TURN_TIMEOUT_MS = 600_000;
-
 export interface ServerClaudeCodeTurnInput {
   readonly run: ServerRun;
+  readonly turnTimeoutMs?: number;
   readonly messages: readonly ModelMessage[];
   readonly instructions: string;
   readonly schemas: readonly AgentToolSchema[];
@@ -203,8 +202,10 @@ export async function executeServerClaudeCodeTurn(
   // carry the pre-summary conversation the compaction was meant to shed.
   if (prepared.usage.compacted) forgetClaudeCodeSession(resumeKey);
   const resumeSessionId = prepared.usage.compacted ? null : recallClaudeCodeSession(resumeKey);
+  const controller = new AbortController();
 
   const emit = (event: ClaudeCodeTurnStreamEvent): void => {
+    if (controller.signal.aborted) return;
     switch (event.type) {
       case 'text-delta': {
         const delta = event.startsMessage
@@ -281,48 +282,54 @@ export async function executeServerClaudeCodeTurn(
 
   let turnError: unknown = null;
   const runTurn = deps.runTurn ?? runServerClaudeCodeTurn;
+  // A stale session and its cold-start fallback share one turn and one optional deadline.
+  const stopped = Promise.withResolvers<never>();
+  const stop = (reason: unknown) => {
+    stopped.reject(reason);
+    controller.abort(reason); // Terminate the CLI even if its promise never settles.
+  };
+  const forwardAbort = () => stop(input.signal.reason);
+  input.signal.addEventListener('abort', forwardAbort, { once: true });
+  const timeoutMs = input.turnTimeoutMs;
+  const timer = timeoutMs === undefined ? undefined : setTimeout(
+    () => stop(new Error(`Claude Code turn timed out after ${Math.round(timeoutMs / 1000)}s.`)), timeoutMs,
+  );
   const attempt = async (sessionId: string | null): Promise<void> => {
-    // The turn gets its own abort signal so the timeout can terminate the CLI
-    // subprocess (runClaudeCodeTurn kills the child on abort); the run's own
-    // signal still aborts it immediately.
-    const controller = new AbortController();
-    const forwardAbort = () => controller.abort();
-    input.signal.addEventListener('abort', forwardAbort, { once: true });
+    const launch = async () => {
+      input.signal.throwIfAborted();
+      await runTurn({
+        requestId,
+        system: input.instructions,
+        prompt: sessionId
+          ? latestUserPrompt(prepared.messages)
+          : serializeMessagesForPrompt([...prepared.messages]),
+        projectId: input.projectId,
+        model: input.model,
+        ...(input.approvalMode ? { approvalMode: input.approvalMode } : {}),
+        ...(sessionId ? { sessionId } : {}),
+      }, emit, controller.signal);
+    };
     try {
-      await withTimeout(runTurn(
-        {
-          requestId,
-          system: input.instructions,
-          prompt: sessionId
-            ? latestUserPrompt(prepared.messages)
-            : serializeMessagesForPrompt([...prepared.messages]),
-          projectId: input.projectId,
-          model: input.model,
-          ...(input.approvalMode ? { approvalMode: input.approvalMode } : {}),
-          ...(sessionId ? { sessionId } : {}),
-        },
-        emit,
-        controller.signal,
-      ), CLAUDE_CODE_TURN_TIMEOUT_MS, () => controller.abort());
+      await Promise.race([stopped.promise, launch()]);
     } catch (error) {
       turnError = error;
-    } finally {
-      input.signal.removeEventListener('abort', forwardAbort);
     }
   };
-  await attempt(resumeSessionId);
-  // A session the CLI cannot load fails before producing anything at all. That
-  // is indistinguishable from never having started, so fall back to a cold
-  // start with the full history rather than surfacing a stale transcript as the
-  // user's failure. The guard is deliberately strict: nothing was streamed and
-  // no tool ran, so replaying cannot duplicate a UI event or an edit.
-  if (resumeSessionId && !input.signal.aborted && !text && !toolHistory.length && !done) {
-    forgetClaudeCodeSession(resumeKey);
-    turnError = null;
-    errorMessage = null;
-    cliSessionId = null;
-    pendingArgs.clear();
-    await attempt(null);
+  try {
+    await attempt(resumeSessionId);
+    // Retry an unloadable session only before any work. A timeout or an
+    // unconfirmed tool call must never trigger a second edit.
+    if (resumeSessionId && !input.signal.aborted && !controller.signal.aborted
+      && !text && !toolHistory.length && !pendingArgs.size && !done) {
+      forgetClaudeCodeSession(resumeKey);
+      turnError = null;
+      errorMessage = null;
+      cliSessionId = null;
+      await attempt(null);
+    }
+  } finally {
+    clearTimeout(timer);
+    input.signal.removeEventListener('abort', forwardAbort);
   }
   if (turnError || errorMessage || !done) forgetClaudeCodeSession(resumeKey);
   else if (cliSessionId) rememberClaudeCodeSession(resumeKey, cliSessionId);
@@ -348,19 +355,4 @@ export async function executeServerClaudeCodeTurn(
     followupText: input.activation.followupText,
     hitMaxTokens: false,
   };
-}
-
-function withTimeout(promise: Promise<void>, timeoutMs: number, onTimeout: () => void): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      // Stop the work, do not just stop waiting for it: a timed-out turn must
-      // not leave the CLI holding a live MCP token and editing the project.
-      onTimeout();
-      reject(new Error(`Claude Code turn timed out after ${Math.round(timeoutMs / 1000)}s.`));
-    }, timeoutMs);
-    promise.then(
-      () => { clearTimeout(timer); resolve(); },
-      (error) => { clearTimeout(timer); reject(error); },
-    );
-  });
 }

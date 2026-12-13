@@ -11,7 +11,7 @@ import type { LlmProvider, OpenAiApiMode } from './providerConfig';
 import { normalizeLlmMessages, withoutModelImages } from './messages';
 import { getActiveAgentModelChoice, getAgentModelSnapshot, type AgentModelChoice } from './model-selection';
 import { effectiveOutputTokenBudget } from './context-compaction';
-import type { AgentCacheMode } from './settings/agentSettings';
+import { MAX_TIMER_DELAY_MS, type AgentCacheMode } from './settings/agentSettings';
 
 export {
   MODEL,
@@ -206,13 +206,12 @@ function generationChoice(): AgentModelChoice | undefined {
 // matter how healthy the connection was. Scale the ceiling with the requested
 // budget instead, keeping 60s as the floor for small asks.
 const GENERATION_TIMEOUT_FLOOR_MS = 60_000;
-const GENERATION_TIMEOUT_MAX_MS = 600_000;
 const GENERATION_TOKENS_PER_SECOND = 40;
 
 export function generationTimeoutMs(maxOutputTokens: number): number {
   if (!Number.isFinite(maxOutputTokens) || maxOutputTokens <= 0) return GENERATION_TIMEOUT_FLOOR_MS;
   const streamingMs = (maxOutputTokens / GENERATION_TOKENS_PER_SECOND) * 1000;
-  return Math.min(GENERATION_TIMEOUT_MAX_MS, Math.max(GENERATION_TIMEOUT_FLOOR_MS, Math.round(streamingMs)));
+  return Math.min(MAX_TIMER_DELAY_MS, Math.max(GENERATION_TIMEOUT_FLOOR_MS, Math.round(streamingMs)));
 }
 
 export async function generateAgentText(options: {

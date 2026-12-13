@@ -1,6 +1,8 @@
 // IT dictionary (field fragmentation, key = Chinese original text).
 export default {
   '背景颜色': 'Colore dello sfondo',
+  '单轮时限（分钟）': 'Limite per turno (minuti)',
+  '适用于 Codex 和 Claude Code。留空不限时，新任务生效。': 'Vale per le nuove attività di Codex e Claude Code. Lascia vuoto per non impostare limiti di tempo.',
   '透明度': 'Opacità',
   "字体样式": "Stile del carattere",
   "间距与排版": "Spaziatura e tipografia",
