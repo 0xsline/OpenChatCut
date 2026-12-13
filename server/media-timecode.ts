@@ -27,6 +27,7 @@ type ProbeTags = Readonly<Record<string, unknown>>;
 
 interface ProbeStream {
   readonly codec_type?: unknown;
+  readonly codec_tag_string?: unknown;
   readonly r_frame_rate?: unknown;
   readonly avg_frame_rate?: unknown;
   readonly sample_rate?: unknown;
@@ -87,11 +88,19 @@ export function mediaStartFromProbe(probe: ProbeOutput): ExportMediaStart | null
   const streams = Array.isArray(probe.streams) ? probe.streams : [];
   const video = streams.find((stream) => stream.codec_type === 'video');
   const videoRate = parseFrameRate(video?.r_frame_rate) ?? parseFrameRate(video?.avg_frame_rate);
+  const videoLabel = timecodeLabel(video?.tags);
+  const data = streams.filter((stream) => stream.codec_type === 'data');
+  const timecodeTracks = data.filter((stream) => stream.codec_tag_string === 'tmcd');
+  // The picture can lose frames without changing the rate of its timecode track.
+  const track = timecodeTracks.length === 1 ? timecodeTracks[0] : undefined;
+  const trackRate = parseFrameRate(track?.avg_frame_rate) ?? parseFrameRate(track?.r_frame_rate);
+  const videoTimecodeRate = videoLabel === timecodeLabel(track?.tags) ? trackRate ?? videoRate : videoRate;
   const labels: Array<{ label: string | null; rate: Rate | null }> = [
-    { label: timecodeLabel(video?.tags), rate: videoRate },
-    ...streams.filter((stream) => stream.codec_type === 'data').map((stream) => ({
+    { label: videoLabel, rate: videoTimecodeRate },
+    ...data.map((stream) => ({
       label: timecodeLabel(stream.tags),
-      rate: videoRate ?? parseFrameRate(stream.avg_frame_rate) ?? parseFrameRate(stream.r_frame_rate),
+      rate: (stream === track ? trackRate : null)
+        ?? videoRate ?? parseFrameRate(stream.avg_frame_rate) ?? parseFrameRate(stream.r_frame_rate),
     })),
     { label: timecodeLabel(probe.format?.tags), rate: videoRate },
   ];
@@ -112,7 +121,7 @@ function runProbe(path: string): Promise<string> {
   const child = spawnMediaProcess(ffprobeBin(), [
     '-v', 'error', '-print_format', 'json',
     '-show_entries',
-    'format_tags=timecode,time_reference:stream=codec_type,r_frame_rate,avg_frame_rate,sample_rate:stream_tags=timecode',
+    'format_tags=timecode,time_reference:stream=codec_type,codec_tag_string,r_frame_rate,avg_frame_rate,sample_rate:stream_tags=timecode',
     path,
   ], { stdio: ['ignore', 'pipe', 'pipe'] });
   const chunks: Buffer[] = [];

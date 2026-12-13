@@ -97,6 +97,12 @@ try {
   assert.deepEqual(await probeMediaStart(ntscDf),
     { value: 107_999_892, timescale: 30_000, timecode: '01:00:00;00', dropFrame: true },
     '29.97 drop-frame 01:00:00;00 is frame 107892, 107999892/30000 s');
+  const sparsePicture = await make('tc2997-sparse.mov', [
+    '-f', 'lavfi', '-i', 'testsrc2=d=1:r=30000/1001:s=64x36',
+    '-vf', 'select=not(mod(n\\,2))', '-vsync', 'vfr', '-c:v', 'mpeg4', '-timecode', '01:00:00;00',
+  ]);
+  assert.deepEqual(await probeMediaStart(sparsePicture), await probeMediaStart(ntscDf),
+    'keeping every other picture frame preserves the original 29.97 timecode track');
   assert.deepEqual(await probeMediaStart(mxf), { value: 900_000, timescale: 25, timecode: '10:00:00:00', dropFrame: false });
   assert.equal(await probeMediaStart(plain), null, 'untagged media has no start');
   assert.deepEqual(await probeMediaStart(bwf), { value: 1_728_000_000, timescale: 48_000, dropFrame: false });
