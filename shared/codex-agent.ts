@@ -44,6 +44,8 @@ export type CodexLoginStartResponse =
 export interface CodexAgentToolSpec {
   readonly name: string;
   readonly description?: string;
+  /** Eligible for native discovery when the selected Codex runtime supports it. */
+  readonly deferLoading?: boolean;
   readonly inputSchema: Record<string, unknown>;
 }
 

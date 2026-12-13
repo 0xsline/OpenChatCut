@@ -1,5 +1,5 @@
+import { registerCodexTools, type ToolRegistration } from './tool-discovery.ts';
 import type {
-  CodexAgentToolSpec,
   CodexToolResultRequest,
   CodexTurnRequest,
   CodexTurnStreamEvent,
@@ -29,7 +29,7 @@ interface PendingToolCall {
 interface TurnSession {
   readonly requestId: string;
   readonly client: CodexAppServerClient;
-  readonly toolNames: ReadonlySet<string>;
+  namespaces: ReadonlyMap<string, string | null>;
   readonly emit: StreamSink;
   readonly completion: Promise<void>;
   readonly finish: (event: Extract<CodexTurnStreamEvent, { type: 'done' | 'error' }>) => boolean;
@@ -144,16 +144,7 @@ function dynamicToolResult(body: CodexToolResultRequest): Record<string, unknown
   };
 }
 
-function dynamicTools(tools: readonly CodexAgentToolSpec[]): unknown[] {
-  return tools.map((tool) => ({
-    type: 'function',
-    name: tool.name,
-    description: tool.description ?? tool.name,
-    inputSchema: tool.inputSchema,
-  }));
-}
-
-function baseInstructions(request: CodexTurnRequest): string {
+function baseInstructions(request: CodexTurnRequest, nativeSearch: boolean): string {
   const mode = request.askOnly
     ? [
         'Answer the user without changing the project.',
@@ -168,23 +159,26 @@ function baseInstructions(request: CodexTurnRequest): string {
     'OpenChatCut runtime rules:',
     `The requested project id is ${JSON.stringify(request.projectId)}. Do not switch to another project.`,
     mode,
+    nativeSearch ? 'Use the native tool_search to discover missing editor tools. After load_skill, search for any listed tools you still need and use the returned declarations.' : '',
     'Shell, direct filesystem edits, web search, image-view, and multi-agent tools are disabled.',
   ].filter(Boolean).join('\n\n');
 }
 
-function threadStartParams(request: CodexTurnRequest): Record<string, unknown> {
+function threadStartParams(request: CodexTurnRequest, registration: ToolRegistration): Record<string, unknown> {
   return {
     ...(request.model?.trim() ? { model: request.model.trim() } : {}),
+    ...(registration.nativeSearch ? { modelProvider: 'openai' } : {}),
     cwd: null,
     approvalPolicy: 'never',
     sandbox: 'read-only',
     ephemeral: true,
-    baseInstructions: baseInstructions(request),
-    dynamicTools: dynamicTools(request.tools),
+    baseInstructions: baseInstructions(request, registration.nativeSearch),
+    dynamicTools: registration.dynamicTools,
     config: {
       features: {
         ...Object.fromEntries(CODEX_DISABLED_FEATURES.map((feature) => [feature, false])),
         code_mode_host: true,
+        ...(registration.nativeSearch ? { code_mode_tool_search: true } : {}),
       },
       tools: { view_image: false },
       web_search: 'disabled',
@@ -207,7 +201,7 @@ function createSession(request: CodexTurnRequest, client: CodexAppServerClient, 
   session = {
     requestId: request.requestId,
     client,
-    toolNames: new Set(request.tools.map((tool) => tool.name)),
+    namespaces: new Map(),
     emit,
     completion,
     pendingTools: new Map<string, PendingToolCall>(),
@@ -240,20 +234,28 @@ export class CodexTurnManager {
     emit: StreamSink,
     signal: AbortSignal,
   ): Promise<void> {
+    signal.throwIfAborted();
     if (this.sessions.has(request.requestId)) throw new Error('requestId is already active');
     const session = createSession(request, client, emit);
     this.sessions.set(request.requestId, session);
     const subscriptions = this.subscribe(session);
     const onAbort = () => session.finish({ type: 'error', message: 'Codex turn cancelled.' });
     signal.addEventListener('abort', onAbort, { once: true });
+    let threadStartAttempted = false;
     try {
-      await this.startTurn(session, request, signal);
+      const nativeSearch = request.tools.some((tool) => tool.deferLoading && tool.name !== 'ToolSearch')
+        && await client.supportsToolSearch(request.model, signal);
+      if (session.terminal) return;
+      const registration = registerCodexTools(request.tools, nativeSearch);
+      session.namespaces = registration.namespaces;
+      threadStartAttempted = true;
+      await this.startTurn(session, request, registration, signal);
       await session.completion;
     } catch (error) {
       session.finish({ type: 'error', message: sessionError(error) });
     } finally {
       signal.removeEventListener('abort', onAbort);
-      await this.cleanup(session, signal.aborted);
+      if (threadStartAttempted) await this.cleanup(session, signal.aborted);
       subscriptions.forEach((unsubscribe) => unsubscribe());
       this.sessions.delete(session.requestId);
     }
@@ -288,10 +290,10 @@ export class CodexTurnManager {
     ];
   }
 
-  private async startTurn(session: TurnSession, request: CodexTurnRequest, signal: AbortSignal): Promise<void> {
+  private async startTurn(session: TurnSession, request: CodexTurnRequest, registration: ToolRegistration, signal: AbortSignal): Promise<void> {
     const threadResponse = object(await session.client.request(
       'thread/start',
-      threadStartParams(request),
+      threadStartParams(request, registration),
       { timeoutMs: THREAD_START_TIMEOUT_MS, restartOnTimeout: true, signal },
     ));
     session.threadId = identifier(object(threadResponse?.thread)?.id);
@@ -360,7 +362,8 @@ export class CodexTurnManager {
     if (!turnId || session.turnId !== turnId) return false;
     const callId = identifier(request.params.callId);
     const name = identifier(request.params.tool);
-    if (!callId || !name || !session.toolNames.has(name) || session.pendingTools.has(callId)) {
+    if (!callId || !name || session.pendingTools.has(callId)
+      || session.namespaces.get(name) !== (request.params.namespace ?? null)) {
       const message = 'This OpenChatCut tool call is unavailable. It was not part of this request (stale tool list, duplicate call, or malformed id). Tell the user to open the project and retry; if it persists, start a new run.'
       session.rejectedToolCalls += 1;
       session.emit({

@@ -4,6 +4,8 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { CodexLoginMode } from '../../shared/codex-agent.ts';
+import { catalogSupportsToolSearch } from './tool-discovery.ts';
+import { isSupportedCodexVersion } from './installation.ts';
 import { codexCommand } from './command.ts';
 
 const INITIALIZE_TIMEOUT_MS = 10_000;
@@ -37,12 +39,11 @@ export const CODEX_DISABLED_FEATURES = [
   'unified_exec',
   'workspace_dependencies',
 ] as const;
-const APP_SERVER_ARGS: readonly string[] = [
+const CODEX_CONFIG_ARGS: readonly string[] = [
   ...CODEX_DISABLED_FEATURES.flatMap((feature) => ['-c', `features.${feature}=false`]),
   '-c', 'features.code_mode_host=true',
   '-c', 'tools.view_image=false',
   '-c', 'web_search=disabled',
-  'app-server', '--listen', 'stdio://',
 ];
 const CHILD_ENV_NAMES = [
   'PATH', 'Path', 'PATHEXT',
@@ -154,7 +155,10 @@ export class CodexAppServerClient {
   readonly executablePath: string;
   private readonly argsPrefix: readonly string[];
 
-  constructor(executablePath: string, argsPrefix: readonly string[] = []) {
+  readonly version: string | null;
+
+  constructor(executablePath: string, argsPrefix: readonly string[] = [], version: string | null = null) {
+    this.version = version;
     this.executablePath = executablePath;
     this.argsPrefix = argsPrefix;
   }
@@ -181,6 +185,23 @@ export class CodexAppServerClient {
   async request(method: string, params: unknown, options: RpcOptions = {}): Promise<unknown> {
     await this.ensureStarted();
     return this.rawRequest(method, params, options);
+  }
+
+  async supportsToolSearch(model: string | undefined, signal: AbortSignal): Promise<boolean> {
+    if (!model || !isSupportedCodexVersion(this.version, '0.172.0')) return false;
+    try {
+      const providers = record(await this.request('modelProvider/list', {}, { signal, timeoutMs: 2500 }));
+      if (providers?.defaultProviderId !== 'openai' || !this.runtimeCwd) return false;
+      // model/list omits supports_search_tool. Ask the same CLI for its effective
+      // catalog, using the isolated app-server home, cwd and configuration.
+      const command = codexCommand(this.executablePath, [
+        ...this.argsPrefix, ...CODEX_CONFIG_ARGS, 'debug', 'models',
+      ]);
+      return await catalogSupportsToolSearch(command, model, this.runtimeCwd, childEnvironment(), signal);
+    } catch {
+      // A missing/older catalog, timeout or unsupported RPC keeps flat registration.
+      return false;
+    }
   }
 
   async startLogin(mode: CodexLoginMode): Promise<unknown> {
@@ -264,7 +285,7 @@ export class CodexAppServerClient {
     await mkdir(CODEX_HOME, { recursive: true, mode: 0o700 });
     await this.seedCredentials();
     const runtimeCwd = await mkdtemp(join(tmpdir(), 'openchatcut-codex-runtime-'));
-    const command = codexCommand(this.executablePath, [...this.argsPrefix, ...APP_SERVER_ARGS]);
+    const command = codexCommand(this.executablePath, [...this.argsPrefix, ...CODEX_CONFIG_ARGS, 'app-server', '--listen', 'stdio://']);
     const child = spawn(command.executable, command.args, {
       cwd: runtimeCwd,
       env: childEnvironment(),

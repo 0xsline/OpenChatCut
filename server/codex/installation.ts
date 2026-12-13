@@ -89,10 +89,10 @@ function versionParts(version: string): readonly number[] {
   return version.split(/[.+-]/, 3).map((part) => Number.parseInt(part, 10));
 }
 
-export function isSupportedCodexVersion(version: string | null): boolean {
+export function isSupportedCodexVersion(version: string | null, minimumVersion = MINIMUM_CODEX_VERSION): boolean {
   if (!version) return false;
   const actual = versionParts(version);
-  const minimum = versionParts(MINIMUM_CODEX_VERSION);
+  const minimum = versionParts(minimumVersion);
   for (let index = 0; index < minimum.length; index += 1) {
     if (actual[index] !== minimum[index]) return (actual[index] ?? 0) > (minimum[index] ?? 0);
   }
