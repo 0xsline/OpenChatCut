@@ -19,7 +19,9 @@ assert.equal(scaled.volume, 0.6);
 // Scaling up is clamped at the reducer's 2x ceiling.
 assert.deepEqual(withClipVolume(item([0.5, 1.5]), 2).keyframes?.volume?.map((kf) => kf.value), [2 / 3, 2]);
 
-// An all-silent curve has no peak to scale; the level is set as before.
-assert.deepEqual(withClipVolume(item([0, 0]), 1).keyframes?.volume?.map((kf) => kf.value), [0, 0]);
+const muted = withClipVolume(scaled, 0);
+assert.deepEqual(muted.keyframes?.volume?.map((kf) => kf.value), [0, 0, 0]);
+const raised = withClipVolume(muted, 0.75);
+assert.deepEqual(raised.keyframes?.volume?.map((kf) => [kf.frame, kf.value]), [[0, 0.75], [30, 0.75], [60, 0.75]]);
 
 console.log('clipVolumeCurve.verify: the volume slider scales a clip volume curve');

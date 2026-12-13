@@ -185,8 +185,11 @@ async function previousFailure(path: string): Promise<{ reason: string; error: s
   }
 }
 
-// ponytail: unbounded, one small object per media file; add LRU if libraries reach many thousands
 const probeCache = new Map<string, PreviewSourceProbe>();
+
+export function clearPreviewProbeCache(): void {
+  probeCache.clear();
+}
 
 async function createProxyPayload(
   hit: PreviewHit,

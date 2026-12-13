@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { extname, join } from 'node:path';
 import { isSafeUploadName, resolveUploadFile, serveDiskFile, uploadDir, uploadReadDirs } from '../media-dir.ts';
 import { derivativeQueue, type DerivativeWork } from '../derivative-queue.ts';
-import { handlePreviewProxy, handlePreviewProxyFile } from '../preview-proxy.ts';
+import { clearPreviewProbeCache, handlePreviewProxy, handlePreviewProxyFile } from '../preview-proxy.ts';
 import { capturePreviewGenerationEpoch, invalidatePreviewGenerations, isPreviewGenerationCurrent } from '../preview-cache-epoch.ts';
 import { editorCredentialAuthorized } from '../editor-auth.ts';
 import { PEAKS_PER_SECOND, probe, computePeaks, buildFilmstrip, buildFrame } from './media-preview-transforms.ts';
@@ -357,7 +357,11 @@ export function mediaPreviewPlugin(): Plugin {
         handleError: (res: ServerResponse, label: string, error: unknown) => handleDerivativeError(res, logError, label, error),
       };
       void prunePreviewCache();
-      const cleanupTimer = setInterval(() => { void prunePreviewCache(); }, PREVIEW_GC_INTERVAL_MS);
+      const cleanupTimer = setInterval(() => {
+        lastTouched.clear();
+        clearPreviewProbeCache();
+        void prunePreviewCache();
+      }, PREVIEW_GC_INTERVAL_MS);
       cleanupTimer.unref?.();
       server.httpServer?.once('close', () => clearInterval(cleanupTimer));
       server.middlewares.use('/api/waveform', (req, res) => {

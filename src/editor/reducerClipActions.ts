@@ -330,12 +330,18 @@ export function applyClipAction(s: TimelineState, a: Action): TimelineState | un
 // curve to put that point at `volume`, keeping its shape (ducking, swells).
 export function withClipVolume(item: TimelineItem, volume: number): TimelineItem {
   const kfs = item.keyframes?.volume;
-  const peak = kfs?.length ? Math.max(...kfs.map((kf) => kf.value)) : 0;
-  if (!kfs?.length || peak <= 0) return { ...item, volume };
-  const factor = volume / peak;
+  if (!kfs?.length) return { ...item, volume };
+  const peak = kfs.reduce((max, kf) => Math.max(max, kf.value), 0);
+  // After the slider reaches zero, the curve still overrides item.volume.
+  // Raising a silent curve must restore an audible level at its existing points.
+  const factor = peak > 0 ? volume / peak : 0;
+  const points = kfs.map((kf) => ({
+    ...kf,
+    value: peak > 0 ? Math.max(0, Math.min(2, kf.value * factor)) : volume,
+  }));
   return {
     ...item,
     volume,
-    keyframes: { ...item.keyframes, volume: kfs.map((kf) => ({ ...kf, value: Math.max(0, Math.min(2, kf.value * factor)) })) },
+    keyframes: { ...item.keyframes, volume: points },
   };
 }
