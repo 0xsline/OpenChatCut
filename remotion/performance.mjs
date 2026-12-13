@@ -226,3 +226,11 @@ export async function withHardwareEncoderFallback({
     return render(softwareOptions);
   }
 }
+
+// Remotion's parallel pre-encoder hands `height * scale` to ffmpeg unrounded and
+// rejects a fraction ("height ... must be an integer, but is 480.296875"), while
+// its final stitch rounds. The 480p preset's codec-safe scale is fractional on a
+// 1920x1080 canvas, so those renders take the stitch-only path instead.
+export function fractionalScaledSize({ composition, scale = 1 }) {
+  return !Number.isInteger(composition.width * scale) || !Number.isInteger(composition.height * scale);
+}
