@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MockLanguageModelV3 } from 'ai/test';
-import type { ModelMessage } from 'ai';
+import { APICallError, type ModelMessage } from 'ai';
 import type { LanguageModelV3CallOptions, LanguageModelV3StreamPart } from '@ai-sdk/provider';
 import { executeServerApiTurn, type ServerApiTurnInput } from './api-turn';
 import { createRunWithCapability, pushRunEvent, flushRunPersistence, claimToolRequest, settleToolResult, prepareRunAdmission, resetServerRunStoreForTest, digestToolArgs, type ServerRun } from './store';
@@ -67,6 +67,26 @@ function modelStream(parts: LanguageModelV3StreamPart[]) {
 }
 
 try {
+  for (const budget of [16_384, 1_024]) {
+    const { run, key, input } = await scenario(`short-overflow-${budget}`);
+    const reduced = budget / 4;
+    const model = new MockLanguageModelV3({ doStream: async ({ maxOutputTokens }) => {
+      if (maxOutputTokens !== reduced) {
+        throw new APICallError({ message: 'context length exceeded', statusCode: 400,
+          responseBody: 'maximum context length exceeded', requestBodyValues: {}, url: 'https://fixture.invalid' });
+      }
+      return { warnings: [], stream: new ReadableStream({ start(controller) {
+        controller.enqueue(finish('stop'));
+        controller.close();
+      } }) };
+    } });
+    await executeServerApiTurn({ ...input, maxOutputTokens: budget, model });
+    assert.deepEqual(model.doStreamCalls.map((request) => request.maxOutputTokens), [budget, reduced]);
+    assert.deepEqual(model.doStreamCalls[0].prompt, model.doStreamCalls[1].prompt);
+    assert.equal(store.load(key)!.requestOptions?.maxOutputTokens, reduced);
+    await flushRunPersistence(run);
+  }
+
   // A half-round replays its valid structured input, preserving multimodal and
   // signed reasoning metadata. Confirmed results stay in the dispatch ledger.
   {
