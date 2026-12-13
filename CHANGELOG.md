@@ -8,19 +8,46 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased] / 未发布
 
+## [0.2.18] - 2026-12-14
+
 ### Added / 新增
 
+- Set a turn limit for Codex and Claude Code in the chat composer's settings. Leave it blank to run without a time limit. The setting applies to new tasks. You can still stop a running task manually. (#314)
+  在聊天输入框的「更多工具 → 设置」里可指定 Codex 和 Claude Code 的单轮时限。默认留空不限时，新任务生效，运行中仍可手动停止。
+- Resume interrupted API and Codex tasks in the same run. Supported versions of Codex and Claude Code can discover editing tools on demand. (#274, #299, #300, #302)
+  API 和 Codex 任务中断后可在原任务中继续。支持的 Codex 和 Claude Code 版本可按需发现剪辑工具。
+- External agents can export an offline edit with `export_video`. The built-in Agent can read local text files and use Keenable for optional keyless web search. (#244, #247, #293)
+  外部 Agent 可用 `export_video` 导出离线编辑结果。内置 Agent 支持读取本地文本文件，也可选用无需密钥的 Keenable 网页搜索。
+- Move projects and media to another drive after a checked restart, and preview how large media folders will be imported. (#292, #294)
+  支持在重启时校验并迁移工程和素材，也可在导入大型文件夹前预览素材处理方式。
 - Doubao TTS supports specifying the Volcengine `speaker` (音色 ID): Settings → 配音 / TTS → 豆包 TTS adds a default 音色 ID, and any user-supplied speaker ID (for example `S_5wulnA7i2`) passes through verbatim as `references[].speaker`; the connection test now verifies that saved ID.
   Doubao 配音支持指定火山 `speaker`（音色 ID）：设置 → 配音 / TTS → 豆包 TTS 新增默认音色 ID；用户提供的音色 ID（如 `S_5wulnA7i2`）会原样作为 `references[].speaker` 发送，连接测试也会校验该 ID。
 
 ### Changed / 调整
 
-- Upgraded the AI SDK stack to `ai@7.0.148` with the current provider packages (xAI 5.x is Responses-only), plus React 19.3, Vite 8.3, AWS SDK, MCP SDK, E2B and the remaining same-major tooling. Remotion, Electron 45, TypeScript 7 and the ONNX/Transformers runtime stay intentionally pinned; `@github/copilot-sdk` remains at 1.0.11 because 1.0.24 changed its platform runtime packaging. The new SDK runs tools only for steps that finish with `stop` or `tool-calls`, so server-side Agent runs treat a tool-calling turn that an OpenAI-compatible gateway ends with a non-standard `finish_reason` as `tool-calls`, and answer any tool call the SDK still leaves unexecuted with an error result instead of failing the next request.
-  升级 AI SDK 全家桶至 `ai@7.0.148`（xAI 5.x 仅保留 Responses API），并同步 React 19.3、Vite 8.3、AWS SDK、MCP SDK、E2B 等同 major 工具链。Remotion、Electron 45、TypeScript 7 与 ONNX/Transformers 运行时继续按原版本固定；`@github/copilot-sdk` 保持 1.0.11，因为 1.0.24 更改了平台运行时打包方式。新版 SDK 只在 `stop` / `tool-calls` 结束时执行工具，因此服务端 Agent 运行会把 OpenAI 兼容网关以非标准 `finish_reason` 结束的工具调用回合按 `tool-calls` 处理；SDK 仍未执行的工具调用会补一条错误结果，不再让下一轮请求失败。
-- `download_media` and `push_asset` now start every URL in a batch instead of stopping after a 75-second window, and the tool description no longer asks the model for at most three URLs per call. The window only kept batches inside the AI SDK chunk watchdog, which no longer counts tool execution.
-  `download_media` 与 `push_asset` 现在会依次处理批次中的全部地址，不再在 75 秒窗口过后停止启动新地址，工具描述也不再要求每次最多传 3 个地址。这个窗口原本只是为了不超出 AI SDK 的 chunk 超时，而新版 SDK 已不再把工具执行时间计入该超时。
-- TypeScript 7.0.2 (the native compiler) now drives `tsc -b`; the two i18n AST scans use Babel's parser instead of the removed TypeScript compiler API, and Remotion moves to 4.0.537 so its bundler tolerates TypeScript 7. The WebCodecs pre-flight follows Mediabunny 1.61.6's variable/quantizer rate control.
-  构建改用 TypeScript 7.0.2 原生编译器；两个 i18n AST 扫描改用 Babel parser，Remotion 升级到 4.0.537 以兼容 TypeScript 7；WebCodecs 预检同步 Mediabunny 1.61.6 的码率控制。
+- New installations default to local Whisper transcription. The macOS packages include the Whisper runtime libraries. (#277)
+  新安装默认使用本地 Whisper 转写，macOS 安装包已包含 Whisper 所需的动态库。
+- Long motion graphics and shader generations scale their time budget with the requested output size, including requests that need more than ten minutes.
+  长动效和着色器生成按输出量估算所需时间，取消原有的十分钟上限。
+- The Agent handles nonstandard tool responses from OpenAI-compatible gateways. Media downloads and asset uploads can start every URL in a batch.
+  Agent 可处理 OpenAI 兼容网关返回的非标准工具响应。批量下载素材和上传资源时可依次处理全部地址。
+- Updated the AI SDK to 7.0.148, MCP SDK to 1.32.1 and Remotion to 4.0.542. The project builds with TypeScript 7.0.2.
+  升级 AI SDK 至 7.0.148、MCP SDK 至 1.32.1、Remotion 至 4.0.542，构建使用 TypeScript 7.0.2。
+
+### Fixed / 修复
+
+- Idle MCP event streams send keepalives. Binding an offline project keeps the current tool list when the available tools are unchanged. (#286)
+  MCP 事件流空闲时会发送保活消息。离线绑定工程时，若可用工具未变化，客户端无需刷新列表。
+- Exports check free disk space before rendering. Video decoding and browser fallback changes address stalls on some GPUs. Windows software exports use the expected AAC encoder. (#223, #304, #305)
+  导出前会检查剩余磁盘空间。调整视频解码和浏览器导出回退逻辑，处理部分 GPU 上的卡帧问题，并修复 Windows 软件导出的 AAC 编码错误。
+- Preserve MOV start timecode in FCPXML when the timecode and picture rates differ. JianYing drafts retain more layer, caption and audio information. (#275, #296)
+  MOV 的时间码轨与画面帧率不同时，FCPXML 可保留起始时间码。剪映草稿更完整地保留图层、字幕和音频信息。
+- Keep preview audio playing when video falls behind, respect short muted clips and adjust the entire volume curve with the clip slider. Idle effects now poll less often. (#303, #307, #308, #309)
+  视频预览掉帧时音频可继续播放，短静音片段不再突然出声，音量滑块可调整整条关键帧曲线。特效等待素材时降低轮询频率。
+- Caption every transcribed clip on a selected track, preserve spaces while typing captions and keep the start of words after trimming pauses. Escape closes more dialogs and the English UI has fewer untranslated controls. (#306, #310, #311, #312, #313)
+  按轨道生成字幕可覆盖所有已转写片段。字幕输入框可正常输入空格，压缩停顿时保留下一词的起音。更多弹窗支持 Esc 关闭，并补齐部分英文界面翻译。
+- Fix Windows startup with a directory-valued `FFMPEG_PATH`, update the Gemini TTS default and enable image and video generation when Grok Imagine is the only provider configured. (#259, #265, #297)
+  修复 Windows 上 `FFMPEG_PATH` 指向目录时的启动失败，更新 Gemini 配音默认模型，并修复仅配置 Grok Imagine 时无法使用图片和视频生成的问题。
 
 ## [0.2.17] - 2026-10-15
 
@@ -1017,7 +1044,9 @@ Project data remains in its current directory; moving it through Settings is una
 - Added Electron desktop packaging for macOS, Windows, and Linux.  
   提供 macOS、Windows 与 Linux 的 Electron 桌面端打包能力。
 
-[Unreleased]: https://github.com/0xsline/OpenChatCut/compare/v0.2.16...HEAD
+[Unreleased]: https://github.com/0xsline/OpenChatCut/compare/v0.2.18...HEAD
+[0.2.18]: https://github.com/0xsline/OpenChatCut/compare/v0.2.17...v0.2.18
+[0.2.17]: https://github.com/0xsline/OpenChatCut/compare/v0.2.16...v0.2.17
 [0.2.16]: https://github.com/0xsline/OpenChatCut/compare/v0.2.15...v0.2.16
 [0.2.1]: https://github.com/0xsline/OpenChatCut/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/0xsline/OpenChatCut/compare/v0.1.9...v0.2.0
