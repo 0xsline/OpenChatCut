@@ -14,6 +14,7 @@ import type { AspectFit, GlslTransitionType, TimelineItem, TransitionDirection }
 import { backgroundFillAppearanceFor, backgroundFillFilter } from '../editor/backgroundFill';
 import { clipOpacityAt } from '../editor/clipFade';
 import { offthreadTrimBefore, offthreadVideoTransparent, useRuntimeVideoDecoder, type ServerVideoDecoder } from '../editor/serverVideoDecoder';
+import { createWaitScheduler } from './waitScheduler';
 
 // One GLSL transition window straddling the cut from R to R+L. A muted,
 // frame-synced media pair feeds 2D staging canvases, each clip's ordered effect
@@ -194,7 +195,7 @@ export function GlTransition({ type, direction, L, windowStart, outgoing, incomi
     // effect-aware timeline composition visible until an exact GL frame exists.
     const handle = rendering ? delayRender(`gl-transition ${type} f${frame}`) : null;
     let done = false;
-    let raf = 0;
+    const wait = createWaitScheduler(rendering);
     const report = (phase: 'waiting' | 'ready' | 'fallback', fallbackReason?: SelectedPreviewFallbackReason) => {
       onReadyChange?.(phase === 'ready');
       if (!previewTargetId || !onPreviewStatus) return;
@@ -256,7 +257,7 @@ export function GlTransition({ type, direction, L, windowStart, outgoing, incomi
         || activeEffects.some(({ def: effect }) => effect.cube && !cubeSettled(effect.cube))) {
         hideCanvas();
         reportWaiting();
-        raf = requestAnimationFrame(tick);
+        wait.schedule(tick);
         return;
       }
       try {
@@ -330,7 +331,7 @@ export function GlTransition({ type, direction, L, windowStart, outgoing, incomi
     };
     tick();
     return () => {
-      cancelAnimationFrame(raf);
+      wait.cancel();
       finish();
     };
   }, [
