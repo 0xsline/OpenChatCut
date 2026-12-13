@@ -18,7 +18,13 @@
 </p>
 
 <p align="center">
-  <a href="https://openchatcut.com/zh/pro"><strong>OpenChatCut Pro</strong></a> · 桌面版：装好就能剪
+  <a href="https://openchatcut.com/zh/pro">
+    <img src="https://img.shields.io/badge/OpenChatCut_Pro-Download_for_Desktop-FF5A1F?style=for-the-badge&logo=windows&logoColor=white" alt="下载 OpenChatCut Pro 桌面版" height="40" />
+  </a>
+</p>
+
+<p align="center">
+  <sub>桌面版一键安装 · 本地模型 · 硬件加速导出 · 7 天免费试用</sub>
 </p>
 
 <p align="center">
@@ -61,6 +67,9 @@
 <p align="center">
   <sub>从一句话到真实时间线：Agent、素材、预览、动态图形、转场、特效与多轨音频在同一个工程中协作。</sub>
 </p>
+
+> [!TIP]
+> **OpenChatCut Pro 桌面版，装好就能剪。** 本地模型、原生拖放、硬件加速导出，7 天免费试用；开源版继续免费、数据留在本地。[下载 OpenChatCut Pro →](https://openchatcut.com/zh/pro)
 
 ---
 ## 赞助商

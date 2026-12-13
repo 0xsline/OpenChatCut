@@ -18,7 +18,13 @@
 </p>
 
 <p align="center">
-  <a href="https://openchatcut.com/pro"><strong>OpenChatCut Pro</strong></a> · Desktop edition: install it and start cutting
+  <a href="https://openchatcut.com/pro">
+    <img src="https://img.shields.io/badge/OpenChatCut_Pro-Download_for_Desktop-FF5A1F?style=for-the-badge&logo=windows&logoColor=white" alt="Download OpenChatCut Pro for Desktop" height="40" />
+  </a>
+</p>
+
+<p align="center">
+  <sub>One-click desktop edition · local models · hardware-accelerated export · 7-day free trial</sub>
 </p>
 
 <p align="center">
@@ -61,6 +67,9 @@
 <p align="center">
   <sub>From a single instruction to a real timeline: agents, media, previews, motion graphics, transitions, effects, and multitrack audio all work together in one project.</sub>
 </p>
+
+> [!TIP]
+> **OpenChatCut Pro — desktop edition, ready in one click.** Local models, native drag & drop, hardware-accelerated export, and a 7-day free trial. The open-source edition stays free and local. [Download OpenChatCut Pro →](https://openchatcut.com/pro)
 
 ---
 ## Sponsors
