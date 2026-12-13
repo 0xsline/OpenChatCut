@@ -4,6 +4,7 @@ import type { EditorCommands } from '../editor/store';
 import type { TimelineItem, TimelineState } from '../editor/types';
 import { Icon } from '../components/icons';
 import { useT } from '../i18n/locale';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { analyzeMotion } from './analyzeMotion';
 import { buildTrackingKeyframeActions, trackingTargets, type TrackingApplyMode } from './keyframeActions';
 import { TrackingError, type TrackingProgress, type TrackingRegion, type TrackingResult } from './types';
@@ -105,6 +106,7 @@ function TrackingFooter({ analysis, applied, canApply, apply }: TrackingFooterPr
 
 export function MotionTrackingDialog({ state, commands, item, onClose }: MotionTrackingDialogProps) {
   const t = useT();
+  useEscapeKey(onClose);
   const targets = useMemo(() => trackingTargets(state, item), [state, item]);
   const [targetId, setTargetId] = useState(targets[0]?.id ?? STABILIZE);
   const [region, setRegion] = useState<TrackingRegion>(INITIAL_REGION);

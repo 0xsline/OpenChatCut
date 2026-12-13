@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { toDataURL } from 'qrcode';
 import { Icon } from '../components/icons';
 import { useT } from '../i18n/locale';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import type { MobileUploadRecord, MobileUploadSession } from './mobileUploadApi';
 import { useMobileUploadSession } from './useMobileUploadSession';
 import './mobile-upload.css';
@@ -69,6 +70,8 @@ export function MobileUploadDialog({ onClose, onImport }: MobileUploadDialogProp
     setClosing(true);
     void finish().finally(onClose);
   };
+  // Escape finishes the transfer and closes, exactly as the × does.
+  useEscapeKey(close, !closing);
   return <div className="cc-modal-backdrop" role="dialog" aria-modal="true" aria-label={t('手机传素材')} onClick={close}>
     <div className="cc-mobile-upload-dialog" onClick={(event) => event.stopPropagation()}>
       <DialogHeader close={close} />
