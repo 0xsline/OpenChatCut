@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { FontFamilyPicker } from './FontFamilyPicker';
 import {
   captionPreviewLayoutPatch,
@@ -92,6 +93,7 @@ function CaptionColorInput({ label, value, fallback, onChange }: {
 export function CaptionInspectorControls({ selection, onUpdate }: CaptionInspectorControlsProps) {
   const t = useT();
   const { captions, target } = selection;
+  const [draft, setDraft] = useState<{ key: string; text: string } | null>(null);
   const layout = target.layout;
   const patchLayout = (patch: CaptionLayout) => onUpdate(captionPreviewLayoutPatch(captions, target, {
     anchor: layout?.anchor ?? 'bottom-center',
@@ -136,12 +138,16 @@ export function CaptionInspectorControls({ selection, onUpdate }: CaptionInspect
   return (
     <div className="cc-insp-groups" data-caption-inspector="true">
       <div className="cc-insp-section">{t('文字')}</div>
-      <textarea className="cc-cap-input cc-cap-textarea" value={target.cue.text}
+      <textarea className="cc-cap-input cc-cap-textarea" value={draft?.key === target.key ? draft.text : target.cue.text}
         aria-label={t('字幕文字')}
         onChange={(event) => {
+          // Show exactly what is typed: the saved cue text is rebuilt from its words
+          // (trimmed), so a space typed before the next word used to vanish at once.
+          setDraft({ key: target.key, text: event.target.value });
           const patch = captionPreviewTextPatch(captions, target, event.target.value);
           if (patch) onUpdate(patch);
-        }} />
+        }}
+        onBlur={() => setDraft(null)} />
 
       <div className="cc-insp-section">
         <span>{t('样式')}</span>
