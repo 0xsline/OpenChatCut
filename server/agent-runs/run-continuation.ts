@@ -1,3 +1,4 @@
+import { MAX_CONTINUATION_MESSAGE_LENGTH } from '../../shared/agent-continuation';
 import type { ServerResponse } from 'node:http';
 import { executeRun, type ServerRunInput } from './executor';
 import { isRunTerminal, type ServerRun } from './store';
@@ -10,7 +11,7 @@ interface ContinuationRequest { continuationId: string; message: string; expecte
 
 function request(body: Record<string, unknown>): ContinuationRequest | null {
   return typeof body.continuationId === 'string' && !!body.continuationId.trim() && body.continuationId.length <= 256
-    && typeof body.message === 'string' && !!body.message.trim() && body.message.length <= 64_000
+    && typeof body.message === 'string' && !!body.message.trim() && body.message.length <= MAX_CONTINUATION_MESSAGE_LENGTH
     && Number.isSafeInteger(body.expectedRevision) && Number(body.expectedRevision) >= 0
     ? { continuationId: body.continuationId, message: body.message, expectedRevision: Number(body.expectedRevision) }
     : null;

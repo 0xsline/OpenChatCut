@@ -1,3 +1,4 @@
+import { MAX_CONTINUATION_MESSAGE_LENGTH } from '../../shared/agent-continuation';
 import { resolveAgentReferences } from './context';
 import type { AgentSendOptions } from './useAgentRun';
 import type { ServerRunSendEnvironment } from './serverRunSend';
@@ -24,23 +25,41 @@ export function acknowledgeContinuation(projectId: string, metadata: ServerRunMe
   return true;
 }
 
-function prepareContinuation(environment: ServerRunSendEnvironment, stored: StoredServerRun,
-  text: string, options: AgentSendOptions): StoredContinuation {
+// Older clients stored the turn before the server rejected its size.
+function discardOversizedPending(environment: ServerRunSendEnvironment, stored: StoredServerRun): StoredServerRun {
+  const pending = stored.pendingContinuation;
+  if (!pending || pending.message.length <= MAX_CONTINUATION_MESSAGE_LENGTH) return stored;
+  const suffix = `\n\n${pending.message}`;
+  const update = {
+    pendingContinuation: undefined,
+    continuationTurns: stored.continuationTurns?.filter((turn) => turn.id !== pending.id),
+    content: stored.content?.endsWith(suffix) ? stored.content.slice(0, -suffix.length) : stored.content,
+    assistantText: pending.previousAssistantText,
+  };
+  if (!patchStoredServerRun(environment.projectId, update)) throw new Error('无法更新上次未发送的继续指令。');
+  environment.updateMessages((messages) => {
+    const index = messages.findIndex((message) => message.role === 'user' && message.continuationId === pending.id);
+    if (index < 0) return messages;
+    const next = messages[index + 1];
+    const end = next?.role === 'assistant' && !next.text ? index + 2 : index + 1;
+    return [...messages.slice(0, index), { role: 'note', text: `上次继续指令过长，尚未发送：\n${pending.text}` }, ...messages.slice(end)];
+  });
+  return { ...stored, ...update };
+}
+
+function continuationToSend(environment: ServerRunSendEnvironment, stored: StoredServerRun,
+  text: string, options: AgentSendOptions): StoredContinuation | null {
   if (stored.pendingContinuation) {
     if (stored.pendingContinuation.text !== text) throw new Error('上一条继续指令尚未确认，请重发该指令，或刷新核对后再发送新消息。');
     return stored.pendingContinuation;
   }
   const entries = resolveAgentReferences(environment.refs.context.current, options.references ?? []);
   const message = entries.length ? `${text}\n\n${JSON.stringify({ type: 'chat_context_entry', entries })}` : text;
-  const pending = { id: crypto.randomUUID(), text, message,
-    previousAssistantText: stored.assistantText ?? '' };
-  if (!patchStoredServerRun(environment.projectId, {
-    pendingContinuation: pending,
-    continuationTurns: [...(stored.continuationTurns ?? []), pending],
-    content: `${stored.content ?? stored.text ?? ''}\n\n${message}`,
-    assistantText: '', assistantThinking: '',
-  })) throw new Error('Browser durable storage could not persist continuation.');
-  return pending;
+  if (message.length > MAX_CONTINUATION_MESSAGE_LENGTH) {
+    retainUnsentInstruction(environment, text, `继续指令（含引用）超过 ${MAX_CONTINUATION_MESSAGE_LENGTH} 字符，请缩短文字或减少引用后重发。`);
+    return null;
+  }
+  return { id: crypto.randomUUID(), text, message, previousAssistantText: stored.assistantText ?? '' };
 }
 
 async function postContinuation(environment: ServerRunSendEnvironment, stored: StoredServerRun,
@@ -127,6 +146,12 @@ export async function continuePausedServerRun(environment: ServerRunSendEnvironm
     if (!active()) return true;
     if (evidence.blocked) throw new Error(evidence.summary);
     metadata = evidence.metadata;
+    const accepted = pendingAccepted || acknowledgeContinuation(projectId, metadata);
+    if (metadata.recovery?.state === 'paused' && !accepted) {
+      stored = discardOversizedPending(environment, readStoredServerRun(projectId)!);
+    }
+    const pending = accepted ? null : continuationToSend(environment, stored, text.trim(), options);
+    if (!accepted && !pending) return true;
     const recovery = await refs.options.current.onRunStart?.({ runId: stored.runId,
       text: stored.text ?? '', content: stored.content ?? '', askOnly: stored.askOnly === true,
       references: stored.references ?? [], baseDoc: refs.context.current.getDoc(), resumed: true,
@@ -135,8 +160,12 @@ export async function continuePausedServerRun(environment: ServerRunSendEnvironm
     if (recovery?.blocked) throw new Error('上次编辑仍无法核对，请重新核对或结束任务。');
     const activation = restoreServerRunToolActivation(stored.askOnly === true, stored.activeToolNames);
     if (!activation) throw new Error('Stored server run has an invalid active tool set.');
-    const accepted = pendingAccepted || acknowledgeContinuation(projectId, metadata);
-    const pending = accepted ? null : prepareContinuation(environment, stored, text.trim(), options);
+    if (pending && !stored.pendingContinuation && !patchStoredServerRun(projectId, {
+      pendingContinuation: pending,
+      continuationTurns: [...(stored.continuationTurns ?? []), pending],
+      content: `${stored.content ?? stored.text ?? ''}\n\n${pending.message}`,
+      assistantText: '', assistantThinking: '',
+    })) throw new Error('Browser durable storage could not persist continuation.');
     stored = readStoredServerRun(projectId)!;
     environment.updateMessages((messages) => restoreContinuationMessages(messages.filter((message) => !message.paused), stored!));
     refs.assistantText.current = stored.assistantText ?? '';
