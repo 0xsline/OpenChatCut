@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { sourceFramesToTimelineFrames, timelineFramesToSourceFrames } from '../editor/sourceLimit';
+import { withBackgroundSlot } from './backgroundSlot';
 
 // Timeline clip previews: waveform peaks and video thumbnail strips. The server generates and caches
 // /api/waveform and /api/filmstrip (see server/plugins/media-preview.ts); this module only handles
@@ -79,9 +80,11 @@ async function responseError(response: Response): Promise<string> {
 
 async function fetchWaveform(query: string, signal: AbortSignal): Promise<WaveResult> {
   try {
-    const response = await fetch(`/api/waveform?${query}&waveform=2`, { signal });
-    if (!response.ok) return { data: null, error: await responseError(response) };
-    return { data: await response.json() as WaveResult['data'] };
+    return await withBackgroundSlot(signal, async () => {
+      const response = await fetch(`/api/waveform?${query}&waveform=2`, { signal });
+      if (!response.ok) return { data: null, error: await responseError(response) };
+      return { data: await response.json() as WaveResult['data'] };
+    });
   } catch (error) {
     if (signal.aborted) throw error;
     return { data: null, error: error instanceof Error ? error.message : String(error) };
@@ -91,8 +94,13 @@ async function fetchWaveform(query: string, signal: AbortSignal): Promise<WaveRe
 async function fetchFilmstrip(query: string, signal: AbortSignal): Promise<StripResult> {
   try {
     const url = `/api/filmstrip?${query}`;
-    const response = await fetch(url, { signal });
-    return response.ok ? { url } : { url: null, error: await responseError(response) };
+    return await withBackgroundSlot(signal, async () => {
+      const response = await fetch(url, { signal });
+      if (!response.ok) return { url: null, error: await responseError(response) };
+      // Read the image fully while holding the slot; the CSS background then hits the cache.
+      await response.arrayBuffer();
+      return { url };
+    });
   } catch (error) {
     if (signal.aborted) throw error;
     return { url: null, error: error instanceof Error ? error.message : String(error) };

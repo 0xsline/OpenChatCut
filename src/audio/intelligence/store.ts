@@ -6,6 +6,7 @@ import {
   projectStoreWriteCredential,
   requestProjectStore,
 } from '../../persist/projectStoreTransport';
+import { withBackgroundSlot } from '../../media/backgroundSlot';
 import {
   MUSIC_ANALYSIS_SCHEMA_VERSION,
   MUSIC_ANALYZER_FINGERPRINT,
@@ -227,7 +228,8 @@ export async function loadMusicAnalysisForAsset(asset: MediaAsset): Promise<Musi
   // reachable; IndexedDB remains the offline/static-deploy fallback.
   if (stored === undefined && projectStoreRemoteAvailable()) {
     try {
-      const response = await requestProjectStore({ operation: 'entry', key: await remoteKey(key) });
+      const remote = await remoteKey(key);
+      const response = await withBackgroundSlot(undefined, () => requestProjectStore({ operation: 'entry', key: remote }));
       const row = response as { found: boolean; value?: unknown };
       if (row.found) stored = row.value;
     } catch {

@@ -185,6 +185,9 @@ async function previousFailure(path: string): Promise<{ reason: string; error: s
   }
 }
 
+// ponytail: unbounded, one small object per media file; add LRU if libraries reach many thousands
+const probeCache = new Map<string, PreviewSourceProbe>();
+
 async function createProxyPayload(
   hit: PreviewHit,
   src: string,
@@ -194,7 +197,10 @@ async function createProxyPayload(
   deps: PreviewProxyDependencies,
   signal: AbortSignal,
 ): Promise<ProxyPayload> {
-  const probe = await probePreviewSource(hit.file, signal);
+  // Each clip asks on every editor load; an unchanged file needs no new ffprobe.
+  const probeKey = `${hit.file}\u0000${hit.source.size}\u0000${hit.source.mtimeMs}`;
+  const probe = probeCache.get(probeKey) ?? await probePreviewSource(hit.file, signal);
+  probeCache.set(probeKey, probe);
   const source = sourcePayload(src, probe);
   const reason = previewProxyReason(probe, force);
   if (!reason) return { source, proxy: { status: 'not-needed', reason: 'source-compatible' } };
