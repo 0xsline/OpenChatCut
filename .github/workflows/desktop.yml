@@ -42,6 +42,9 @@ jobs:
           fi
       - run: npm run lint
       - run: npm test
+        env:
+          # Match PR CI for the camera-real.mts normalization fixture on Linux.
+          NORMALIZE_VERIFY_BIN_DIR: /usr/bin
       - run: npm run verify:agent-skill
       - run: npm run build
 
