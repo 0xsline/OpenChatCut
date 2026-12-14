@@ -329,6 +329,7 @@ async function executeRunTurns(
           return (deps.executeApiTurn ?? executeServerTurn)({
             ...recoverableInput,
             model: plan.model!,
+            supportsImages: plan.capabilities.supportsImages.value,
             provider: plan.provider,
             apiMode: plan.apiMode,
             cacheMode: input.cacheMode,

@@ -175,3 +175,45 @@ try {
 }
 
 console.log('agent-runs/model.verify: tool calls behind a non-standard finish reason still run');
+
+// Exercise each installed serializer with a real tool-result part, without a network request.
+const { toolResultModelOutput } = await import('../../src/agent/tool-result-output');
+const { serverRequestMessages } = await import('./model');
+const jpeg = Buffer.from('frame-binary-marker').toString('base64');
+const history: import('ai').ModelMessage[] = [
+  { role: 'user', content: 'inspect' },
+  { role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'call_1', toolName: 'view_asset_frames', input: {} }] },
+  { role: 'tool', content: [{ type: 'tool-result', toolCallId: 'call_1', toolName: 'view_asset_frames',
+    output: toolResultModelOutput({ __images: [{ base64: jpeg, frame: 5 }], frames: [5] }) }] },
+];
+const originalHistory = structuredClone(history);
+const fetchBeforeMediaTest = globalThis.fetch;
+let wire = '';
+try {
+  globalThis.fetch = async (_, init) => {
+    wire = String(init?.body);
+    return Response.json({ error: { message: 'captured' } }, { status: 400 });
+  };
+  for (const { id, defaultModel } of LLM_PROVIDER_PRESETS) {
+    for (const mode of ['responses', 'chat'] as const) {
+      const messages = serverRequestMessages(history, id, mode, true);
+      assert.deepEqual(serverRequestMessages(messages, id, mode, true), messages);
+      assert(!JSON.stringify(serverRequestMessages(history, id, mode, false)).includes(jpeg));
+      wire = '';
+      await assert.rejects(generateText({
+        model: createServerLanguageModel(id, defaultModel, mode, 'http://127.0.0.1:49999'),
+        messages, maxRetries: 0,
+      }));
+      assert.equal(wire.split(jpeg).length, 2, id + ': one copy, never duplicated in text');
+      let image = false;
+      JSON.parse(wire, (key, value) => {
+        if (['image_url', 'data', 'url'].includes(key) && typeof value === 'string' && value.endsWith(jpeg)) image = true;
+        return value;
+      });
+      assert(image, id + ': expected an image part, not a serialized tool string');
+    }
+  }
+  assert.deepEqual(history, originalHistory, 'requests do not rewrite canonical replay messages');
+} finally {
+  globalThis.fetch = fetchBeforeMediaTest;
+}

@@ -2,7 +2,7 @@ import { streamText, type LanguageModelUsage, type ModelMessage, type TextStream
 import { estimateContextTokens, estimateTextTokens, NoCompactableHistoryError, type ContextPreparation } from '../../src/agent/context-compaction';
 import { createServerTools, type ActivationState } from './browser-tool';
 import { prepareServerContext, SERVER_RUN_AI_TIMEOUT, type ServerContextInput } from './context';
-import { serverProviderOptions } from './model';
+import { serverProviderOptions, serverRequestMessages } from './model';
 import { collectServerText } from './executor-events';
 import { pushRunEvent, recordServerContextUsage } from './store';
 import { classifyLlmFailure } from './llm-retry';
@@ -12,6 +12,7 @@ import { createSubprocessToolDispatcher } from './subprocess-tool-dispatch';
 import { answerUnexecutedToolCalls } from './unexecuted-tool-calls';
 
 export type ServerApiTurnInput = Omit<ServerContextInput, 'schemas'> & {
+  readonly supportsImages?: boolean;
   readonly activation: ActivationState;
   readonly requestIndex: number;
   readonly recovery?: ServerRunTurnRecoverySink;
@@ -177,7 +178,8 @@ async function runServerTurnOnce(
     if (!open) throw controller.signal.reason;
     pushRunEvent(input.run, 'text-start', {});
     const result = streamText({
-      model: input.model, instructions, messages: prepared.messages, tools,
+      model: input.model, instructions, tools,
+      messages: serverRequestMessages(prepared.messages, input.provider, input.apiMode, input.supportsImages ?? true),
       ...(options ? { providerOptions: options } : {}),
       maxOutputTokens, maxRetries: 0,
       abortSignal: controller.signal, timeout: SERVER_RUN_AI_TIMEOUT,

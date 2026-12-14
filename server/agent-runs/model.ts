@@ -13,7 +13,8 @@ import type {
   LanguageModelV4StreamPart,
   SharedV4ProviderOptions,
 } from '@ai-sdk/provider';
-import { wrapLanguageModel, type LanguageModelMiddleware } from 'ai';
+import { wrapLanguageModel, type LanguageModelMiddleware, type ModelMessage } from 'ai';
+import { prepareChatCompletionsMediaMessages, withoutModelImages } from '../../src/agent/messages';
 import type { AgentCacheMode } from '../../src/agent/settings/agentSettings';
 import {
   resolveModelRequestPolicy,
@@ -120,6 +121,24 @@ export function createServerLanguageModel(
     model: baseServerLanguageModel(provider, modelId, apiMode, origin),
     middleware: toolCallFinishReasonMiddleware,
   });
+}
+
+// Adapt only the outgoing request. Recovery and compaction keep canonical tool
+// results, including call IDs and provider-specific reasoning signatures.
+export function serverRequestMessages(
+  messages: ModelMessage[],
+  provider: LlmProvider,
+  apiMode: OpenAiApiMode,
+  supportsImages: boolean,
+): ModelMessage[] {
+  if (!supportsImages) return withoutModelImages(messages);
+  const policy = resolveModelRequestPolicy(provider, apiMode);
+  // xAI's native SDK uses Responses even though its proxy is OpenAI-compatible.
+  if (provider !== 'xai' && (policy.protocol === 'openai-compatible'
+    || (policy.protocol === 'openai' && policy.apiMode === 'chat'))) {
+    return prepareChatCompletionsMediaMessages(messages).messages;
+  }
+  return messages;
 }
 
 export function serverProviderOptions(
