@@ -253,6 +253,7 @@ export function prepareChatCompletionsMediaMessages(
       continue;
     }
     const attachments: UserContentParts = [];
+    const groups: string[] = [];
     while (index < messages.length && messages[index]!.role === 'tool') {
       const toolMessage = messages[index] as Extract<ModelMessage, { role: 'tool' }>;
       let changed = false;
@@ -264,12 +265,14 @@ export function prepareChatCompletionsMediaMessages(
           withoutMediaContent.push(part);
           continue;
         }
+        const offset = attachments.length;
         const outputs = chatToolOutputs(part.output, attachments);
         if (!outputs) {
           withMediaContent.push(part);
           withoutMediaContent.push(part);
           continue;
         }
+        groups.push(`${part.toolName} (${part.toolCallId}): attachments ${offset + 1}–${attachments.length}`);
         changed = true;
         movedMedia = true;
         withMediaContent.push({ ...part, output: outputs.withMedia });
@@ -282,7 +285,8 @@ export function prepareChatCompletionsMediaMessages(
     if (attachments.length) {
       prepared.push({
         role: 'user',
-        content: [{ type: 'text', text: CHAT_MEDIA_INTRO }, ...attachments],
+        content: [{ type: 'text', text: groups.length > 1
+          ? [CHAT_MEDIA_INTRO, ...groups].join('\n') : CHAT_MEDIA_INTRO }, ...attachments],
       });
     }
   }
