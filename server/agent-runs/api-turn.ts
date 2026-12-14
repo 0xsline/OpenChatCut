@@ -6,6 +6,7 @@ import { serverProviderOptions } from './model';
 import { collectServerText } from './executor-events';
 import { pushRunEvent, recordServerContextUsage } from './store';
 import { classifyLlmFailure } from './llm-retry';
+import { apiListeningEnabled, audioMessages, executeListen, listenSchema } from '../listening/api';
 import type { ServerRunTurnRecoverySink, ServerSubprocessResume } from './run-recovery-contract';
 import { RunRecoveryFault, asRecoveryFault, isRunRecoveryFault } from './run-recovery-fault';
 import { createSubprocessToolDispatcher } from './subprocess-tool-dispatch';
@@ -147,7 +148,10 @@ async function runServerTurnOnce(
   const controller = new AbortController();
   const stopped = Promise.withResolvers<never>();
   let open = true;
-  const dispatch = createSubprocessToolDispatcher({ ...input, signal: controller.signal }, schemas, undefined, { structuredReplay: true, onToolBoundary });
+  const targets = catalog.filter(tool => tool.name === 'view_asset_frames' || tool.name === 'view_timeline_frames');
+  const listening = targets.length > 0 && apiListeningEnabled(input);
+  const dispatchSchemas = listening ? [...schemas, ...targets.filter(tool => !schemas.includes(tool))] : schemas;
+  const dispatch = createSubprocessToolDispatcher({ ...input, signal: controller.signal }, dispatchSchemas, undefined, { structuredReplay: true, onToolBoundary });
   const stop = (error: unknown) => {
     if (!open) return;
     open = false;
@@ -157,11 +161,15 @@ async function runServerTurnOnce(
   };
   const relayAbort = () => stop(input.signal.reason ?? new Error('API request cancelled.'));
   input.signal.addEventListener('abort', relayAbort, { once: true });
-  const tools = createServerTools(schemas, async (name, args, callId) => {
+  const tools = createServerTools(listening ? [...schemas, listenSchema] : schemas, async (name, args, callId) => {
     try {
       // Some providers restart their call ID sequence each round. The SDK
       // keeps the provider ID in the transcript; browser authority is run-wide.
       const transportId = input.recovery ? `api-${input.requestIndex}:${callId}` : callId;
+      if (listening && name === listenSchema.name) {
+        return await executeListen(input, args, callId, controller.signal, (target, payload) =>
+          dispatch.executeTool({ callId: transportId, name: target, args: payload }));
+      }
       return await dispatch.executeTool({ callId: transportId, name, args });
     } catch (error) {
       // SDK tool-error parts are ordinary model evidence. A durable boundary
@@ -181,6 +189,9 @@ async function runServerTurnOnce(
       ...(options ? { providerOptions: options } : {}),
       maxOutputTokens, maxRetries: 0,
       abortSignal: controller.signal, timeout: SERVER_RUN_AI_TIMEOUT,
+      prepareStep: listening ? ({ messages }) => ({
+        messages: audioMessages(input.run, input.requestIndex, messages),
+      }) : undefined,
     });
     const completed = Promise.all([result.toolCalls, result.responseMessages, result.usage, result.finishReason]);
     // A stream error can win before these deferred SDK promises settle.

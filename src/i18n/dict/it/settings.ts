@@ -97,6 +97,7 @@ const overrides: Record<string, string> = {
   '最大输出（tokens）': 'Output massimo (token)',
   '模型能力': 'Capacita modello',
   '工具调用': 'Chiamata strumenti',
+  '允许按需发送音频片段（实验性，仅 Gemini 或 OpenAI Chat 的音频模型）': 'Consenti clip audio su richiesta (sperimentale, solo modelli audio Gemini o OpenAI Chat)',
   '图片输入': 'Input immagini',
   '推理能力': 'Ragionamento',
   '继承模型目录': 'Usa catalogo modelli',

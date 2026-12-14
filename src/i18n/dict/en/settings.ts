@@ -96,6 +96,7 @@ export default {
   '模型能力': 'Model capabilities',
   '最大输出（tokens）': 'Maximum output (tokens)',
   '工具调用': 'Tool calling',
+  '允许按需发送音频片段（实验性，仅 Gemini 或 OpenAI Chat 的音频模型）': 'Allow audio clips on demand (experimental, audio models on Gemini or OpenAI Chat only)',
   '图片输入': 'Image input',
   '推理能力': 'Reasoning',
   '继承模型目录': 'Use model catalog',

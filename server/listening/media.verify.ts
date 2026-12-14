@@ -7,6 +7,10 @@ import { mediaPage, parseMediaRequest, mediaDisplayName, mediaReceiptLabel, publ
 import { seedKeystore } from '../keystore.ts';
 import { ffmpegBin } from '../media-binaries.ts';
 import { mediaReply, mediaTarget, openMediaRead, prepareMediaRead } from './media-delivery.ts';
+import { generateText, type ModelMessage } from 'ai';
+import { createServerLanguageModel } from '../agent-runs/model';
+import { apiListeningEnabled, executeListen, audioMessages } from './api';
+import type { ServerApiTurnInput } from '../agent-runs/api-turn';
 import { readMedia } from './media-read.ts';
 
 const first = mediaPage(parseMediaRequest({ assetId: 'clip' }), 250, 20000);
@@ -53,6 +57,51 @@ try {
   assert.match(JSON.stringify(mediaReply({ ...result, audio: null })), /No sound was delivered/);
   for (const src of ['/media/uploads/..%2Ftest.mp4', file, 'https://example.org/test.mp4']) {
     await assert.rejects(readMedia(request, { ...body, src }, signal));
+  }
+  // Capture the actual provider payload, including the SDK's prepareStep hook.
+  const originalFetch = globalThis.fetch;
+  try {
+    for (const provider of ['gemini', 'openai'] as const) {
+      const model = provider === 'gemini' ? 'gemini-3.5-flash' : 'gpt-audio';
+      const run = { model } as ServerApiTurnInput['run'];
+      const input = { run, provider, apiMode: 'chat' as const };
+      assert.equal(apiListeningEnabled(input), false);
+      seedKeystore({ MEDIA_DIR: dir, AGENT_MODEL_CAPABILITY_OVERRIDES: JSON.stringify([
+        { backend: 'api', provider, modelId: model, allowAudioInput: true },
+      ]) });
+      assert.equal(apiListeningEnabled(input), true);
+      if (provider === 'openai') assert.equal(apiListeningEnabled({ ...input, apiMode: 'responses' }), false);
+      const call = { toolName: 'listen_media', toolCallId: 'listen-1' };
+      const metadata = await executeListen({ ...input, requestIndex: 1,
+        activation: { current: { allSchemas: () => [{ name: 'view_asset_frames' }] } },
+      } as unknown as ServerApiTurnInput, { ...request }, call.toolCallId, signal,
+      async (name, payload) => {
+        assert.equal(name, 'view_asset_frames');
+        return prepareMediaRead({ ...body, key: payload.audioReadTicket }, signal);
+      });
+      const history: ModelMessage[] = [
+        { role: 'user', content: 'listen' },
+        { role: 'assistant', content: [{ type: 'tool-call', ...call, input: { assetId: 'example' } }] },
+        { role: 'tool', content: [{ type: 'tool-result', ...call, output: { type: 'text', value: JSON.stringify(metadata) } }] },
+      ];
+      let wire = '';
+      globalThis.fetch = async (_, init) => {
+        wire = String(init?.body);
+        return Response.json({ error: { message: 'captured' } }, { status: 400 });
+      };
+      await assert.rejects(generateText({
+        model: createServerLanguageModel(provider, model, 'chat', 'http://127.0.0.1:49999'),
+        messages: history, maxRetries: 0,
+        prepareStep: ({ messages }) => ({ messages: audioMessages(run, 2, messages) }),
+      }));
+      assert.match(wire, provider === 'gemini' ? /inlineData/ : /input_audio/);
+      assert.equal(wire.split(bytes.toString('base64')).length, 2);
+      assert(!JSON.stringify(history).includes('UklGR'));
+      assert(!JSON.stringify(audioMessages(run, 3, history)).includes('UklGR'));
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+    seedKeystore({ MEDIA_DIR: dir });
   }
   // Repeated AAC packets can produce more samples than the presentation
   // window. The decoder should preserve timing without dropping the page.

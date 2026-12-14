@@ -35,6 +35,7 @@ export interface ModelCapabilityOverride extends ModelIdentity {
   readonly maxOutputTokens?: number;
   readonly supportsTools?: boolean;
   readonly supportsImages?: boolean;
+  readonly allowAudioInput?: boolean;
   readonly supportsReasoning?: boolean;
   readonly reasoningEfforts?: readonly string[];
   readonly defaultReasoningEffort?: string;
@@ -57,7 +58,7 @@ const MAX_CAPABILITY_TOKENS = 4_000_000;
 const EFFORT_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const CAPABILITY_FIELDS = [
   'contextWindowTokens', 'maxInputTokens', 'maxOutputTokens', 'supportsTools',
-  'supportsImages', 'supportsReasoning', 'reasoningEfforts', 'defaultReasoningEffort',
+  'supportsImages', 'allowAudioInput', 'supportsReasoning', 'reasoningEfforts', 'defaultReasoningEffort',
 ] as const;
 const ALLOWED_FIELDS = new Set(['backend', 'provider', 'modelId', ...CAPABILITY_FIELDS]);
 const PROVIDERS = new Set<string>(LLM_PROVIDER_PRESETS.map((preset) => preset.id));
@@ -170,6 +171,7 @@ function parseOverride(value: unknown): ModelCapabilityOverride {
   if (context !== undefined && input !== undefined && input > context) throw new Error('Model input limit exceeds its context window.');
   if (context !== undefined && output !== undefined && output > context) throw new Error('Model output limit exceeds its context window.');
   const supportsTools = optionalBoolean(record.supportsTools, 'supportsTools');
+  const allowAudioInput = optionalBoolean(record.allowAudioInput, 'allowAudioInput');
   const supportsImages = optionalBoolean(record.supportsImages, 'supportsImages');
   const supportsReasoning = optionalBoolean(record.supportsReasoning, 'supportsReasoning');
   const efforts = parseEfforts(record.reasoningEfforts);
@@ -185,6 +187,7 @@ function parseOverride(value: unknown): ModelCapabilityOverride {
     ...(input ? { maxInputTokens: input } : {}),
     ...(output ? { maxOutputTokens: output } : {}),
     ...(supportsTools !== undefined ? { supportsTools } : {}),
+    ...(allowAudioInput !== undefined ? { allowAudioInput } : {}),
     ...(supportsImages !== undefined ? { supportsImages } : {}),
     ...(supportsReasoning !== undefined ? { supportsReasoning } : {}),
     ...(efforts ? { reasoningEfforts: efforts } : {}),
