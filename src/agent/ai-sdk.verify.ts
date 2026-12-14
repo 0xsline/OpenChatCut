@@ -501,7 +501,11 @@ assert.deepEqual(compatibleChatHistory.slice(2), [
   {
     role: 'user',
     content: [
-      { type: 'text', text: 'Rendered media returned by the preceding tool calls:' },
+      { type: 'text', text: [
+        'Rendered media returned by the preceding tool calls:',
+        'view_asset_frames (frame_call_a): attachments 1–1',
+        'view_asset_frames (frame_call_b): attachments 2–2',
+      ].join('\n') },
       {
         type: 'file',
         data: { type: 'data', data: 'compatible-jpeg-a' },

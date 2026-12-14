@@ -41,8 +41,12 @@ export function toolResultModelOutput(
   const images = Array.isArray(shaped?.__images)
     ? shaped.__images.filter(frameImage)
     : [];
+  // Binary data belongs only in file parts, including for tiny untruncated results.
+  const metadata = shaped && Array.isArray(shaped.__images)
+    ? Object.fromEntries(Object.entries(shaped).filter(([key]) => key !== '__images'))
+    : output;
   if (images.length > 0) {
-    const projected = compactToolResultForModel(output);
+    const projected = compactToolResultForModel(metadata);
     return {
       type: 'content',
       value: [
@@ -62,7 +66,7 @@ export function toolResultModelOutput(
     };
   }
   const value = JSON.stringify(
-    (preserveExact ? output : compactToolResultForModel(output)) ?? null,
+    (preserveExact ? output : compactToolResultForModel(metadata)) ?? null,
   );
   return { type: 'text', value };
 }
