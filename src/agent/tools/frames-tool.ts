@@ -85,7 +85,7 @@ interface AssetFrameTarget {
   sourceWindow: SourceFrameWindow;
 }
 
-function resolveAssetFrameTarget(args: Args, ctx: AgentContext): AssetFrameTarget | { error: string } {
+export function resolveAssetFrameTarget(args: Args, ctx: AgentContext): AssetFrameTarget | { error: string } {
   const assetQuery = typeof args.assetId === 'string' ? args.assetId.trim() : '';
   const itemQuery = typeof args.itemId === 'string' ? args.itemId.trim() : '';
   if (!assetQuery && !itemQuery) {

@@ -122,7 +122,7 @@ export function ModelCapabilityEditor({
         </div>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, flexShrink: 0 }}>
           {override && <button type="button" onClick={() => update(Object.fromEntries(
-            ['contextWindowTokens', 'maxInputTokens', 'maxOutputTokens', 'supportsTools', 'supportsImages', 'supportsReasoning', 'reasoningEfforts', 'defaultReasoningEffort']
+            ['contextWindowTokens', 'maxInputTokens', 'maxOutputTokens', 'supportsTools', 'supportsImages', 'allowAudioInput', 'supportsReasoning', 'reasoningEfforts', 'defaultReasoningEffort']
               .map((field) => [field, undefined]),
           ))} style={clearStyle}>{t('清除覆盖')}</button>}
           <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}
@@ -144,6 +144,13 @@ export function ModelCapabilityEditor({
             onChange={booleanUpdate('supportsTools')} />
           <BooleanOverride label="图片输入" resolved={resolved.supportsImages}
             onChange={booleanUpdate('supportsImages')} />
+          {backend === 'api' && (provider === 'gemini' || provider === 'openai') && (
+            <label style={fieldStyle}>
+              <span>{t('允许按需发送音频片段（实验性，仅 Gemini 或 OpenAI Chat 的音频模型）')}</span>
+              <input type="checkbox" checked={override?.allowAudioInput === true}
+                onChange={event => update({ allowAudioInput: event.target.checked || undefined })} />
+            </label>
+          )}
           <BooleanOverride label="推理能力" resolved={resolved.supportsReasoning}
             onChange={booleanUpdate('supportsReasoning')} />
         </div>

@@ -1,3 +1,4 @@
+import { mediaDisplayName, publicToolArgs } from '../../../shared/listening';
 import type { ModelMessage } from 'ai';
 import { activatedToolNamesFromResult, activationProviderOptions } from '../tool-activation';
 import { compactToolResultForModel } from '../tool-result-compaction';
@@ -14,7 +15,7 @@ interface ToolExecution {
 
 export function codexToolInput(value: unknown): string {
   try {
-    return JSON.stringify(value ?? null);
+    return JSON.stringify(publicToolArgs(value) ?? null);
   } catch {
     return '[unserializable tool input]';
   }
@@ -37,9 +38,10 @@ export function codexToolHistoryEntry(
   event: ToolEvent,
   execution: ToolExecution,
 ): ModelMessage {
+  const name = mediaDisplayName(event.name, event.args);
   const text = [
-    `[tool call: ${event.name}] ${codexToolInput(event.args)}`,
-    `[tool result: ${event.name}; success=${execution.success}] ${codexToolInput(resultForModelHistory(event, execution))}`,
+    `[tool call: ${name}] ${codexToolInput(event.args)}`,
+    `[tool result: ${name}; success=${execution.success}] ${codexToolInput(resultForModelHistory(event, execution))}`,
   ].join('\n');
   const providerOptions = event.name === 'ToolSearch'
     ? activationProviderOptions(activatedToolNamesFromResult(execution.result))
