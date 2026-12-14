@@ -51,6 +51,7 @@ if (process.argv.includes('debug')) {
   console.log(JSON.stringify({ models: [{ slug: 'gpt-5.4', supports_search_tool: true }] }));
   process.exit(0);
 }
+const media = process.argv.find(arg => arg.startsWith('--media-'));
 const native = process.argv.includes('--native');
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const send = (message) => process.stdout.write(JSON.stringify(message) + '\n');
@@ -119,6 +120,41 @@ lines.on('line', (line) => {
   if (message.method === 'test/hang') return;
   if (message.method === 'modelProvider/list') {
     send({ id: message.id, result: { defaultProviderId: process.argv.includes('--custom') ? 'custom' : 'openai' } });
+    return;
+  }
+  if (message.method === 'model/list' && media) {
+    if (media === '--media-unknown') {
+      send({ id: message.id, error: { code: -32601, message: 'no model list' } });
+      return;
+    }
+    const inputModalities = media === '--media-images' ? ['text', 'image'] : ['text', 'image', 'audio'];
+    send({ id: message.id, result: { data: [{ id: 'runtime-model', inputModalities }] } });
+    return;
+  }
+  if (media && message.method === 'thread/start') {
+    const tool = message.params.dynamicTools.find(t => t.name === 'listen_media');
+    const instructions = message.params.baseInstructions;
+    const enabled = media === '--media-enabled' || media === '--media-mismatch';
+    if (!!tool?.inputSchema.properties.fromSeconds !== enabled || instructions.includes('audio(line)') !== enabled) process.exit(90);
+    activeThread = 'thread-media';
+    const model = media === '--media-mismatch' ? 'rerouted' : 'runtime-model';
+    send({ id: message.id, result: { thread: { id: activeThread }, model } });
+    return;
+  }
+  if (media && message.method === 'turn/start') {
+    activeTurn = 'turn-media';
+    send({ id: message.id, result: { turn: { id: activeTurn } } });
+    send({ id: 'media-call', method: 'item/tool/call', params: {
+      threadId: activeThread, turnId: activeTurn, callId: 'listen', tool: 'listen_media',
+      arguments: { assetId: 'clip', fromSeconds: 0, toSeconds: 2 },
+    } });
+    return;
+  }
+  if (message.id === 'media-call') {
+    const { contentItems, success } = message.result;
+    // Browser responses alone cannot supply or fabricate listen_media content.
+    if (success || !contentItems[0]?.text?.includes('unavailable')) process.exit(92);
+    send({ method: 'turn/completed', params: { threadId: activeThread, turn: { id: activeTurn, status: 'completed' } } });
     return;
   }
   if (message.method === 'thread/start') {
@@ -328,6 +364,35 @@ try {
       assert.equal(outcomes.at(-1), 'done');
     } finally {
       capableClient.stop();
+    }
+  }
+  const mediaSchema = { name: 'view_asset_frames', inputSchema: { type: 'object', properties: {} } };
+  for (const mode of ['--media-enabled', '--media-images', '--media-old', '--media-mismatch', '--media-unknown', '--media-disabled']) {
+    if (mode === '--media-disabled') seedKeystore({
+      AGENT_MODEL_CAPABILITY_OVERRIDES: JSON.stringify([
+        { backend: 'codex', provider: 'openai', modelId: 'runtime-model', supportsImages: false },
+      ]),
+    });
+    const version = mode === '--media-old' ? '0.172.0' : '0.177.3';
+    const mediaClient = new CodexAppServerClient(process.execPath, [scriptPath, mode], version);
+    const events: string[] = [];
+    try {
+      await manager.run(mediaClient, { ...request, model: 'runtime-model', tools: [mediaSchema] }, event => {
+        events.push(event.type);
+        if (event.type !== 'tool-start') return;
+        assert.equal(event.name, 'view_asset_frames');
+        assert.ok((event.args as Record<string, unknown>).audioReadTicket);
+        const response = { requestId: request.requestId, callId: event.callId, success: true,
+          result: { __images: [{ base64: 'YWJj' }] } };
+        assert.equal(manager.settleToolResult(response), 'ok');
+        assert.equal(manager.settleToolResult(response), 'unknown-call');
+      }, AbortSignal.timeout(10_000));
+      assert.equal(events.at(-1), 'done');
+      assert.equal(events.includes('tool-start'), mode === '--media-enabled');
+      assert.deepEqual(mediaSchema.inputSchema.properties, {}, 'dynamic schema never mutates the shared catalog');
+    } finally {
+      mediaClient.stop();
+      if (mode === '--media-disabled') seedKeystore({ CODEX_REASONING_EFFORT: 'high' });
     }
   }
 } finally {
