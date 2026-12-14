@@ -1,3 +1,4 @@
+import { codexMediaCapabilities } from '../codex/media.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import type {
@@ -203,7 +204,7 @@ function mapReasoningEfforts(value: unknown): CodexAgentModel['supportedReasonin
   return efforts;
 }
 
-export function mapCodexModels(value: unknown): CodexAgentModel[] {
+export function mapCodexModels(value: unknown, version: string | null = null): CodexAgentModel[] {
   const data = object(value)?.data;
   if (!Array.isArray(data)) throw new Error('invalid model response');
   const models: CodexAgentModel[] = [];
@@ -219,6 +220,7 @@ export function mapCodexModels(value: unknown): CodexAgentModel[] {
     const supportedReasoningEfforts = mapReasoningEfforts(model?.supportedReasoningEfforts);
     const defaultReasoningEffort = reasoningEffort(model?.defaultReasoningEffort);
     models.push({
+      ...codexMediaCapabilities(model?.inputModalities, version),
       id: rawId,
       label: displayName || rawId,
       isDefault: model?.isDefault === true,
@@ -237,7 +239,7 @@ async function codexModels(): Promise<CodexAgentModelsResponse> {
       { limit: 100, includeHidden: false },
       { timeoutMs: MODEL_LIST_TIMEOUT_MS, restartOnTimeout: true },
     );
-    return { models: mapCodexModels(response) };
+    return { models: mapCodexModels(response, client.version) };
   } catch (error) {
     const message = error instanceof CodexTimeoutError
       ? 'Codex model discovery timed out. Try again after Codex finishes starting.'

@@ -186,7 +186,7 @@ function rebuildCodexChoices(): void {
   codexModelChoices = entries.map((entry) => {
     const requested = entry.id === codexSavedModel;
     const identity: ModelIdentity = { backend: 'codex', provider: 'openai', modelId: entry.id };
-    const capabilities = modelCapabilities(identity);
+    const capabilities = resolveModelCapabilities(identity, capabilityOverrides, entry.supportsImages);
     const efforts = entry.supportedReasoningEfforts?.map((option) => option.reasoningEffort);
     return {
       id: `codex:${entry.id}`,
