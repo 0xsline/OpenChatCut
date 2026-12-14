@@ -248,7 +248,7 @@ export default {
   '等待 ChatGPT 授权': 'Waiting for ChatGPT authorization',
   '请在登录页面完成授权，完成后会自动刷新。': 'Finish authorization on the sign-in page. This status will refresh automatically.',
   '已登录 ChatGPT': 'Signed in to ChatGPT',
-  '可查看素材和听取原声。每次按需向 Codex 发送最多 8 张画面和 12 秒音频。': 'Inspect sources and hear original audio. Each request sends up to 8 images and 12 seconds of audio to Codex as needed.',
+  '可查看素材和时间线，听取原声或混音。每次按需向 Codex 发送最多 8 张画面和 12 秒音频。': 'Inspect sources or timelines and hear original or mixed audio. Each request sends up to 8 images and 12 seconds of audio to Codex as needed.',
   '当前无法同时查看画面和听取音频。': 'Combined image and audio inspection is currently unavailable.',
   '凭据与续期均由 Codex CLI 管理。': 'Credentials and renewal are managed by the Codex CLI.',
   // ── GitHub Copilot ──

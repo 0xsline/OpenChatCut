@@ -353,15 +353,23 @@ function assetPreviewState(base: TimelineState, asset: MediaAsset, track: TrackI
 async function viewTimelineFrames(args: Args, ctx: AgentContext): Promise<unknown> {
   let state: Timeline;
   let total: number;
-  const project = ctx.getDoc();
+  let project = ctx.getDoc();
   try {
-    state = resolveTimeline(ctx, typeof args.timelineId === 'string' ? args.timelineId : undefined);
+    state = inspectionTimeline(ctx, args);
+    if (typeof args.codexMediaTicket === 'string') {
+      // Measure and render the same live draft, including pending edits.
+      project = { ...project, timelines: project.timelines.map(t => t.id === state.id ? state : t) };
+    }
     total = resolveTimelineRenderPlan(project, state.id).durationInFrames;
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };
   }
   if (total <= 0 || !state.items.length) {
     return { error: 'timeline is empty — nothing to render' };
+  }
+  if (typeof args.codexMediaTicket === 'string') {
+    return prepareCodexMedia(args.codexMediaTicket, state.name, { upperMs: Math.floor(total * 1000 / state.fps) },
+      { state, project, timelineId: state.id });
   }
   const frames = pickFrames(args, total, state.fps, DEFAULT_TIMELINE_SCAN);
   const note = `时间线「${state.name}」${frames.length} 帧（绝对时间线坐标 f${frames.join(', f')}，共 ${total} @${state.fps}fps）——目标时间线草稿合成画面（含未提交编辑）`;

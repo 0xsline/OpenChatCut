@@ -34,14 +34,15 @@ export async function canReadMedia(client: CodexAppServerClient, model: string |
 export const mediaTool: CodexAgentToolSpec = {
   name: 'view_media',
   description: [
-    'Use assetId for local source media or itemId for its visible source range at original speed and sound. Use absolute source seconds.',
+    'Inspect project media locally. Use assetId for source, itemId for its visible source range (original speed and sound),',
+    'or timelineId="active" for the composed draft with edits and mixed audio. Absolute seconds in that coordinate space.',
     `Max ${MAX_MEDIA_FRAMES} timestamped frames and ${MAX_MEDIA_AUDIO_SECONDS}s of audio per page. Repeat with start=nextStart and the same end to continue.`,
     'Omit fps for an overview. For long videos start with frames only, then listen to selected ranges.',
   ].join(' '),
   inputSchema: { type: 'object', additionalProperties: false, properties: {
     assetId: { type: 'string', description: 'Local video or audio asset ID. Do not combine with other IDs.' },
     itemId: { type: 'string', description: 'Placed clip ID. Uses source seconds, including its source trim.' },
-    timelineId: { type: 'string', description: 'Optional with itemId to select its containing timeline.' },
+    timelineId: { type: 'string', description: 'Use "active" for the current draft, or a timeline ID. With itemId this selects the containing timeline.' },
     start: { type: 'number', minimum: 0, description: 'Inclusive seconds, defaults to beginning.' },
     end: { type: 'number', minimum: 0, description: 'Exclusive seconds, defaults to end of media.' },
     fps: { type: 'number', minimum: 0.01, maximum: 60, description: 'Explicit cadence, paged. Omit for overview.' },
@@ -55,7 +56,7 @@ export function mediaInstructions(enabled: boolean): string {
   return [
     enabled ? [
       'Use existing search_media, find_transcript, detect_scenes or inspect_music results to locate candidates when available. For facts like BPM or transcript matches, prefer those tools alone.',
-      'Use view_media for direct evidence of delivery, sound, motion or timing. Request just the modalities and interval needed. For source performance use assetId or itemId.',
+      'Use view_media for direct evidence of delivery, sound, motion or timing. Request just the modalities and interval needed. For the edited mix use timelineId="active". For source performance use assetId or itemId.',
       'Start broad with sparse frames, increase fps around motion or cuts. Follow nextStart for continuous coverage. Report gaps and sampling limits. Indexing, transcripts and metadata do not establish that you saw or heard the media.',
     ].join(' ')
       : 'Direct listening is unavailable. Use frames and transcripts without claiming to hear sound.',

@@ -74,6 +74,16 @@ try {
   assert.ok((await listen({ assetId: 'music', itemId: 'placed' })).error);
   assert.ok((await listen({ assetId: 'music', codexMediaTicket: undefined })).error);
   assert.equal(posts.length, 2);
+  const draft = { ...timeline, items: [{ ...clip, kind: 'video', startFrame: 0, durationInFrames: 90 }] };
+  const draftContext = {
+    getDoc: () => ({ timelines: [{ ...timeline, items: [] }], activeTimelineId: 't1', assets: [] }),
+    getState: () => draft,
+  } as unknown as AgentContext;
+  await execFramesTool('view_timeline_frames', { codexMediaTicket: 'draft', timelineId: 't1' }, draftContext);
+  await execFramesTool('view_timeline_frames', { codexMediaTicket: 'draft', timelineId: 'active' }, draftContext);
+  assert.deepEqual(posts[3], posts[2]);
+  assert.equal(posts[2]?.upperMs, 3000, 'measure the live draft instead of the previous empty root');
+  assert.deepEqual((posts[2]!.project as { timelines: { items: unknown[] }[] }).timelines[0].items, draft.items);
 } finally {
   globalThis.fetch = originalFetch;
 }

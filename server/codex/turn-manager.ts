@@ -255,7 +255,7 @@ export class CodexTurnManager {
       const deferred = request.tools.some(tool => tool.deferLoading && tool.name !== 'ToolSearch');
       const [nativeSearch, allowMedia] = await Promise.all([
         deferred && client.supportsToolSearch(request.model, signal),
-        request.tools.some(tool => tool.name === 'view_asset_frames') && canReadMedia(client, request.model, signal),
+        hasFrames && canReadMedia(client, request.model, signal),
       ]);
       if (session.terminal) return;
       session.allowMedia = allowMedia;

@@ -45,7 +45,6 @@ for (const invalid of [{ start: -1 }, { end: 0 }, { fps: 61 }, { fps: NaN }, { r
   assert.throws(() => parseMediaRequest({ assetId: 'clip', ...invalid }));
 }
 assert.throws(() => mediaTarget({ timelineId: 'active' }, new Map([['view_asset_frames', null]])));
-assert.throws(() => mediaTarget({ assetId: 'clip' }, new Map([['view_timeline_frames', null]])));
 const controller = new AbortController();
 const signal = controller.signal;
 const dir = await mkdtemp(join(tmpdir(), 'occ-media-test-'));
@@ -101,11 +100,68 @@ try {
   short.close();
   const tail = await readMedia(parseMediaRequest({ assetId: 'clip', start: 1.993, modalities: ['audio'] }), body, signal);
   assert.equal(tail.audio?.durationSeconds, 0.007);
+  // A real edit at 1s. The original 440 Hz camera track is muted. The
+  // 880 Hz layer joins the 660 Hz bed halfway through our nonzero range.
+  const { setUploadsDirProvider } = await import('../plugins/export-rendering.ts');
+  setUploadsDirProvider(() => dir);
+  for (const hz of [660, 880]) {
+    execFileSync(ffmpegBin(), ['-v', 'error', '-f', 'lavfi', '-i',
+      `sine=frequency=${hz}:sample_rate=48000:duration=2`, join(dir, `${hz}.wav`)]);
+  }
+  const clip = { kind: 'video', name: 'test', src: body.src, track: 'V1', durationInFrames: 30, width: 320, height: 180 };
+  const state = { fps: 30, width: 320, height: 180, fit: 'contain', selectedId: null, trackOrder: ['V1', 'A1', 'A2'],
+    tracks: { V1: { kind: 'video', muted: true }, A1: { kind: 'audio' }, A2: { kind: 'audio' } },
+    items: [
+      { ...clip, id: 'first', startFrame: 0 },
+      { ...clip, id: 'second', startFrame: 30, srcInFrame: 30 },
+      { id: 'bed', name: 'bed', kind: 'audio', src: '/media/uploads/660.wav', track: 'A1', startFrame: 0, durationInFrames: 60 },
+      { id: 'join', name: 'join', kind: 'audio', src: '/media/uploads/880.wav', track: 'A2', startFrame: 30, durationInFrames: 30, volume: 0.5 },
+    ] };
+  const mix = await readMedia(parseMediaRequest({ timelineId: 'active', start: 0.5, end: 1.5, fps: 2, resolution: 320 }),
+    { state, upperMs: 2000 }, signal);
+  assert.deepEqual(mix.images.map(image => image.timeMs), [500, 1000]);
+  const pcm = Buffer.from(mix.audio!.audioUrl.split(',')[1]!, 'base64');
+  assert.equal(pcm.length, 32044);
+  function amplitude(hz: number, offset: number) {
+    let x = 0, y = 0;
+    for (let i = 0; i < 4000; i++) {
+      const sample = pcm.readInt16LE(44 + 2 * (offset + i));
+      const angle = 2 * Math.PI * i * hz / 16000;
+      x += sample * Math.cos(angle);
+      y += sample * Math.sin(angle);
+    }
+    return Math.hypot(x, y) / 2000;
+  }
+  assert.ok(amplitude(440, 2000) < 20 && amplitude(440, 10_000) < 20, 'muted camera must not leak');
+  assert.ok(amplitude(660, 2000) > 1000 && amplitude(880, 2000) < 20, 'only the bed before the cut');
+  assert.ok(Math.abs(amplitude(880, 10_000) / amplitude(660, 10_000) - 0.5) < 0.03, 'half-volume second layer');
+
+  // Play a two-second track at 2x inside a nested sequence with fades.
+  const child = { ...state, id: 'child', name: 'child', order: 1, items: [
+    { ...state.items[2], playbackRate: 2, durationInFrames: 30, fadeInFrames: 10, fadeOutFrames: 10 },
+  ] };
+  const root = { ...state, id: 'root', name: 'root', order: 0, tracks: { V1: { kind: 'video' } }, trackOrder: ['V1'],
+    items: [{ id: 'nested', name: 'nested', kind: 'sequence', timelineId: child.id, track: 'V1', startFrame: 0, durationInFrames: 30 }] };
+  const project = { activeTimelineId: root.id, timelines: [root, child], assets: [], mediaFolders: [] };
+  const listen = parseMediaRequest({ timelineId: 'active', modalities: ['audio'] });
+  const nested = await readMedia(listen, { state: root, project, timelineId: root.id, upperMs: 1000 }, signal);
+  const track = Buffer.from(nested.audio!.audioUrl.split(',')[1]!, 'base64');
+  const peak = (from: number) => {
+    let max = 0;
+    for (let i = from; i < from + 800; i++) max = Math.max(max, Math.abs(track.readInt16LE(44 + i * 2)));
+    return max;
+  };
+  assert.equal(track.length, 32044);
+  assert.ok(peak(7500) > 500 && peak(0) < peak(7500) * 0.5 && peak(15000) < peak(7500) * 0.5);
+  await assert.rejects(readMedia(listen, { state: root, project: { ...project, timelines: [root] },
+    timelineId: root.id, upperMs: 1000 }, signal));
   const cancelled = openMediaRead(request, signal);
   controller.abort();
   await assert.rejects(prepareMediaRead({ ...body, key: cancelled.key }, signal));
   assert.equal(cancelled.close(), undefined);
 } finally {
+  const { disposeServeBundle } = await import('../../remotion/serve-bundle.mjs');
+  await disposeServeBundle();
   await rm(dir, { recursive: true, force: true });
 }
-console.log('Codex media: paged sampling, interval alignment, WAV, image blocks and one-time delivery passed');
+console.log('Codex media: paged sampling, interval alignment, WAV, draft mix, image blocks and one-time delivery passed');

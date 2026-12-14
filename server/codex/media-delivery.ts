@@ -13,7 +13,7 @@ const outstanding = new Map<string, Ticket>();
 
 export function mediaTarget(args: Record<string, unknown>, tools: ReadonlyMap<string, unknown>) {
   const request = parseMediaRequest(args);
-  const name = 'view_asset_frames';
+  const name = request.assetId || request.itemId ? 'view_asset_frames' : 'view_timeline_frames';
   if (!tools.has(name)) throw Error('The requested media target is unavailable in this session.');
   return { request, name };
 }
@@ -49,7 +49,7 @@ function summary(result: MediaResult) {
     coordinateSpace: space, start: page.startMs / 1000, end: page.endMs / 1000,
     requested: request.modalities,
     frameTimesMs: images.map(image => image.timeMs),
-    ...(images.length ? { frameTiming: 'seek targets' } : {}),
+    ...(images.length ? { frameTiming: space === 'source' ? 'seek targets' : 'rendered frames' } : {}),
     ...(gaps.length ? { gaps } : {}),
     audioDurationSeconds: audio?.durationSeconds ?? 0,
     ...(page.nextStart === undefined ? {} : { nextStart: page.nextStart }),
@@ -73,13 +73,13 @@ export function mediaReply(result: MediaResult) {
   const { audio, images, space, page } = result;
   const note = [
     JSON.stringify(summary(result)),
-    audio ? `Original source audio starts at ${page.startMs / 1000}s. Mono, 16 kHz.`
+    audio ? `${space === 'source' ? 'Original source' : 'Composed timeline mix'} audio starts at ${page.startMs / 1000}s. Mono, 16 kHz.`
       : '',
   ].filter(Boolean).join(' ');
   return { success: Boolean(audio || images.length), contentItems: [
     { type: 'inputText', text: note },
     ...images.flatMap(({ timeMs, base64 }) => [
-      { type: 'inputText', text: `${space} frame requested at ${timeMs / 1000}s` },
+      { type: 'inputText', text: `${space} frame ${space === 'source' ? 'requested at' : 'at'} ${timeMs / 1000}s` },
       { type: 'inputImage', imageUrl: 'data:image/jpeg;base64,' + base64 },
     ]),
     ...(audio ? [{ type: 'inputAudio', audioUrl: audio.audioUrl }] : []),

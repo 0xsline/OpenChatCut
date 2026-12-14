@@ -140,7 +140,7 @@ function CodexVendorPane({ page, hint, ctx }: {
         {capabilityModelId && status?.account?.type === 'chatgpt' && !ctx.codex.modelBusy && (
           <div style={{ ...pageNote, marginTop: 8 }}>
             {codexMediaEnabled(capabilityModelId, selected?.supportsToolAudio, capabilityOverridesValue(ctx))
-              ? t('可查看素材和听取原声。每次按需向 Codex 发送最多 8 张画面和 12 秒音频。')
+              ? t('可查看素材和时间线，听取原声或混音。每次按需向 Codex 发送最多 8 张画面和 12 秒音频。')
               : t('当前无法同时查看画面和听取音频。')}
           </div>
         )}

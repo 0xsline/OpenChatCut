@@ -168,7 +168,7 @@ const overrides: Record<string, string> = {
   '等待 ChatGPT 授权': 'In attesa di autorizzazione ChatGPT',
   '请在登录页面完成授权，完成后会自动刷新。': 'Completa l’autorizzazione nella pagina di accesso; lo stato si aggiornera automaticamente.',
   '已登录 ChatGPT': 'Accesso ChatGPT effettuato',
-  '可查看素材和听取原声。每次按需向 Codex 发送最多 8 张画面和 12 秒音频。': 'Puoi esaminare le sorgenti e ascoltare la traccia originale. Ogni richiesta invia a Codex fino a 8 immagini e 12 secondi di audio.',
+  '可查看素材和时间线，听取原声或混音。每次按需向 Codex 发送最多 8 张画面和 12 秒音频。': 'Puoi esaminare le sorgenti o la timeline e ascoltare la traccia originale o il mix. Ogni richiesta invia a Codex fino a 8 immagini e 12 secondi di audio.',
   '当前无法同时查看画面和听取音频。': 'Al momento non è possibile esaminare insieme immagini e audio.',
   '凭据与续期均由 Codex CLI 管理。': 'Credenziali e rinnovo sono gestiti da Codex CLI.',
   // ── GitHub Copilot ──

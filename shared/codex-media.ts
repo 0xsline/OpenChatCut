@@ -20,9 +20,9 @@ export function parseMediaRequest(args: Record<string, unknown>): MediaRequest {
   const validId = (id: unknown): id is string =>
     typeof id === 'string' && !!id.trim() && id.length <= 256;
   if ([assetId, itemId, timelineId].some(id => id !== undefined && !validId(id))
-    || (!assetId && !itemId) || (assetId && (itemId || timelineId))
+    || (!assetId && !itemId && !timelineId) || (assetId && (itemId || timelineId))
     || Object.keys(args).some(k => !['assetId', 'itemId', 'timelineId', 'start', 'end', 'fps', 'resolution', 'modalities'].includes(k))) {
-    throw Error('Use assetId or itemId (optional timelineId). Paths are not accepted.');
+    throw Error('Use assetId, itemId (optional timelineId), or timelineId="active" for the composed draft. Paths are not accepted.');
   }
   if (typeof start !== 'number' || !Number.isFinite(start) || start < 0
     || (end !== undefined && (typeof end !== 'number' || !Number.isFinite(end) || end <= start))) {
@@ -88,7 +88,7 @@ export function mediaPage(request: MediaRequest, lowerMs: number, upperMs: numbe
 // The editor uses existing frame tools for authorization and project lookup.
 // Keep that internal alias and the one-use ticket out of user-facing records.
 export function mediaDisplayName(name: string, args: unknown): string {
-  return name === 'view_asset_frames'
+  return (name === 'view_asset_frames' || name === 'view_timeline_frames')
     && args && typeof args === 'object' && 'codexMediaTicket' in args ? 'view_media' : name;
 }
 
