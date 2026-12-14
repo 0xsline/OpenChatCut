@@ -369,6 +369,7 @@ export async function renderClip({
  * @param {object} args
  * @param {import('../src/editor/types').TimelineState} args.state
  * @param {number[]} args.frames  frame numbers to render
+ * @param {number} [args.longEdge] Optional target for individually delivered media frames
  * @param {unknown} [args.puppeteerInstance] Reused headless browser (when rendering thumbnails in batches
  *   Every cold start of Chrome is too slow); the caller passes in openBrowser once and closes it after use.
  * @param {AbortSignal} [args.signal]
@@ -381,6 +382,7 @@ export async function renderTimelineStills({
   project,
   timelineId,
   frames,
+  longEdge,
   puppeteerInstance,
   signal,
 }) {
@@ -422,7 +424,8 @@ export async function renderTimelineStills({
         serveUrl, composition, inputProps, frame: f,
         imageFormat: 'jpeg', jpegQuality: 72,
         // Slightly smaller cells when many frames → cheaper vision payload
-        scale: (list.length > 6 ? 480 : 640) / composition.width,
+        scale: longEdge ? longEdge / Math.max(composition.width, composition.height)
+          : (list.length > 6 ? 480 : 640) / composition.width,
         chromiumOptions: { gl: resolveRenderGlBackend() },
         browserExecutable: browserExecutable(),
         binariesDirectory: binariesDirectory(),
