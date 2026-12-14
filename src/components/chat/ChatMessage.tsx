@@ -1,3 +1,4 @@
+import { mediaDisplayName, mediaReceiptLabel, publicToolArgs } from '../../../shared/listening';
 import { useState } from 'react';
 import { theme } from '../../theme';
 import { Icon } from '../icons';
@@ -103,15 +104,18 @@ export function ChatMessage({ msg, streaming, running = false, retry, onRetry, o
     const ok = !r || !('error' in r);
     // Summary of key parameters: multiple calls of the tool with the same name (search_templates×7, normalize_loudness×8…)
     // Previously, only the tool name was printed, which looked like repetition; add the distinguishing parameters (query/itemId/category...) for easy identification at a glance.
-    const summary = toolArgSummary(tool.args);
+    const name = mediaDisplayName(tool.name, tool.args);
+    const args = publicToolArgs(tool.args);
+    const media = name === 'listen_media';
+    const summary = (media && mediaReceiptLabel(r)) || toolArgSummary(args);
     return (
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 9, margin: '9px 0', color: theme.textDim, fontSize: 12.5 }}
-        title={typeof tool.args === 'object' ? JSON.stringify(tool.args) : String(tool.args)}>
+        title={media ? JSON.stringify({ args, receipt: r }) : typeof args === 'object' ? JSON.stringify(args) : String(args)}>
         <span style={{ width: 7, height: 7, borderRadius: '50%', background: ok ? GREEN : theme.danger, flexShrink: 0, marginTop: 5 }} />
         {/* Tool name + summary + error in a wrappable block: minWidth:0 to allow it to shrink within the flex parent,
 overflowWrap:anywhere breaks long tokens - long errors/summaries are wrapped in the panel, no longer cut off when a single line overflows.*/}
         <span style={{ minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.45 }}>
-          <span style={{ fontFamily: 'Geist Mono, ui-monospace, SFMono-Regular, Menlo, monospace', letterSpacing: 0.2 }}>{tool.name}</span>
+          <span style={{ fontFamily: 'Geist Mono, ui-monospace, SFMono-Regular, Menlo, monospace', letterSpacing: 0.2 }}>{name}</span>
           {summary && <span style={{ opacity: 0.8 }}> · {summary}</span>}
           {!ok && <span style={{ color: theme.danger }}>：{String(r!.error)}</span>}
           {!ok && onOpenSettings && isMissingModelPacksResult(r) && (

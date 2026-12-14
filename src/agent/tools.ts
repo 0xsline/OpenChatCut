@@ -229,7 +229,12 @@ const EXECUTOR_GROUPS: ReadonlyArray<readonly [ReadonlySet<string>, ToolExecutor
   [TRACK_TOOL_NAMES, async () => (await import('./tools/track-tools')).execTrackTool],
   [MEDIA_POOL_TOOL_NAMES, async () => (await import('./tools/media-pool-tools')).execMediaPoolTool],
   [SCRIPT_TOOL_NAMES, async () => (await import('./tools/script-tools')).execScriptTool],
-  [FRAMES_TOOL_NAMES, async () => (await import('./tools/frames-tool')).execFramesTool],
+  [FRAMES_TOOL_NAMES, async () => async (name, args, ctx) => {
+    if (typeof args.audioReadTicket === 'string') {
+      return (await import('./tools/listening')).resolveAudioTarget(name, args, ctx);
+    }
+    return (await import('./tools/frames-tool')).execFramesTool(name, args, ctx);
+  }],
   [SCENE_DETECTION_TOOL_NAMES, async () => (await import('./tools/scene-detection-tools')).execSceneDetectionTool],
   [GENERATE_TOOL_NAMES, async () => (await import('./tools/generate-tools')).execGenerateTool],
   [LIBRARY_TOOL_NAMES, async () => (await import('./tools/library-tools')).execLibraryTool],

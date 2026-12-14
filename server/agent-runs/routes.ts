@@ -1,3 +1,5 @@
+import { prepareMediaRead } from '../listening/media-delivery';
+import { bindRequestAbort } from '../plugins/export-http';
 import { continueServerRun } from './run-continuation';
 import { withRecoveryBaseline } from './run-recovery-metadata';
 import { executeRun } from './executor';
@@ -387,6 +389,17 @@ async function routeAgentRunRequest(
   execute = executeRun,
 ): Promise<void> {
   const pathname = url.pathname;
+  if (req.method === 'POST' && pathname === '/listen') {
+    const abort = bindRequestAbort(req, res);
+    try {
+      const body = await readJson(req, MAX_DRAFT_BODY_BYTES);
+      return sendJson(res, 200, await prepareMediaRead(body, abort.controller.signal));
+    } catch {
+      return sendJson(res, 400, { error: 'Audio request failed or expired. Check interval and local files.' });
+    } finally {
+      abort.dispose();
+    }
+  }
   if (req.method === 'POST' && pathname === '/') return handleCreate(req, res);
   const match = /^\/([0-9a-f-]{36})(?:\/(start|events|tool-claim|tool-result|cancel|settle|draft|draft\/clear))?$/.exec(pathname);
   if (!match) return sendJson(res, 404, { error: 'not found' });
