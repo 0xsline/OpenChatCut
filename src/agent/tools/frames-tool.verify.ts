@@ -43,3 +43,60 @@ assert.ok(renderStillBudgetMs(8) > renderStillBudgetMs(1), 'more frames get more
 assert.equal(renderStillBudgetMs(100), 240_000, 'the budget is capped');
 
 console.log('frames-tool.verify: explicit coordinate spaces and visible source-window clamping ok');
+
+import { framePage, finishFramePage } from './frame-sampling';
+import { projectServerRunToolResult } from '../serverRunToolResult';
+import { execFramesTool } from './frames-tool';
+
+assert.equal(framePage({}, 30, 0, 1800, 6), undefined, 'legacy path unchanged');
+for (const fps of [1, 5, 29.97, 60]) {
+  let fromSeconds = 0;
+  const seen: number[] = [];
+  do {
+    const page = framePage({ fps, fromSeconds }, 30, 0, 1800, 6)!;
+    seen.push(...page.times);
+    if (page.nextStart === undefined) break;
+    assert(page.nextStart > fromSeconds);
+    fromSeconds = page.nextStart;
+  } while (fromSeconds < 60);
+  assert.deepEqual(seen, Array.from({ length: Math.ceil(60 * fps) }, (_, i) => Math.round(i * 1000 / fps)));
+}
+for (const invalid of [{ fps: 0 }, { fps: 61 }, { resolution: 1025 }, { layout: 'all' },
+  { fps: 5, count: 4 }, { fps: 5, cuts: true }, { fps: 1, fromSeconds: 6 }]) {
+  assert.throws(() => framePage(invalid, 30, 0, 180, 4));
+}
+const cutPage = framePage({ cuts: true }, 30, 0, 180, 4, [29, 30, 59, 60])!;
+assert.deepEqual(cutPage.frames, [29, 30, 59, 60]);
+const dense = framePage({ fps: 5 }, 30, 30, 180, 6)!;
+assert.equal(dense.nextStart, 2.6);
+const bounded = finishFramePage({
+  __images: dense.frames.map(frame => ({ frame, base64: 'a'.repeat(120000) })),
+  frames: dense.frames, sourceTimesMs: dense.times, layout: 'individual', note: '',
+}, dense, 30);
+assert('nextStart' in bounded);
+assert.equal(bounded.nextStart, 2.2);
+assert.equal(bounded.__images.length, 6);
+assert.strictEqual(projectServerRunToolResult(bounded), bounded);
+
+const fetchBeforeFrames = globalThis.fetch;
+try {
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, '/api/extract-frames');
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.resolution, 420);
+    assert.equal(body.individual, true);
+    assert.deepEqual(body.sourceTimesMs, [1000, 1250, 1500, 1750]);
+    return Response.json({ samples: [{ timeMs: 1000, base64: 'eA==' }, { timeMs: 1500, base64: 'eQ==' }] });
+  };
+  const state = { fps: 30, items: [], tracks: [] };
+  const doc = { activeTimelineId: 't', timelines: [{ ...state, id: 't' }], assets: [
+    { id: 'a', kind: 'video', src: '/media/uploads/a.mp4', durationInFrames: 180 },
+  ] };
+  const result = await execFramesTool('view_asset_frames',
+    { assetId: 'a', fps: 4, fromSeconds: 1, toSeconds: 2, resolution: 420 },
+    { getDoc: () => doc, getState: () => state } as unknown as Parameters<typeof execFramesTool>[2]) as Record<string, unknown>;
+  assert.deepEqual(result.frameTimesMs, [1000, 1500]);
+  assert.equal(result.missingCount, 2);
+} finally {
+  globalThis.fetch = fetchBeforeFrames;
+}

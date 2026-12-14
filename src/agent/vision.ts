@@ -76,11 +76,12 @@ function isImagePart(part: UserPart): ImagePayload | null {
 /** One bounded vision-model description call. Throws on failure (caller degrades). */
 export async function describeImageWithVision(
   vision: VisionModelRef,
-  image: ImagePayload,
+  image: ImagePayload | ImagePayload[],
   purpose: VisionPurpose,
   signal?: AbortSignal,
 ): Promise<string> {
   const model = await getLanguageModel(vision.provider, vision.model, vision.openAiApiMode);
+  const inputs = Array.isArray(image) ? image : [image];
   const { text } = await generateText({
     model,
     system: VISION_SYSTEM,
@@ -88,7 +89,8 @@ export async function describeImageWithVision(
       role: 'user',
       content: [
         { type: 'text', text: purposePrompt(purpose) },
-        { type: 'file', data: { type: 'data', data: image.base64 }, mediaType: image.mediaType },
+        ...inputs.map(part => ({ type: 'file' as const,
+          data: { type: 'data' as const, data: part.base64 }, mediaType: part.mediaType })),
       ],
     }],
     maxOutputTokens: VISION_MAX_OUTPUT_TOKENS,
@@ -192,7 +194,8 @@ export async function maybeDescribeFramesResult(
   if (!vision) return result;
   const description = await describeImageWithVision(
     vision,
-    { base64: first.base64, mediaType: 'image/jpeg' },
+    images.slice(0, 8).flatMap(item => typeof item?.base64 === 'string'
+      ? [{ base64: item.base64, mediaType: 'image/jpeg' }] : []),
     purpose,
     signal,
   ).catch(() => null);

@@ -115,6 +115,7 @@ function CodexVendorPane({ page, hint, ctx }: {
           : status.account ? t('API Key 模式')
             : status.error || ctx.codex.error ? t('连接异常') : t('未登录');
   const on = vendorConfigured(ctx.status, page, status);
+  const selected = selectedCodexModel(ctx);
   const capabilityModelId = (ctx.values.CODEX_MODEL ?? modelValue(ctx.status, 'CODEX_MODEL'))
     || ctx.codex.models.find((model) => model.isDefault)?.id
     || '';
@@ -136,7 +137,7 @@ function CodexVendorPane({ page, hint, ctx }: {
           {page.fields.map((field) => <FieldRow key={field.name} field={field} ctx={ctx} />)}
         </div>
         {capabilityModelId && (
-          <ModelCapabilityEditor backend="codex" provider="openai"
+          <ModelCapabilityEditor backend="codex" provider="openai" codexImageInput={selected?.supportsImages}
             modelId={capabilityModelId}
             rawOverrides={capabilityOverridesValue(ctx)}
             onChange={(value) => ctx.onStage(CAPABILITY_OVERRIDE_FIELD, value)} />

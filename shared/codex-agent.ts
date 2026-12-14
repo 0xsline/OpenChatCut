@@ -18,6 +18,7 @@ export interface CodexReasoningEffort {
 
 
 export interface CodexAgentModel {
+  readonly supportsImages?: boolean;
   readonly id: string;
   readonly label: string;
   readonly isDefault: boolean;

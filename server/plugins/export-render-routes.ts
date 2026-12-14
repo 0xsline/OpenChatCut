@@ -46,6 +46,7 @@ export function registerRenderStillRoute(server: ViteDevServer): void {
         timelineId?: unknown;
         frames?: unknown;
         grid?: boolean;
+        longEdge?: number;
         fps?: number;
       } | null;
       requestAbort.controller.signal.throwIfAborted();
@@ -72,7 +73,13 @@ export function registerRenderStillRoute(server: ViteDevServer): void {
         }
         return;
       }
+      const longEdge = body?.longEdge;
+      if (longEdge !== undefined && (!Number.isInteger(longEdge) || longEdge < 160 || longEdge > 1024)) {
+        sendError(res, 400, 'Invalid long edge');
+        return;
+      }
       const rendered = await renderTimelineStills({
+        longEdge,
         state: plan.state,
         project: plan.project,
         timelineId: plan.timelineId,

@@ -4,7 +4,7 @@ import {
   projectToolResultForPersistence,
 } from './runtime-artifact';
 
-const MAX_SERVER_RUN_TOOL_RESULT_BYTES = 768 * 1024;
+export const MAX_SERVER_RUN_TOOL_RESULT_BYTES = 768 * 1024;
 const encoder = new TextEncoder();
 function omitProjectedImages(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value)

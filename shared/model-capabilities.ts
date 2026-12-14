@@ -271,6 +271,7 @@ export function listVisionModels(
 export function resolveModelCapabilities(
   identity: ModelIdentity,
   records: readonly ModelCapabilityOverride[] = [],
+  codexImageInput?: boolean,
 ): ModelCapabilities {
   // Snapshot model ids (e.g. qwen3.7-plus-2026-05-26) share the base model's
   // catalog entry: match exact first, then the longest `base-` prefix.
@@ -313,6 +314,7 @@ export function resolveModelCapabilities(
   const tools = override?.supportsTools !== undefined ? exact(override.supportsTools, 'settings-override')
     : typeof model?.supportsTools === 'boolean' ? exact(model.supportsTools, 'catalog') : fallback(false);
   const images = override?.supportsImages !== undefined ? exact(override.supportsImages, 'settings-override')
+    : identity.backend === 'codex' && codexImageInput !== undefined ? exact(codexImageInput, 'catalog')
     : model ? exact(model.input.includes('image'), 'catalog') : fallback(false);
   const reasoning = override?.supportsReasoning !== undefined ? exact(override.supportsReasoning, 'settings-override')
     : typeof model?.reasoning === 'boolean' ? exact(model.reasoning, 'catalog') : fallback(false);

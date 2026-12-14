@@ -188,13 +188,14 @@ export function frameSeekArgs(timeMs: number): string[] {
   return seconds > 0 ? ['-ss', String(seconds)] : [];
 }
 
-async function extractOneFrame(input: string, timeMs: number, outPath: string): Promise<void> {
+async function extractOneFrame(input: string, timeMs: number, outPath: string, resolution?: number): Promise<void> {
   await run(ffmpegBin(), [
     '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
     ...(await resolveHwDecodeArgs(ffmpegBin(), undefined)),
     ...frameSeekArgs(timeMs),
     '-i', input,
     '-frames:v', '1',
+    ...(resolution ? ['-vf', `scale=${resolution}:${resolution}:force_original_aspect_ratio=decrease`] : []),
     '-q:v', '4',
     outPath,
   ], FFMPEG_TIMEOUT_MS);
@@ -218,6 +219,8 @@ export function extractFramesPlugin(): Plugin {
             fromMs?: number;
             toMs?: number;
             cols?: number;
+            resolution?: number;
+            individual?: boolean;
           };
           const src = String(body.src ?? '').trim();
           const name = uploadNameFromSrc(src);
@@ -255,14 +258,19 @@ export function extractFramesPlugin(): Plugin {
             return;
           }
 
-          const cells: { jpeg: Buffer; label: string }[] = [];
+          const size = body.resolution;
+          if (size !== undefined && (!Number.isInteger(size) || size < 160 || size > 1024)) {
+            sendJson(res, 400, { error: 'Invalid resolution' });
+            return;
+          }
+          const cells: { jpeg: Buffer; label: string; timeMs: number }[] = [];
           for (let i = 0; i < times.length; i += 1) {
             const t = times[i]!;
             const framePath = join(work, `f-${i}.jpg`);
             try {
-              await extractOneFrame(inputPath, t, framePath);
+              await extractOneFrame(inputPath, t, framePath, size ?? (body.individual ? 640 : undefined));
               cells.push({
-                jpeg: await readFile(framePath),
+                timeMs: t, jpeg: await readFile(framePath),
                 label: formatTimeLabel(t),
               });
             } catch (err) {
@@ -276,6 +284,10 @@ export function extractFramesPlugin(): Plugin {
             return;
           }
 
+          if (body.individual === true) {
+            sendJson(res, 200, { samples: cells.map(({ jpeg, timeMs }) => ({ timeMs, base64: jpeg.toString('base64') })) });
+            return;
+          }
           const cols = typeof body.cols === 'number' && body.cols > 0
             ? Math.min(8, Math.round(body.cols))
             : undefined;
@@ -289,7 +301,7 @@ export function extractFramesPlugin(): Plugin {
             base64: sheet.toString('base64'),
             mediaType: 'image/jpeg',
             sampleCount: cells.length,
-            sourceTimesMs: times.slice(0, cells.length),
+            sourceTimesMs: cells.map(cell => cell.timeMs),
             labels: cells.map((c) => c.label),
             renderedBy: 'ffmpeg',
             note: `contact sheet · ${cells.length} samples from ${name}`,
