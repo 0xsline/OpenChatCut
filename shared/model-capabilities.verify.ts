@@ -85,3 +85,7 @@ assert.equal(runcrateDefault.contextWindowTokens.value, 1_048_576);
 assert.ok(listVisionModels('runcrate').includes('moonshotai/Kimi-K3'));
 assert.equal(resolveModelCapabilities(identity('runcrate', 'unknown-custom-model')).supportsTools.value, false,
   'unknown Runcrate models keep the conservative fallback');console.log('model-capabilities.verify: snapshot prefix matching passed');
+
+const runtimeVision = { backend: 'codex', provider: 'openai', modelId: 'new-codex-model' } as const;
+assert.equal(resolveModelCapabilities(runtimeVision, [], true).supportsImages.value, true);
+assert.equal(resolveModelCapabilities(runtimeVision, [{ ...runtimeVision, supportsImages: false }], true).supportsImages.value, false);

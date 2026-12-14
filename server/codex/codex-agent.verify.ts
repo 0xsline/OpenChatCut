@@ -312,6 +312,9 @@ try {
     cacheReadTokens: 200,
     noCacheInputTokens: 121,
   });
+  const catalog = { data: [{ id: 'runtime-model', inputModalities: ['text', 'image', 'audio'] }] };
+  assert.equal(mapCodexModels(catalog)[0]?.supportsImages, true);
+  assert.equal(mapCodexModels({ data: [{ id: 'only-text', inputModalities: ['text'] }] })[0]?.supportsImages, false);
   for (const mode of ['--native', '--custom']) {
     const capableClient = new CodexAppServerClient(process.execPath, [scriptPath, mode], '0.172.0');
     const starts: string[] = [];

@@ -219,6 +219,7 @@ export function mapCodexModels(value: unknown): CodexAgentModel[] {
     const supportedReasoningEfforts = mapReasoningEfforts(model?.supportedReasoningEfforts);
     const defaultReasoningEffort = reasoningEffort(model?.defaultReasoningEffort);
     models.push({
+      ...(Array.isArray(model?.inputModalities) ? { supportsImages: model.inputModalities.includes('image') } : {}),
       id: rawId,
       label: displayName || rawId,
       isDefault: model?.isDefault === true,

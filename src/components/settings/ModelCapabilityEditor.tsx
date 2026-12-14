@@ -17,6 +17,7 @@ interface ModelCapabilityEditorProps {
   readonly backend: ModelBackend;
   readonly provider: LlmProvider;
   readonly modelId: string;
+  readonly codexImageInput?: boolean;
   readonly rawOverrides: string;
   readonly onChange: (value: string) => void;
 }
@@ -82,7 +83,7 @@ function NumericOverride({ label, value, resolved, minimum, onCommit }: {
 }
 
 export function ModelCapabilityEditor({
-  backend, provider, modelId, rawOverrides, onChange,
+  backend, provider, modelId, rawOverrides, onChange, codexImageInput,
 }: ModelCapabilityEditorProps) {
   const t = useT();
   const [error, setError] = useState('');
@@ -90,8 +91,8 @@ export function ModelCapabilityEditor({
   const identity = { backend, provider, modelId: modelId.trim() } as const;
   const records = parseRecords(rawOverrides);
   const override = findModelCapabilityOverride(records, identity);
-  const resolved = resolveModelCapabilities(identity, records);
-  const inherited = resolveModelCapabilities(identity);
+  const resolved = resolveModelCapabilities(identity, records, codexImageInput);
+  const inherited = resolveModelCapabilities(identity, [], codexImageInput);
   const update = (patch: OverridePatch): void => {
     try {
       const next = updateModelCapabilityOverride(records, identity, patch);
