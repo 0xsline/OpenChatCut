@@ -1022,10 +1022,34 @@
     },
     {
       "name": "view_timeline_frames",
-      "description": "Render still frames of one timeline composition (pending/draft edits included). frames and seconds are ABSOLUTE TIMELINE coordinates, not source-media positions. Use after visual edits (MG/text, transitions, zoom, filters, aspect, captions) to verify the composed result. Provide exact coordinates or count; with neither, samples evenly (default 4, max 8). Multi-frame results are one labeled contact sheet when possible.",
+      "description": "Render still frames of one timeline composition (pending/draft edits included). frames and seconds are ABSOLUTE TIMELINE coordinates, not source-media positions. Use after visual edits (MG/text, transitions, zoom, filters, aspect, captions) to verify the composed result. Provide exact coordinates or count; with neither, samples evenly (default 4, max 8). Default overview is a labeled contact sheet.",
       "input_schema": {
         "type": "object",
         "properties": {
+          "fps": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 60,
+            "description": "Sample a focused range at this cadence instead of count or exact times. Repeat with fromSeconds=nextStart and the same end for more."
+          },
+          "resolution": {
+            "type": "integer",
+            "minimum": 160,
+            "maximum": 1024,
+            "description": "Long edge of individual frames in pixels (default 640). Sheets use smaller cells."
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "individual",
+              "contact_sheet"
+            ],
+            "description": "Start with a cheap overview sheet. fps, cuts or resolution default to individual images. Up to 8 per page, fewer if large."
+          },
+          "cuts": {
+            "type": "boolean",
+            "description": "Inspect adjacent frames across timeline cuts, instead of fps, count or exact times."
+          },
           "frames": {
             "type": "array",
             "items": {
@@ -1065,10 +1089,30 @@
     },
     {
       "name": "view_asset_frames",
-      "description": "Inspect SOURCE media and see a labeled contact sheet; these coordinates never refer to the composed timeline. Pass assetId for the full pool source, or itemId to constrain sampling to that placed clip’s visible source window (srcInFrame + playbackRate aware). sourceTimesMs, frames, seconds, and fromSeconds/toSeconds are all SOURCE-MEDIA coordinates. With itemId, samples are clamped to its visible source window. Use for source selection/quality inspection; use view_timeline_frames for composed timeline proof. Audio has no frames. Default broad scan = 6 source-window midpoints, max 8. Reuse the contact sheet instead of repeatedly sampling the same range. Finalized uploaded video prefers ffmpeg; blob/image/MG paths use browser or Remotion rendering.",
+      "description": "Inspect SOURCE media as a labeled sheet or individual frames; these coordinates never refer to the composed timeline. Pass assetId for the full pool source, or itemId to constrain sampling to that placed clip’s visible source window (srcInFrame + playbackRate aware). sourceTimesMs, frames, seconds, and fromSeconds/toSeconds are all SOURCE-MEDIA coordinates. With itemId, samples are clamped to its visible source window. Use for source selection/quality inspection; use view_timeline_frames for composed timeline proof. Audio has no frames. Default broad scan = 6 source-window midpoints, max 8. Reuse the contact sheet instead of repeatedly sampling the same range. Finalized uploaded video prefers ffmpeg; blob/image/MG paths use browser or Remotion rendering.",
       "input_schema": {
         "type": "object",
         "properties": {
+          "fps": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 60,
+            "description": "Sample a focused range at this cadence instead of count or exact times. Repeat with fromSeconds=nextStart and the same end for more."
+          },
+          "resolution": {
+            "type": "integer",
+            "minimum": 160,
+            "maximum": 1024,
+            "description": "Long edge of individual frames in pixels (default 640). Sheets use smaller cells."
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "individual",
+              "contact_sheet"
+            ],
+            "description": "Start with a cheap overview sheet. fps, cuts or resolution default to individual images. Up to 8 per page, fewer if large."
+          },
           "assetId": {
             "type": "string",
             "description": "Media-pool asset id (prefix ok)."
@@ -5823,10 +5867,34 @@
     },
     {
       "name": "view_timeline_frames",
-      "description": "Render still frames of one timeline composition (pending/draft edits included). frames and seconds are ABSOLUTE TIMELINE coordinates, not source-media positions. Use after visual edits (MG/text, transitions, zoom, filters, aspect, captions) to verify the composed result. Provide exact coordinates or count; with neither, samples evenly (default 4, max 8). Multi-frame results are one labeled contact sheet when possible.",
+      "description": "Render still frames of one timeline composition (pending/draft edits included). frames and seconds are ABSOLUTE TIMELINE coordinates, not source-media positions. Use after visual edits (MG/text, transitions, zoom, filters, aspect, captions) to verify the composed result. Provide exact coordinates or count; with neither, samples evenly (default 4, max 8). Default overview is a labeled contact sheet.",
       "input_schema": {
         "type": "object",
         "properties": {
+          "fps": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 60,
+            "description": "Sample a focused range at this cadence instead of count or exact times. Repeat with fromSeconds=nextStart and the same end for more."
+          },
+          "resolution": {
+            "type": "integer",
+            "minimum": 160,
+            "maximum": 1024,
+            "description": "Long edge of individual frames in pixels (default 640). Sheets use smaller cells."
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "individual",
+              "contact_sheet"
+            ],
+            "description": "Start with a cheap overview sheet. fps, cuts or resolution default to individual images. Up to 8 per page, fewer if large."
+          },
+          "cuts": {
+            "type": "boolean",
+            "description": "Inspect adjacent frames across timeline cuts, instead of fps, count or exact times."
+          },
           "frames": {
             "type": "array",
             "items": {
@@ -5866,10 +5934,30 @@
     },
     {
       "name": "view_asset_frames",
-      "description": "Inspect SOURCE media and see a labeled contact sheet; these coordinates never refer to the composed timeline. Pass assetId for the full pool source, or itemId to constrain sampling to that placed clip’s visible source window (srcInFrame + playbackRate aware). sourceTimesMs, frames, seconds, and fromSeconds/toSeconds are all SOURCE-MEDIA coordinates. With itemId, samples are clamped to its visible source window. Use for source selection/quality inspection; use view_timeline_frames for composed timeline proof. Audio has no frames. Default broad scan = 6 source-window midpoints, max 8. Reuse the contact sheet instead of repeatedly sampling the same range. Finalized uploaded video prefers ffmpeg; blob/image/MG paths use browser or Remotion rendering.",
+      "description": "Inspect SOURCE media as a labeled sheet or individual frames; these coordinates never refer to the composed timeline. Pass assetId for the full pool source, or itemId to constrain sampling to that placed clip’s visible source window (srcInFrame + playbackRate aware). sourceTimesMs, frames, seconds, and fromSeconds/toSeconds are all SOURCE-MEDIA coordinates. With itemId, samples are clamped to its visible source window. Use for source selection/quality inspection; use view_timeline_frames for composed timeline proof. Audio has no frames. Default broad scan = 6 source-window midpoints, max 8. Reuse the contact sheet instead of repeatedly sampling the same range. Finalized uploaded video prefers ffmpeg; blob/image/MG paths use browser or Remotion rendering.",
       "input_schema": {
         "type": "object",
         "properties": {
+          "fps": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 60,
+            "description": "Sample a focused range at this cadence instead of count or exact times. Repeat with fromSeconds=nextStart and the same end for more."
+          },
+          "resolution": {
+            "type": "integer",
+            "minimum": 160,
+            "maximum": 1024,
+            "description": "Long edge of individual frames in pixels (default 640). Sheets use smaller cells."
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "individual",
+              "contact_sheet"
+            ],
+            "description": "Start with a cheap overview sheet. fps, cuts or resolution default to individual images. Up to 8 per page, fewer if large."
+          },
           "assetId": {
             "type": "string",
             "description": "Media-pool asset id (prefix ok)."
