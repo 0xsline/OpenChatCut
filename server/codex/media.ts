@@ -47,6 +47,7 @@ export const mediaTool: CodexAgentToolSpec = {
     end: { type: 'number', minimum: 0, description: 'Exclusive seconds, defaults to end of media.' },
     fps: { type: 'number', minimum: 0.01, maximum: 60, description: 'Explicit cadence, paged. Omit for overview.' },
     resolution: { type: 'integer', minimum: 160, maximum: 1024, description: 'Long edge in pixels, default 640.' },
+    cuts: { type: 'boolean', description: 'Sample the two sides of timeline edits. Omit fps.' },
     modalities: { type: 'array', minItems: 1, maxItems: 2, uniqueItems: true,
       items: { type: 'string', enum: ['frames', 'audio'] }, description: 'Defaults to both. Use ["audio"] for listening only.' },
   } },

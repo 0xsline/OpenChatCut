@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mediaPage, type MediaRequest, type MediaPage } from '../../shared/codex-media.ts';
+import { allTimelineCutTimesSeconds } from '../../src/export/quality.ts';
 import { resolveUploadFile, uploadNameOfSource } from '../media-dir.ts';
 import { extractMediaAudio, extractMediaFrames, type TimedImage } from './media-extract.ts';
 
@@ -46,7 +47,11 @@ async function readTimeline(request: MediaRequest, body: Record<string, unknown>
     const fps = plan.state.fps;
     const limit = Math.min(upperMs, Math.floor(plan.totalFrames * 1000 / fps));
     if (fps < 1 || fps > 240) throw Error('Invalid timeline fps');
-    const page = mediaPage(request, 0, limit);
+    // Sample adjacent frames around visible cuts using the editor QA convention.
+    const cutTimes = request.cuts ? [...new Set(allTimelineCutTimesSeconds(plan.state)
+      .flatMap(t => [Math.round(t * fps) - 1, Math.round(t * fps)])
+      .map(frame => Math.round(frame * 1000 / fps)))] : undefined;
+    const page = mediaPage(request, 0, limit, cutTimes);
     const { startMs, endMs } = page;
     const start = Math.floor(startMs * fps / 1000);
     const end = Math.min(plan.totalFrames, Math.ceil(endMs * fps / 1000));

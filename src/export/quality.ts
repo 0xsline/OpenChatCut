@@ -348,6 +348,11 @@ export function assessExportQuality(
 
 /** Adjacent visual clip boundaries worth inspecting in the final render. */
 export function timelineCutTimesSeconds(state: TimelineQaState, maxCuts = 12): number[] {
+  return allTimelineCutTimesSeconds(state).slice(0, Math.max(1, Math.min(24, Math.round(maxCuts))));
+}
+
+/** Paged inspection needs boundaries beyond the first export QA sheet. */
+export function allTimelineCutTimesSeconds(state: TimelineQaState): number[] {
   const fps = Math.max(1, state.fps);
   const cuts: number[] = [];
   const trackIds = new Set(state.items.map((item) => item.track));
@@ -364,8 +369,7 @@ export function timelineCutTimesSeconds(state: TimelineQaState, maxCuts = 12): n
     }
   }
   return [...new Set(cuts.map((value) => rounded(value, 4)))]
-    .sort((a, b) => a - b)
-    .slice(0, Math.max(1, Math.min(24, Math.round(maxCuts))));
+    .sort((a, b) => a - b);
 }
 
 export function exportQaExpectations(state: TimelineQaState): ExportQaExpectations {

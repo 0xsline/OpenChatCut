@@ -43,6 +43,7 @@ function summary(result: MediaResult) {
   }
   if (request.modalities.includes('frames')) {
     if (result.audioOnly) gaps.push('Audio-only source has no frames.');
+    else if (request.cuts && !page.timesMs.length) gaps.push('No visible cuts in this window.');
     else if (images.length < page.timesMs.length) gaps.push('Some samples were unavailable or fell on the same frame.');
   }
   return {

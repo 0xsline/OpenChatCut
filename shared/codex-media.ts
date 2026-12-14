@@ -12,16 +12,17 @@ export interface MediaRequest {
   fps?: number;
   resolution: number;
   modalities: ('frames' | 'audio')[];
+  cuts?: boolean;
 }
 
 export function parseMediaRequest(args: Record<string, unknown>): MediaRequest {
   const { assetId, itemId, timelineId, start = 0, end, fps, resolution = 640,
-    modalities = ['frames', 'audio'] } = args;
+    modalities = ['frames', 'audio'], cuts = false } = args;
   const validId = (id: unknown): id is string =>
     typeof id === 'string' && !!id.trim() && id.length <= 256;
   if ([assetId, itemId, timelineId].some(id => id !== undefined && !validId(id))
     || (!assetId && !itemId && !timelineId) || (assetId && (itemId || timelineId))
-    || Object.keys(args).some(k => !['assetId', 'itemId', 'timelineId', 'start', 'end', 'fps', 'resolution', 'modalities'].includes(k))) {
+    || Object.keys(args).some(k => !['assetId', 'itemId', 'timelineId', 'start', 'end', 'fps', 'resolution', 'modalities', 'cuts'].includes(k))) {
     throw Error('Use assetId, itemId (optional timelineId), or timelineId="active" for the composed draft. Paths are not accepted.');
   }
   if (typeof start !== 'number' || !Number.isFinite(start) || start < 0
@@ -33,11 +34,12 @@ export function parseMediaRequest(args: Record<string, unknown>): MediaRequest {
     throw Error('Request frames, audio, or both.');
   }
   if (typeof resolution !== 'number' || !Number.isInteger(resolution) || resolution < 160 || resolution > 1024
-    || (fps !== undefined && (typeof fps !== 'number' || !Number.isFinite(fps) || fps < 0.01 || fps > 60))) {
-    throw Error('Use fps 0.01–60 and resolution 160–1024.');
+    || (fps !== undefined && (typeof fps !== 'number' || !Number.isFinite(fps) || fps < 0.01 || fps > 60))
+    || typeof cuts !== 'boolean' || (cuts && (assetId || itemId || fps !== undefined || !modalities.includes('frames')))) {
+    throw Error('Use fps 0.01–60 and resolution 160–1024. cuts requires timeline frames without fps.');
   }
   return { assetId: assetId as string | undefined, itemId: itemId as string | undefined,
-    timelineId: timelineId as string | undefined, start, end, fps, resolution, modalities };
+    timelineId: timelineId as string | undefined, start, end, fps, resolution, modalities, cuts };
 }
 
 export interface MediaPage {
@@ -49,7 +51,7 @@ export interface MediaPage {
 
 // Adapted from the review sampler. An overview spreads the frame budget
 // across the whole interval. Explicit cadence pages instead of dropping frames.
-export function mediaPage(request: MediaRequest, lowerMs: number, upperMs: number): MediaPage {
+export function mediaPage(request: MediaRequest, lowerMs: number, upperMs: number, cutTimesMs?: number[]): MediaPage {
   const { start, end, fps, modalities } = request;
   const startMs = Math.max(lowerMs, Math.round(start * 1000));
   const limit = Math.min(upperMs, end === undefined ? upperMs : Math.round(end * 1000));
@@ -61,7 +63,12 @@ export function mediaPage(request: MediaRequest, lowerMs: number, upperMs: numbe
   let timesMs: number[] = [];
   let continuation: number | undefined;
   if (modalities.includes('frames')) {
-    if (fps) {
+    if (request.cuts) {
+      // The caller supplies the adjacent frame pairs for visible cuts.
+      const times = (cutTimesMs ?? []).filter(t => t >= startMs && t < endMs);
+      if (times.length > MAX_MEDIA_FRAMES) endMs = times[MAX_MEDIA_FRAMES]!;
+      timesMs = times.slice(0, MAX_MEDIA_FRAMES);
+    } else if (fps) {
       // Carry fractional cadence across page boundaries. Round only at decode time.
       const anchor = Math.max(lowerMs / 1000, start);
       const boundary = anchor + MAX_MEDIA_FRAMES / fps;

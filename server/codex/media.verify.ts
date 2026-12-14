@@ -45,6 +45,11 @@ for (const invalid of [{ start: -1 }, { end: 0 }, { fps: 61 }, { fps: NaN }, { r
   assert.throws(() => parseMediaRequest({ assetId: 'clip', ...invalid }));
 }
 assert.throws(() => mediaTarget({ timelineId: 'active' }, new Map([['view_asset_frames', null]])));
+const cuts = Array.from({ length: 12 }, (_, index) => (index + 1) * 100);
+const cutsPage = mediaPage(parseMediaRequest({ timelineId: 'active', cuts: true }), 0, 5000, cuts);
+assert.equal(cutsPage.nextStart, 0.9);
+assert.deepEqual(mediaPage(parseMediaRequest({ timelineId: 'active', cuts: true, start: cutsPage.nextStart }), 0, 5000, cuts).timesMs,
+  [900, 1000, 1100, 1200]);
 const controller = new AbortController();
 const signal = controller.signal;
 const dir = await mkdtemp(join(tmpdir(), 'occ-media-test-'));
@@ -117,9 +122,9 @@ try {
       { id: 'bed', name: 'bed', kind: 'audio', src: '/media/uploads/660.wav', track: 'A1', startFrame: 0, durationInFrames: 60 },
       { id: 'join', name: 'join', kind: 'audio', src: '/media/uploads/880.wav', track: 'A2', startFrame: 30, durationInFrames: 30, volume: 0.5 },
     ] };
-  const mix = await readMedia(parseMediaRequest({ timelineId: 'active', start: 0.5, end: 1.5, fps: 2, resolution: 320 }),
+  const mix = await readMedia(parseMediaRequest({ timelineId: 'active', start: 0.5, end: 1.5, cuts: true, resolution: 320 }),
     { state, upperMs: 2000 }, signal);
-  assert.deepEqual(mix.images.map(image => image.timeMs), [500, 1000]);
+  assert.deepEqual(mix.images.map(image => image.timeMs), [967, 1000]);
   const pcm = Buffer.from(mix.audio!.audioUrl.split(',')[1]!, 'base64');
   assert.equal(pcm.length, 32044);
   function amplitude(hz: number, offset: number) {
@@ -164,4 +169,4 @@ try {
   await disposeServeBundle();
   await rm(dir, { recursive: true, force: true });
 }
-console.log('Codex media: paged sampling, interval alignment, WAV, draft mix, image blocks and one-time delivery passed');
+console.log('Codex media: paged sampling, interval alignment, WAV, draft mix, cut pairs, image blocks and one-time delivery passed');
