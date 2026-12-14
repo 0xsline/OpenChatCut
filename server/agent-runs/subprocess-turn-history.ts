@@ -1,3 +1,4 @@
+import { mediaDisplayName } from '../../shared/codex-media';
 import type { ModelMessage } from 'ai';
 import { codexToolInput } from '../../src/agent/codex/tool-history';
 import type { ServerRunToolRecord } from './run-recovery-contract';
@@ -12,9 +13,10 @@ import type { ServerRunToolRecord } from './run-recovery-contract';
  * tool having been executed in this process.
  */
 export function codexTurnHistoryEntry(record: ServerRunToolRecord): ModelMessage {
+  const name = mediaDisplayName(record.name, record.args);
   const text = [
-    `[tool call: ${record.name}] ${codexToolInput(record.args ?? { argsDigest: record.argsDigest, opSeq: record.opSeq })}`,
-    `[tool result: ${record.name}; success=${record.success}] ${codexToolInput(record.result)}`,
+    `[tool call: ${name}] ${codexToolInput(record.args ?? { argsDigest: record.argsDigest, opSeq: record.opSeq })}`,
+    `[tool result: ${name}; success=${record.success}] ${codexToolInput(record.result)}`,
   ].join('\n');
   return { role: 'assistant', content: text };
 }

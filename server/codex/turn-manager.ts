@@ -1,3 +1,5 @@
+import { canReadMedia, mediaInstructions, mediaTool } from './media.ts';
+import { mediaReply, mediaTarget, openMediaRead } from './media-delivery.ts';
 import { registerCodexTools, type ToolRegistration } from './tool-discovery.ts';
 import type {
   CodexToolResultRequest,
@@ -21,6 +23,7 @@ const ERROR_SUMMARY_LIMIT = 500;
 type StreamSink = (event: CodexTurnStreamEvent) => void;
 
 interface PendingToolCall {
+  media?: ReturnType<typeof openMediaRead>;
   readonly request: CodexServerRequest;
   readonly name: string;
   readonly args: unknown;
@@ -33,6 +36,8 @@ interface TurnSession {
   readonly emit: StreamSink;
   readonly completion: Promise<void>;
   readonly finish: (event: Extract<CodexTurnStreamEvent, { type: 'done' | 'error' }>) => boolean;
+  allowMedia: boolean;
+  readonly mediaAbort: AbortController;
   readonly pendingTools: Map<string, PendingToolCall>;
   threadId: string | null;
   turnId: string | null;
@@ -121,11 +126,11 @@ function validImagePayload(value: unknown): value is Array<{ base64: string }> {
   });
 }
 
-function dynamicToolResult(body: CodexToolResultRequest): Record<string, unknown> {
+function dynamicToolResult(body: CodexToolResultRequest) {
   const shaped = object(body.result);
   if (validImagePayload(shaped?.__images)) {
     const note = typeof shaped?.note === 'string'
-      ? shaped.note.slice(0, 4_000)
+      ? shaped.note.slice(0, 4_000).replace(/[\r\n]+/g, ' ')
       : `${shaped.__images.length} frames rendered`;
     return {
       contentItems: [
@@ -204,6 +209,8 @@ function createSession(request: CodexTurnRequest, client: CodexAppServerClient, 
     namespaces: new Map(),
     emit,
     completion,
+    allowMedia: false,
+    mediaAbort: new AbortController(),
     pendingTools: new Map<string, PendingToolCall>(),
     threadId: null,
     turnId: null,
@@ -213,6 +220,7 @@ function createSession(request: CodexTurnRequest, client: CodexAppServerClient, 
     finish: (event) => {
       if (session.terminal) return false;
       session.terminal = true;
+      session.mediaAbort.abort();
       session.emit(event);
       resolveCompletion();
       return true;
@@ -243,13 +251,22 @@ export class CodexTurnManager {
     signal.addEventListener('abort', onAbort, { once: true });
     let threadStartAttempted = false;
     try {
-      const nativeSearch = request.tools.some((tool) => tool.deferLoading && tool.name !== 'ToolSearch')
-        && await client.supportsToolSearch(request.model, signal);
+      const hasFrames = request.tools.some(tool => tool.name === 'view_asset_frames' || tool.name === 'view_timeline_frames');
+      const deferred = request.tools.some(tool => tool.deferLoading && tool.name !== 'ToolSearch');
+      const [nativeSearch, allowMedia] = await Promise.all([
+        deferred && client.supportsToolSearch(request.model, signal),
+        request.tools.some(tool => tool.name === 'view_asset_frames') && canReadMedia(client, request.model, signal),
+      ]);
       if (session.terminal) return;
-      const registration = registerCodexTools(request.tools, nativeSearch);
+      session.allowMedia = allowMedia;
+      const tools = request.tools.filter(tool => tool.name !== mediaTool.name);
+      if (allowMedia) tools.push(mediaTool);
+      const registration = registerCodexTools(tools, nativeSearch);
       session.namespaces = registration.namespaces;
       threadStartAttempted = true;
-      await this.startTurn(session, request, registration, signal);
+      const system = hasFrames
+        ? [request.system, mediaInstructions(session.allowMedia)].join('\n\n') : request.system;
+      await this.startTurn(session, { ...request, system }, registration, signal);
       await session.completion;
     } catch (error) {
       session.finish({ type: 'error', message: sessionError(error) });
@@ -267,14 +284,19 @@ export class CodexTurnManager {
     const pending = session.pendingTools.get(body.callId);
     if (!pending) return 'unknown-call';
     session.pendingTools.delete(body.callId);
-    if (!pending.request.respond(dynamicToolResult(body))) return 'unknown-call';
+    const media = pending.media?.close();
+    const reply = pending.media && body.success
+      ? session.allowMedia && media ? mediaReply(media)
+        : { success: false, contentItems: [{ type: 'inputText', text: 'Media unavailable. No frames or sound delivered.' }] }
+      : dynamicToolResult(body);
+    if (!pending.request.respond(reply)) return 'unknown-call';
     session.emit({
       type: 'tool-end',
       callId: body.callId,
       name: pending.name,
       args: pending.args,
-      result: body.success ? null : browserFailureSummary(body.result),
-      success: body.success,
+      result: reply.success ? null : browserFailureSummary(body.result),
+      success: reply.success,
     });
     return 'ok';
   }
@@ -298,6 +320,7 @@ export class CodexTurnManager {
     ));
     session.threadId = identifier(object(threadResponse?.thread)?.id);
     if (!session.threadId) throw new Error('Codex did not return a thread id.');
+    if (threadResponse?.model !== request.model) session.allowMedia = false;
     const turnResponse = object(await session.client.request(
       'turn/start',
       turnStartParams(session.threadId, request),
@@ -314,6 +337,10 @@ export class CodexTurnManager {
     const turnId = identifier(params.turnId) ?? identifier(turn?.id);
     if (turnId && !session.turnId) session.turnId = turnId;
     if (turnId && session.turnId !== turnId) return;
+    if (notification.method === 'model/rerouted') {
+      session.allowMedia = false;
+      session.mediaAbort.abort();
+    }
     if (notification.method === 'item/agentMessage/delta' && typeof params.delta === 'string') {
       session.emit({ type: 'text-delta', delta: params.delta });
       return;
@@ -362,9 +389,20 @@ export class CodexTurnManager {
     if (!turnId || session.turnId !== turnId) return false;
     const callId = identifier(request.params.callId);
     const name = identifier(request.params.tool);
-    if (!callId || !name || session.pendingTools.has(callId)
+    const args = request.params.arguments ?? {};
+    let mediaError: string | undefined;
+    let target: ReturnType<typeof mediaTarget> | undefined;
+    if (name === mediaTool.name) {
+      try {
+        if (!session.allowMedia || !object(args)) throw Error('Media unavailable for this model or CLI.');
+        target = mediaTarget(object(args)!, session.namespaces);
+      } catch (error) {
+        mediaError = error instanceof Error ? error.message : 'Invalid media request.';
+      }
+    } else if (object(args)?.codexMediaTicket !== undefined) mediaError = 'Reserved media parameter.';
+    if (mediaError || !callId || !name || session.pendingTools.has(callId)
       || session.namespaces.get(name) !== (request.params.namespace ?? null)) {
-      const message = 'This OpenChatCut tool call is unavailable. It was not part of this request (stale tool list, duplicate call, or malformed id). Tell the user to open the project and retry; if it persists, start a new run.'
+      const message = mediaError ?? 'This OpenChatCut tool call is unavailable. It was not part of this request (stale tool list, duplicate call, or malformed id). Tell the user to open the project and retry; if it persists, start a new run.'
       session.rejectedToolCalls += 1;
       session.emit({
         type: 'tool-end',
@@ -380,9 +418,13 @@ export class CodexTurnManager {
       });
       return true;
     }
-    const args = request.params.arguments ?? {};
-    session.pendingTools.set(callId, { request, name, args });
-    session.emit({ type: 'tool-start', callId, name, args });
+    // Reuse the editor's existing read-only dispatcher, ownership and recovery
+    // checks. Only the Codex thread sees the extra view_media function.
+    const media = target && openMediaRead(target.request, session.mediaAbort.signal);
+    const tool = target?.name ?? name;
+    const input = media ? { ...object(args), codexMediaTicket: media.key } : args;
+    session.pendingTools.set(callId, { request, name: tool, args: input, media });
+    session.emit({ type: 'tool-start', callId, name: tool, args: input });
     return true;
   }
 

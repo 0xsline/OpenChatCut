@@ -1,3 +1,4 @@
+import { codexMediaEnabled } from '../../../shared/model-capabilities';
 // Provider configuration page, field rendering, and connection tests.
 import { useState } from 'react';
 import { theme, themeAlpha } from '../../theme';
@@ -136,6 +137,13 @@ function CodexVendorPane({ page, hint, ctx }: {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: page.note ? 9 : 0 }}>
           {page.fields.map((field) => <FieldRow key={field.name} field={field} ctx={ctx} />)}
         </div>
+        {capabilityModelId && status?.account?.type === 'chatgpt' && !ctx.codex.modelBusy && (
+          <div style={{ ...pageNote, marginTop: 8 }}>
+            {codexMediaEnabled(capabilityModelId, selected?.supportsToolAudio, capabilityOverridesValue(ctx))
+              ? t('可查看素材和听取原声。每次按需向 Codex 发送最多 8 张画面和 12 秒音频。')
+              : t('当前无法同时查看画面和听取音频。')}
+          </div>
+        )}
         {capabilityModelId && (
           <ModelCapabilityEditor backend="codex" provider="openai" codexImageInput={selected?.supportsImages}
             modelId={capabilityModelId}

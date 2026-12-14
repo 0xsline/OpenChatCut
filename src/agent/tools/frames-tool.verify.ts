@@ -1,7 +1,8 @@
 // Runnable check: `npx tsx src/agent/tools/frames-tool.verify.ts`.
 import assert from 'node:assert/strict';
 import { sourceWindowForTimelineRange } from '../../editor/sourceLimit';
-import { constrainSourceFrameArgs, explicitSourceTimesMs, renderStillBudgetMs } from './frames-tool';
+import type { AgentContext } from '../context';
+import { execFramesTool, constrainSourceFrameArgs, explicitSourceTimesMs, renderStillBudgetMs } from './frames-tool';
 import { FRAMES_TOOL_SCHEMAS } from './schemas/frames-tool';
 
 const window = sourceWindowForTimelineRange(
@@ -43,3 +44,36 @@ assert.ok(renderStillBudgetMs(8) > renderStillBudgetMs(1), 'more frames get more
 assert.equal(renderStillBudgetMs(100), 240_000, 'the budget is capped');
 
 console.log('frames-tool.verify: explicit coordinate spaces and visible source-window clamping ok');
+
+const clip = { id: 'placed', src: '/media/uploads/test.mp4', srcInFrame: 30, durationInFrames: 45, playbackRate: 2 };
+const timeline = { id: 't1', name: 'draft', fps: 30, items: [clip] };
+const ctx = {
+  getDoc: () => ({ timelines: [timeline], assets: [
+    { id: 'asset', name: 'video', kind: 'video', src: clip.src, durationInFrames: 300 },
+    { id: 'music', name: 'audio', kind: 'audio', src: '/media/uploads/song.wav', durationInFrames: 300 },
+    { id: 'remote', name: 'external', kind: 'video', src: 'https://example.org/remote.mp4', durationInFrames: 300 },
+  ] }),
+  getState: () => timeline,
+} as unknown as AgentContext;
+
+const originalFetch = globalThis.fetch;
+const posts: Record<string, unknown>[] = [];
+globalThis.fetch = async (url, init) => {
+  assert.equal(url, '/api/codex/media');
+  posts.push(JSON.parse(String(init?.body)));
+  return Response.json({ audioDurationSeconds: 3 });
+};
+try {
+  const listen = async (args: Record<string, unknown>) => await execFramesTool('view_asset_frames',
+    { codexMediaTicket: 'one-call', ...args }, ctx) as Record<string, unknown>;
+  await listen({ itemId: 'placed', src: '/media/uploads/unrelated.wav' });
+  assert.deepEqual(posts[0], { key: 'one-call', src: clip.src, kind: 'video', lowerMs: 1000, upperMs: 4000 });
+  await listen({ assetId: 'music' });
+  assert.deepEqual(posts[1], { key: 'one-call', src: '/media/uploads/song.wav', kind: 'audio', lowerMs: 0, upperMs: 10000 });
+  assert.ok((await listen({ assetId: 'remote' })).error);
+  assert.ok((await listen({ assetId: 'music', itemId: 'placed' })).error);
+  assert.ok((await listen({ assetId: 'music', codexMediaTicket: undefined })).error);
+  assert.equal(posts.length, 2);
+} finally {
+  globalThis.fetch = originalFetch;
+}

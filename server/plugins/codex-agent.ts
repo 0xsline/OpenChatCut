@@ -1,3 +1,5 @@
+import { prepareMediaRead } from '../codex/media-delivery.ts';
+import { bindRequestAbort } from './export-http.ts';
 import { codexMediaCapabilities } from '../codex/media.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
@@ -421,6 +423,17 @@ async function handleCodexRequest(req: IncomingMessage, res: ServerResponse): Pr
     const { client } = await requireClient();
     await client.logout();
     return sendJson(res, 200, { ok: true });
+  }
+  if (path === '/media' && req.method === 'POST') {
+    const abort = bindRequestAbort(req, res);
+    try {
+      const body = await readJson(req, TOOL_RESULT_BODY_LIMIT);
+      return sendJson(res, 200, await prepareMediaRead(body, abort.controller.signal));
+    } catch {
+      return sendJson(res, 400, { error: 'Media read failed or expired. Check the interval and local files.' });
+    } finally {
+      abort.dispose();
+    }
   }
   if (path === '/turn' && req.method === 'POST') return streamTurn(req, res, await readJson(req));
   if (path === '/tool-result' && req.method === 'POST') {

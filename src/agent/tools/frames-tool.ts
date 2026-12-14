@@ -1,3 +1,4 @@
+import { prepareCodexMedia } from './media-read';
 export { FRAMES_TOOL_SCHEMAS, FRAMES_TOOL_NAMES } from './schemas/frames-tool';
 import type { AgentContext } from '../context';
 import type { MediaAsset, ProjectDoc, Timeline, TimelineItem, TimelineState, TrackId } from '../../editor/types';
@@ -26,6 +27,14 @@ type Args = Record<string, unknown>;
 /** Default sample count for a broad media scan. */
 const DEFAULT_ASSET_SCAN = 6;
 const DEFAULT_TIMELINE_SCAN = 4;
+
+function inspectionTimeline(ctx: AgentContext, args: Args): Timeline {
+  const id = typeof args.timelineId === 'string' ? args.timelineId : undefined;
+  if (args.codexMediaTicket && id === 'active') return resolveTimeline(ctx);
+  const resolved = resolveTimeline(ctx, id);
+  return args.codexMediaTicket && id && resolved.id === ctx.getDoc().activeTimelineId
+    ? resolveTimeline(ctx) : resolved;
+}
 
 /** Normalize explicit source coordinates once so every renderer honors the same cap. */
 export function explicitSourceTimesMs(args: Args, fps: number): number[] | undefined {
@@ -92,7 +101,7 @@ function resolveAssetFrameTarget(args: Args, ctx: AgentContext): AssetFrameTarge
   const doc = ctx.getDoc();
   let base: Timeline;
   try {
-    base = resolveTimeline(ctx, typeof args.timelineId === 'string' ? args.timelineId : undefined);
+    base = inspectionTimeline(ctx, args);
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };
   }
@@ -366,6 +375,14 @@ async function viewAssetFrames(args: Args, ctx: AgentContext): Promise<unknown> 
   const target = resolveAssetFrameTarget(args, ctx);
   if ('error' in target) return target;
   const { asset, item, base, sourceWindow } = target;
+  if (typeof args.codexMediaTicket === 'string') {
+    if ((asset.kind !== 'video' && asset.kind !== 'audio') || !asset.src?.startsWith('/media/uploads/')) {
+      return { error: 'Use a local uploaded video or audio asset.' };
+    }
+    const fps = base.fps || 30;
+    return prepareCodexMedia(args.codexMediaTicket, asset.name, { src: asset.src, kind: asset.kind,
+      lowerMs: Math.ceil(sourceWindow.startFrame * 1000 / fps), upperMs: Math.floor(sourceWindow.endFrame * 1000 / fps) });
+  }
   if (asset.kind === 'audio') {
     return { error: `asset "${asset.name}" is audio — it has no frames to render` };
   }
