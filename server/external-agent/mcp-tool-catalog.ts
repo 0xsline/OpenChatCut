@@ -9,6 +9,7 @@ import {
   mcpToolListDigest,
   projectMcpToolExposure,
 } from './mcp-tool-exposure.ts';
+import { mcpTaskToolExecution } from './mcp-tasks.ts';
 import type { McpSession } from './mcp.ts';
 
 /** The tool catalog a transport session advertises, split out of mcp.ts
@@ -28,18 +29,22 @@ export function fullMcpTools(session?: McpSession): Tool[] {
     : hasConnectedBrowser || session?.binding
       ? browserTools
       : offlineExternalToolSchemas();
-  const editorTools = catalog.filter((tool) => MCP_CONTROL_TOOL_NAMES[tool.name] !== true).map((tool): Tool => ({
-    name: tool.name,
-    description: tool.description,
-    annotations: tool.annotations,
-    inputSchema: {
-      ...tool.input_schema,
-      properties: {
-        ...tool.input_schema.properties,
-        editorProjectId: PROJECT_SELECTOR,
+  const editorTools = catalog.filter((tool) => MCP_CONTROL_TOOL_NAMES[tool.name] !== true).map((tool): Tool => {
+    const execution = mcpTaskToolExecution(tool.name);
+    return {
+      name: tool.name,
+      description: tool.description,
+      annotations: tool.annotations,
+      inputSchema: {
+        ...tool.input_schema,
+        properties: {
+          ...tool.input_schema.properties,
+          editorProjectId: PROJECT_SELECTOR,
+        },
       },
-    },
-  }));
+      ...(execution ? { execution } : {}),
+    };
+  });
   return [...MCP_CONTROL_TOOLS, ...editorTools];
 }
 

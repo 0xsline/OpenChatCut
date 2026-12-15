@@ -32,6 +32,34 @@ function contextFor(projectId: string, getState: AgentContext['getState']): Agen
 }
 
 const emptyState = { assets: [], items: [], fps: 30 } as never;
+const editKeyState = {
+  fps: 25,
+  assets: [{
+    id: 'source-asset', name: 'Source master', kind: 'video',
+    src: '/media/uploads/source.mp4', durationInFrames: 600,
+  }],
+  items: [{
+    id: 'source-clip', name: 'Source clip', kind: 'video',
+    src: '/media/uploads/source.mp4', startFrame: 0, durationInFrames: 100,
+    srcInFrame: 0, playbackRate: 1,
+  }],
+} as never;
+const editKeyContext = contextFor('project-edit-idempotency', () => editKeyState);
+const editKeyBase = {
+  model: 'fal', mode: 'edit', falModel: 'kling-o3-edit-standard',
+  prompt: 'Make the coat red', sourceAssetId: 'source-asset',
+  sourceStartSeconds: 1, sourceDurationSeconds: 4,
+};
+assert.notEqual(
+  generationIdempotencyKey('submit_video', editKeyBase, editKeyContext),
+  generationIdempotencyKey('submit_video', { ...editKeyBase, sourceStartSeconds: 2 }, editKeyContext),
+  'edit source ranges must participate in the generation idempotency key',
+);
+assert.notEqual(
+  generationIdempotencyKey('submit_video', editKeyBase, editKeyContext),
+  generationIdempotencyKey('submit_video', { ...editKeyBase, sourceClipId: 'source-clip', sourceAssetId: undefined }, editKeyContext),
+  'asset and clip edit sources must produce distinct idempotency keys',
+);
 const context = contextFor('project-retry', () => emptyState);
 const originalFetch = globalThis.fetch;
 let providerCalls = 0;

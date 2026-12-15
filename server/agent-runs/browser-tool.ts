@@ -10,6 +10,7 @@ import {
 } from '../../src/agent/toolFailure';
 import { toolExecutionMode } from '../../src/agent/tools/execution-modes';
 import { recordAcceptedTool, type AcceptanceLoopState } from './acceptance-loop';
+import type { RalphLoopState } from '../../shared/agent-ralph';
 import { assertCanonicalToolInvocation } from './tool-policy';
 import {
   digestToolArgs,
@@ -25,6 +26,8 @@ export interface ActivationState {
   /** Records tool outcomes for the run; it never decides the terminal status (see turnDisposition). */
   toolFailures: ToolFailureTracker;
   acceptance: AcceptanceLoopState;
+  /** Server-owned Ralph loop state; absent on legacy activation fixtures. */
+  ralph?: RalphLoopState;
   repeatGuardNote?: string;
   lastSuccessfulPureTool?: { name: string; argsDigest: string; result: unknown };
 }

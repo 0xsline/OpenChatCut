@@ -95,6 +95,14 @@ export interface OfflineProjectCommitInput {
   expectedRevision: string;
   doc: ProjectDoc;
   ownership: ProjectEditOwnershipClaim;
+  /**
+   * Called under the store lock when the stored project revision no longer
+   * matches expectedRevision. Return the merged document to commit, or null to
+   * refuse the write as stale. Merging here (rather than only before the call)
+   * closes the window between validation and commit while still refusing
+   * genuinely conflicting edits.
+   */
+  reconcileLiveDoc?: (liveDoc: ProjectDoc) => ProjectDoc | null;
   canCommit: () => boolean;
 }
 
@@ -235,7 +243,20 @@ async function attemptCommit(input: CommitAttemptInput): Promise<OfflineProjectC
     return await withSerializedProjectStore<OfflineProjectCommitResult>(async (store) => {
       const project = await store.readEntry(projectKey);
       const before = project.found ? normalizedProject(project.value) : null;
-      if (!before || revisionOf(before) !== input.expectedRevision) return { status: 'stale' };
+      if (!before) return { status: 'stale' };
+      let commitDoc = input.normalizedDoc;
+      if (revisionOf(before) !== input.expectedRevision) {
+        if (!input.reconcileLiveDoc) return { status: 'stale' };
+        let reconciled: ProjectDoc | null;
+        try {
+          reconciled = input.reconcileLiveDoc(before);
+        } catch {
+          reconciled = null;
+        }
+        const normalizedReconciled = reconciled ? normalizedProject(reconciled) : null;
+        if (!normalizedReconciled) return { status: 'stale' };
+        commitDoc = normalizedReconciled;
+      }
       const currentMetadata = {
         projects: await store.readEntry('projects'),
         versions: await store.readEntry(versionsKey),
@@ -248,12 +269,12 @@ async function attemptCommit(input: CommitAttemptInput): Promise<OfflineProjectC
         return { status: 'browser-takeover' };
       }
       const now = Date.now();
-      const nextRevision = revisionOf(input.normalizedDoc);
+      const nextRevision = revisionOf(commitDoc);
       const versions = automaticVersionEntries(currentMetadata.versions.value, before, now);
       const changes = {
         [versionsKey]: versions.entries,
         projects: updatedProjectIndex(currentMetadata.projects.value, input.projectId, now),
-        [projectKey]: input.normalizedDoc,
+        [projectKey]: commitDoc,
         [ownershipKey]: renewedProjectEditOwnership(input.ownership, nextRevision, now),
       };
       const originals = {

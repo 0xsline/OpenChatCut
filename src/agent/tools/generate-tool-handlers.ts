@@ -248,7 +248,22 @@ const submitVideoHandler: Handler = async (args, ctx) => {
     throw error;
   }
   await trackSubmission(ctx, submission, label, 'submit_video', submitArgs, input.model);
-  return { ok: true, model: input.model, ...submission, next: `Call track_progress with target=generation and jobIds=${submission.jobId}.` };
+  const edit = input.mode === 'edit' ? submission.edit : undefined;
+  return {
+    ok: true,
+    model: input.model,
+    ...submission,
+    next: `Call track_progress with target=generation and jobIds=${submission.jobId}.`,
+    ...(edit ? {
+      candidateTake: true,
+      sourceUnchanged: true,
+      resultKind: 'candidate-take',
+      edit,
+      howToUse: edit.sourceClipId
+        ? `The result is a new media-pool candidate take; the source asset and clip stay unchanged. After track_progress completes, replace the original clip with edit_item({ updates: [{ type: "video", itemId: "${edit.sourceClipId}", assetId: "<outputAssetId>" }] }).`
+        : 'The result is a new media-pool candidate take; the source asset and clip stay unchanged. After track_progress completes, add it with edit_item({ adds: [{ type: "video", assetId: "<outputAssetId>", track: "V1", fromFrame: 0 }] }), or use it to replace an existing clip with edit_item({ updates: [{ type: "video", itemId: "<clipId>", assetId: "<outputAssetId>" }] }).',
+    } : {}),
+  };
 };
 
 async function trackProgressHandler(args: GenerateArgs, ctx: AgentContext): Promise<unknown> {
@@ -266,7 +281,12 @@ async function trackProgressHandler(args: GenerateArgs, ctx: AgentContext): Prom
   result.completedAssets.forEach((asset) => addAsset(ctx, asset));
   return {
     ok: true, target: 'generation', action, reports: result.reports,
-    addedAssets: result.completedAssets.map((asset) => ({ assetId: asset.id, name: asset.name, src: asset.src, kind: asset.kind })),
+    addedAssets: result.completedAssets.map((asset) => ({
+      assetId: asset.id, name: asset.name, src: asset.src, kind: asset.kind,
+      ...(asset.props?.openchatcutDerivedFrom && typeof asset.props.openchatcutDerivedFrom === 'object'
+        ? { derivedFrom: asset.props.openchatcutDerivedFrom }
+        : {}),
+    })),
     addedTo: result.completedAssets.length ? 'media-pool' : undefined,
   };
 }

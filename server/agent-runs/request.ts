@@ -7,6 +7,12 @@ import {
   MAX_TURN_TIMEOUT_MINUTES,
   type AgentCacheMode,
 } from '../../src/agent/settings/agentSettings';
+import {
+  DEFAULT_RALPH_ITERATIONS,
+  MAX_RALPH_ITERATIONS,
+  MIN_RALPH_ITERATIONS,
+  normalizeRalphIterations,
+} from '../../shared/agent-ralph';
 
 const MAX_BODY_BYTES = 1024 * 1024;
 const MAX_MESSAGES = 64;
@@ -37,6 +43,8 @@ export interface ValidatedCreateInput {
   readonly maxOutputTokens: number;
   readonly autonomousAcceptance: boolean;
   readonly maxAcceptanceIterations: number;
+  readonly ralphLoop: boolean;
+  readonly ralphMaxIterations: number;
 }
 
 export function requestHeader(req: IncomingMessage, name: string): string | null {
@@ -157,6 +165,20 @@ function validatedAcceptance(body: Record<string, unknown>): {
   }
   return { autonomousAcceptance: body.autonomousAcceptance === true, maxAcceptanceIterations: value };
 }
+function validatedRalph(body: Record<string, unknown>): {
+  ralphLoop: boolean;
+  ralphMaxIterations: number;
+} {
+  if (body.ralphLoop !== undefined && typeof body.ralphLoop !== 'boolean') {
+    throw new Error('ralphLoop must be a boolean');
+  }
+  const value = body.ralphMaxIterations ?? DEFAULT_RALPH_ITERATIONS;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)
+    || value < MIN_RALPH_ITERATIONS || value > MAX_RALPH_ITERATIONS) {
+    throw new Error(`ralphMaxIterations must be an integer between ${MIN_RALPH_ITERATIONS} and ${MAX_RALPH_ITERATIONS}`);
+  }
+  return { ralphLoop: body.ralphLoop === true, ralphMaxIterations: normalizeRalphIterations(value) };
+}
 function validatedOptionalIdentifier(
   value: unknown,
   field: 'model' | 'externalSessionId',
@@ -183,6 +205,7 @@ export function validateCreateInput(body: Record<string, unknown>): ValidatedCre
   const cacheMode = validatedCacheMode(body.cacheMode);
   const maxOutputTokens = validatedMaxOutputTokens(body.maxOutputTokens);
   const acceptance = validatedAcceptance(body);
+  const ralph = validatedRalph(body);
   const minutes = body.turnTimeoutMinutes;
   if (minutes !== undefined && !isTurnTimeoutMinutes(minutes)) {
     throw new Error(`turnTimeoutMinutes must be an integer between 1 and ${MAX_TURN_TIMEOUT_MINUTES}`);
@@ -220,6 +243,7 @@ export function validateCreateInput(body: Record<string, unknown>): ValidatedCre
     cacheMode,
     maxOutputTokens,
     ...acceptance,
+    ...ralph,
     ...(instructions ? { instructions } : {}),
   };
 }

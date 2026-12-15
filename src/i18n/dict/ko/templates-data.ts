@@ -309,4 +309,6 @@ export default {
   'sports': '스포츠',
   'suspense': '서스펜스',
   'background': '배경 음악',
+  // Built-in 3D motion-graphics starter (English key)
+  '3D Bar Chart - Orbit': '3D 막대그래프 - 궤도',
 } as Record<string, string>;

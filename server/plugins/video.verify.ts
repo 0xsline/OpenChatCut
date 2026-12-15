@@ -12,8 +12,9 @@ import {
   agnesVideoRetrieveUrl,
   expectedVideoResultCount,
   hailuoApiResolution, klingPrompt, seedanceApiResolution, seedanceRequestBody,
-  validateVideoRequest,
+  validateVideoRequest, videoEditAssetProps,
 } from './video.ts';
+import { validateSavedVideoRequest } from './video-validation.ts';
 
 assert.equal(hailuoApiResolution(undefined), '768P');
 assert.equal(hailuoApiResolution('720p'), '768P');
@@ -431,6 +432,137 @@ assert.throws(
     firstFramePath: '/media/uploads/a.jpg', refImagePaths: ['/media/uploads/b.jpg'],
   }),
   /cannot be combined with refImages/,
+);
+
+// Generative video edit (Fal video-to-video): explicit model table, single source
+// slice validation, and non-destructive provenance.
+const editSourceRef = {
+  kind: 'timeline-slice', role: 'reference-video', assetId: 'asset-edit', itemId: 'clip-edit',
+  path: '/media/uploads/source.mp4', srcInFrame: 30, srcOutFrame: 120, playbackRate: 1,
+  timelineDurationInFrames: 90, fps: 30,
+};
+const edit = validateVideoRequest({
+  model: 'fal', mode: 'edit', falModel: 'kling-o3-edit-standard',
+  prompt: 'Make the coat red; keep @Video1 motion',
+  refVideoPaths: ['/media/uploads/source.mp4'],
+  generationReferences: [editSourceRef],
+  sourceAssetId: 'asset-edit', sourceClipId: 'clip-edit',
+});
+assert.deepEqual(edit.editSource, {
+  assetId: 'asset-edit', clipId: 'clip-edit', startSeconds: 1, endSeconds: 4,
+});
+assert.deepEqual(
+  validateSavedVideoRequest({ ...edit, durationSpecified: false, ratioSpecified: false }).editSource,
+  edit.editSource,
+  'resuming a persisted edit job must restore the same source range',
+);
+assert.deepEqual(videoEditAssetProps(edit), {
+  openchatcutDerivedFrom: {
+    kind: 'video-edit',
+    provider: 'fal',
+    model: 'kling-o3-edit-standard',
+    endpoint: 'fal-ai/kling-video/o3/standard/video-to-video/edit',
+    prompt: 'Make the coat red; keep @Video1 motion',
+    sourceAssetId: 'asset-edit',
+    sourceClipId: 'clip-edit',
+    sourceStartSeconds: 1,
+    sourceEndSeconds: 4,
+  },
+});
+const wanEdit = validateVideoRequest({
+  model: 'fal', mode: 'edit', falModel: 'wan-2.7-edit',
+  prompt: 'Turn the scene into a watercolor painting',
+  refVideoPaths: ['/media/uploads/source.mp4'],
+  refImagePaths: ['/media/uploads/style.jpg'],
+  keepAudio: true,
+  generationReferences: [{
+    kind: 'timeline-slice', role: 'reference-video', assetId: 'asset-wan',
+    path: '/media/uploads/source.mp4', srcInFrame: 0, srcOutFrame: 60, playbackRate: 1,
+    timelineDurationInFrames: 60, fps: 30,
+  }],
+});
+assert.deepEqual(wanEdit.editSource, {
+  assetId: 'asset-wan', startSeconds: 0, endSeconds: 2,
+});
+assert.deepEqual(videoEditAssetProps(wanEdit), {
+  openchatcutDerivedFrom: {
+    kind: 'video-edit',
+    provider: 'fal',
+    model: 'wan-2.7-edit',
+    endpoint: 'fal-ai/wan/v2.7/edit-video',
+    prompt: 'Turn the scene into a watercolor painting',
+    sourceAssetId: 'asset-wan',
+    sourceStartSeconds: 0,
+    sourceEndSeconds: 2,
+    keepAudio: true,
+  },
+});
+assert.throws(
+  () => validateVideoRequest({ model: 'seedance2', mode: 'edit', prompt: 'x' }),
+  /does not support generative video edit mode/,
+);
+assert.throws(
+  () => validateVideoRequest({ model: 'fal', mode: 'edit', falModel: 'seedance-2.5', prompt: 'x', refVideoPaths: ['v'] }),
+  /does not support generative video edit/,
+);
+assert.throws(
+  () => validateVideoRequest({ model: 'fal', mode: 'edit', falModel: 'kling-o3-edit-standard', prompt: 'x' }),
+  /requires exactly one source video/,
+);
+assert.throws(
+  () => validateVideoRequest({
+    model: 'fal', mode: 'edit', falModel: 'kling-o3-edit-standard', prompt: 'x',
+    refVideoPaths: ['v'], refImagePaths: ['1', '2', '3', '4', '5'],
+  }),
+  /at most 4 reference images/,
+);
+assert.throws(
+  () => validateVideoRequest({
+    model: 'fal', mode: 'edit', falModel: 'kling-o3-edit-standard', prompt: 'x',
+    refVideoPaths: ['v'], refAudioPaths: ['a'],
+  }),
+  /does not accept refAudios/,
+);
+assert.throws(
+  () => validateVideoRequest({
+    model: 'fal', mode: 'edit', falModel: 'kling-o3-edit-standard', prompt: 'x',
+    refVideoPaths: ['v'], durationSeconds: 5,
+  }),
+  /instead of durationSeconds/,
+);
+assert.throws(
+  () => validateVideoRequest({
+    model: 'fal', mode: 'edit', falModel: 'kling-o3-edit-standard',
+    prompt: 'x'.repeat(2501), refVideoPaths: ['v'],
+  }),
+  /at most 2500 characters/,
+);
+assert.throws(
+  () => validateVideoRequest({
+    model: 'fal', mode: 'edit', falModel: 'kling-o3-edit-standard', prompt: 'x',
+    refVideoPaths: ['v'],
+    generationReferences: [{ ...editSourceRef, srcInFrame: 0, srcOutFrame: 600 }],
+  }),
+  /up to 15\.05s/,
+);
+assert.throws(
+  () => validateVideoRequest({
+    model: 'fal', mode: 'edit', falModel: 'kling-o3-edit-standard', prompt: 'x',
+    refVideoPaths: ['v'],
+    generationReferences: [{ ...editSourceRef, srcInFrame: 0, srcOutFrame: 60 }],
+  }),
+  /at least 3s/,
+);
+assert.throws(
+  () => validateVideoRequest({
+    model: 'fal', mode: 'edit', falModel: 'wan-2.7-edit', prompt: 'x',
+    refVideoPaths: ['v'], refImagePaths: ['1', '2'],
+  }),
+  /at most 1 reference image/,
+);
+assert.throws(
+  () => validateVideoRequest({ model: 'fal', falModel: 'wan-2.7-edit', prompt: 'x' }),
+  /edit-only Fal model/,
 );
 
 console.log('video.check: ok (seedance 480p + kling base/feature + hailuo + gemini-omni)');

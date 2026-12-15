@@ -28,12 +28,14 @@ Any time the user wants to generate a video clip — text-to-video, image-to-vid
 
 **IMPORTANT:** Before generating, READ the chosen model's reference for capabilities, input channels, modes, prompt structure, and model-specific behavior. Never invent params the reference forbids.
 
+For a generative local edit (video-to-video), read [references/video-edit.md](references/video-edit.md). It uses Fal edit-only models, not the saved generation model.
+
 ## Model Selection
 
 Respect **configured vendors** from the capabilities prompt (only call a model whose key is on).
 
 1. **User named a vendor** ("用海螺", "MiniMax", "Kling", "Seedance") → that `model`, if configured.
-2. If Fal.ai is selected or requested, use `model: "fal"` and the requested `falModel` or saved Fal default from capabilities. Ask if no Fal model is selected. Read the Fal catalog constraints in the tool schema; the native-provider limits below do not apply.
+2. If Fal.ai is selected or requested, use `model: "fal"` and the requested `falModel` or saved Fal default from capabilities. For a generative edit, use `mode: "edit"` and an explicit edit-only `falModel` (see [references/video-edit.md](references/video-edit.md)); the saved generation default does not apply. Ask if no Fal model is selected. Read the Fal catalog constraints in the tool schema; the native-provider limits below do not apply.
 3. Else **default `seedance2`** when Seedance is configured.
 4. Else if only Kling is on → `kling`. Else if only MiniMax is on → `hailuo`. Else if only xAI is on → `grok-imagine-video`. Else if only Gemini Omni is on → `gemini-omni`. Else if only OFox is on → `ofox`. Else if only Agnes is on → `agnes-video`.
 5. Switch away from default when:
@@ -62,9 +64,29 @@ Briefly tell the user what you will generate before submitting.
 | `firstFrame` | project image asset ref | optional |
 | `lastFrame` | project image asset ref | seedance / kling / hailuo (requires firstFrame; not with multi-ref on seedance) |
 | `refImages` / `refVideos` / `refAudios` | asset refs | seedance full; kling: images + **1** feature video (no audio); hailuo: none (frames / S2V subject) |
-| `mode` / `shotType` / `multiPrompts` | Kling multi-shot | kling only |
+| `mode` / `shotType` / `multiPrompts` | `std` / `pro` / `edit` | kling std/pro; **Fal edit uses `mode:"edit"`** |
+| `sourceAssetId` / `sourceClipId` | project video asset or timeline clip | Fal edit mode only; mutually exclusive |
+| `sourceStartSeconds` / `sourceEndSeconds` / `sourceDurationSeconds` | source-clock seconds | Fal edit mode only; default to the clip window or whole asset |
+| `keepAudio` | boolean | Fal edit mode only; `true` preserves source audio |
 
 Model-specific params — see the model's reference.
+
+## Generative Local Edit (改片)
+
+For a targeted content change to an existing video, use `submit_video` with `model: "fal"`, `mode: "edit"`, and an explicit edit model:
+
+- `kling-o3-edit-standard` / `kling-o3-edit-pro`: 3–15.05s source, up to 4 reference images, prompt ≤2500.
+- `wan-2.7-edit`: 2–10s source, one reference image, 720p/1080p output.
+
+Provide `sourceAssetId` OR `sourceClipId`, a prompt describing the change, and optional source-clock range fields. Ranges longer than the model maximum are automatically shortened (the response reports `edit.clamped: true`); out-of-bounds or too-short ranges fail before submission. Edit mode rejects `durationSeconds`, `ratio`, `resolution`, `firstFrame`, `lastFrame`, `refVideos`, and `refAudios`. See [references/video-edit.md](references/video-edit.md) for exact fields and limits.
+
+The response is a **candidate take**: the result becomes a new media-pool asset, and the source asset/clip stays unchanged. Wait with `track_progress`, review the new asset, then replace the clip only if the user wants it:
+
+```ts
+edit_item({
+  updates: [{ type: "video", itemId: "<sourceClipId>", assetId: "<outputAssetId>" }],
+});
+```
 
 ## Input Resolution
 
@@ -145,6 +167,7 @@ When the user wants a next clip, a revision, or a continuation:
 - **If it's the next shot in a multi-shot sequence** — reuse the established anchor (see §Visual consistency across shots below for principles, model ref for flag-level details).
 - **If the user's feedback is ambiguous** ("it doesn't feel right") — ask what specifically to change before regenerating.
 - **If the same text-prompt adjustment has failed twice** — stop adjusting text. Switch to reference images, or switch to edit mode where the model supports it (see model ref).
+- **If the user wants a local change to an existing clip** — use `model: "fal"`, `mode: "edit"`, and an edit-only `falModel` per [references/video-edit.md](references/video-edit.md); do not auto-replace the timeline.
 - Each new generation restarts the loop at Step 1 — realign if scope shifted.
 
 ## Visual consistency across shots
@@ -237,6 +260,18 @@ submit_video({
   durationSeconds: 6,
   resolution: "720p",
   name: "Coffee steam morning",
+});
+
+// Generative local edit of one timeline clip — result is a new candidate take
+submit_video({
+  model: "fal",
+  mode: "edit",
+  falModel: "kling-o3-edit-standard",
+  prompt: "Change the jacket in @Video1 to red leather; keep the camera and motion.",
+  sourceClipId: "clip-123",
+  sourceDurationSeconds: 4,
+  keepAudio: true,
+  name: "Red jacket take",
 });
 ```
 

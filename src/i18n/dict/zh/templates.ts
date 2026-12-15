@@ -1,5 +1,6 @@
 // ZH data dictionary (reverse: English data name → Chinese display). Data files are exempt from the upper limit of row count.
 export default {
+  '3D Bar Chart - Orbit': '3D 柱状图 · 环绕视角',
   'Bar Chart - Annual Sales': '柱状图 · 年度销售',
   'Bar Chart - Category Sales': '柱状图 · 品类销售',
   'Bar Chart - Department Headcount': '柱状图 · 部门人数',

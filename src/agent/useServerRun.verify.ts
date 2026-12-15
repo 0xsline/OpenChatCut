@@ -69,6 +69,8 @@ assert.notEqual(askPayload.references, references, 'payload snapshots references
 assert.equal(askPayload.externalSessionId, sessionId, 'retries and reconnects retain the external session identity');
 assert.equal(askPayload.autonomousAcceptance, false, 'old callers retain the previous completion behavior');
 assert.equal(askPayload.maxAcceptanceIterations, 3);
+assert.equal(askPayload.ralphLoop, false, 'Ralph loop defaults off in the server-run payload');
+assert.equal(askPayload.ralphMaxIterations, 20);
 assert.ok(!('turnTimeoutMinutes' in askPayload), 'omitted deadlines keep old payloads unchanged');
 
 {
@@ -151,6 +153,8 @@ const contextualPayload = buildServerRunPayload(
     cacheMode: 'long',
     autonomousAcceptance: true,
     maxAcceptanceIterations: 5,
+    ralphLoop: true,
+    ralphMaxIterations: 7,
     maxOutputTokens: 64_000,
     openAiApiMode: 'chat',
     externalSessionId: sessionId,
@@ -168,6 +172,8 @@ assert.equal(contextualPayload.openAiApiMode, 'chat');
 assert.equal(contextualPayload.cacheMode, 'long');
 assert.equal(contextualPayload.autonomousAcceptance, true);
 assert.equal(contextualPayload.maxAcceptanceIterations, 5);
+assert.equal(contextualPayload.ralphLoop, true);
+assert.equal(contextualPayload.ralphMaxIterations, 7);
 assert.equal(
   contextualPayload.maxOutputTokens,
   64_000,

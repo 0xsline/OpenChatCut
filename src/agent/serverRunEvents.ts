@@ -193,6 +193,43 @@ function bindCompletionEvents(
   });
 }
 
+
+function ralphStopText(reason: unknown): string {
+  switch (reason) {
+    case 'stop-marker': return '收到结束标记 STOP.';
+    case 'tool-failure': return '工具调用失败。';
+    case 'confirmation-required': return '需要用户确认。';
+    case 'max-iterations': return '达到迭代上限。';
+    case 'no-tool-progress': return '本轮没有新的工具调用。';
+    default: return String(reason ?? '');
+  }
+}
+
+/** Server-owned Ralph progress: commit the cursor and surface a compact chat note at state changes. */
+function bindRalphEvents(
+  source: ServerRunEventStream,
+  runId: string,
+  handlers: ServerRunEventHandlers,
+): void {
+  source.addEventListener('ralph', (event) => {
+    if (!handlers.enabled()) return;
+    const data = eventData(event);
+    if (!objectRecord(data)) return;
+    handleCommit(commitEvent(event, handlers), runId, handlers, () => {
+      const iteration = typeof data.iteration === 'number' ? data.iteration : 0;
+      const maxIterations = typeof data.maxIterations === 'number' ? data.maxIterations : 0;
+      if (data.event === 'continued') {
+        handlers.appendMessage({ role: 'note', text: `Ralph 循环 ${iteration}/${maxIterations}：自动继续下一步。` });
+      } else if (data.event === 'stopped') {
+        handlers.appendMessage({ role: 'note', text: `Ralph 循环已停止：${ralphStopText(data.stopReason)}` });
+      } else if (data.event === 'paused') {
+        handlers.appendMessage({ role: 'note', text: 'Ralph 循环已挂起：等待用户回答后自动继续。' });
+      } else if (data.event === 'resumed' && iteration > 0) {
+        handlers.appendMessage({ role: 'note', text: `Ralph 循环已恢复：已自动继续 ${iteration}/${maxIterations} 次。` });
+      }
+    });
+  });
+}
 function bindContextUsage(
   source: ServerRunEventStream,
   handlers: ServerRunEventHandlers,
@@ -231,6 +268,7 @@ export function bindServerRunEvents(
   bindTextEvents(source, runId, handlers);
   bindToolRequest(source, runId, handlers);
   bindCompletionEvents(source, runId, handlers);
+  bindRalphEvents(source, runId, handlers);
   bindContextUsage(source, handlers);
   bindErrorEvent(source, runId, handlers);
   source.onopen = handlers.opened;

@@ -11,6 +11,21 @@ import {
   type ExternalEditSession,
   type ExternalEditSessionTerminalStatus,
 } from '../../src/agent/external-edit-session.ts';
+import {
+  mergeExternalDraftForCommit,
+  reconcileExternalEditSession,
+} from '../../src/agent/external-edit-session-reconcile.ts';
+import {
+  refreshOfflineEditAvailability,
+  validateOfflineEditAvailability,
+} from '../../src/agent/external-edit-session-offline-sync.ts';
+import {
+  finishExternalSessionIfCurrent,
+  isCurrentExternalSession,
+  publishAppliedExternalSession,
+  publishExternalSession,
+  type PublishErrorFactory,
+} from '../../src/agent/external-edit-session-host.ts';
 import { assertOfflineToolAllowed } from './offline-tool-authorization.ts';
 import { offlineEditorCatalogs, type OfflineEditorCatalogs } from './offline-catalogs.ts';
 import { offlineAgentContext, offlineSessionInfo, projectedFailureMessage } from './offline-session-view.ts';
@@ -55,6 +70,13 @@ export type {
   OfflineEditorBinding,
   OfflineRuntimeDependencies,
 };
+
+function conflictingEditError(projectId: string, conflicts: readonly string[]): ExternalEditorCallError {
+  return new ExternalEditorCallError(
+    'stale',
+    `Stored project ${projectId} has conflicting edits (${conflicts.slice(0, 5).join(', ')}). Start a new MCP session.`,
+  );
+}
 
 export class OfflineExternalEditRuntime {
   private readonly sessions = new Map<string, VersionedOfflineSession>();
@@ -168,27 +190,31 @@ export class OfflineExternalEditRuntime {
   }
 
   private async validateAvailabilityLocked(): Promise<void> {
-    if (this.disposed) {
-      this.failActiveSessions('cancelled');
-      throw new ExternalEditorCallError('cancelled', 'The MCP transport session is closed or expired.');
-    }
-    if (this.browserConnected(this.projectId)) {
-      this.failActiveSessions('stale');
-      throw new ExternalEditorCallError(
-        'stale',
-        `Project ${this.projectId} is now open in a browser editor. Start a new MCP session and use ${this.editorUrl}.`,
-      );
-    }
-    const renewed = await this.persistence.renewOwnership(this.ownership, this.expectedRevision);
-    if (renewed.status !== 'renewed') {
-      this.failActiveSessions('stale');
-      throw new ExternalEditorCallError(
-        'stale',
-        `Stored project ${this.projectId} changed ownership or revision during the offline edit. Start a new MCP session.`,
-      );
-    }
-    this.ownership = renewed.claim;
-    this.baseDoc = renewed.doc;
+    await validateOfflineEditAvailability(this.offlineSyncInput()); }
+
+  private async refreshAvailabilityLocked() { return refreshOfflineEditAvailability(this.offlineSyncInput()); }
+
+  private offlineSyncInput() {
+    return {
+      sessions: this.sessions,
+      persistence: this.persistence,
+      disposed: this.disposed,
+      browserConnected: this.browserConnected(this.projectId),
+      projectId: this.projectId,
+      editorUrl: this.editorUrl,
+      ownership: this.ownership,
+      expectedRevision: this.expectedRevision,
+      failActiveSessions: (status: 'cancelled' | 'stale') => this.failActiveSessions(status),
+      publish: (state: VersionedOfflineSession, session: ExternalEditSession) =>
+        this.publishSession(state, session),
+      error: (outcome: 'cancelled' | 'stale', message: string) =>
+        new ExternalEditorCallError(outcome, message),
+      onLive: (doc: OfflineStoredProject['doc'], revision: string, claim: ProjectEditOwnershipClaim) => {
+        this.baseDoc = doc;
+        this.expectedRevision = revision;
+        this.ownership = claim;
+      },
+    };
   }
 
   private async begin(
@@ -257,11 +283,12 @@ export class OfflineExternalEditRuntime {
     const candidate = forkExternalEditSession(session);
     let result: unknown;
     let started = false;
+    let live: { readonly doc: OfflineStoredProject['doc']; readonly revision: string };
     try {
       await run.started(invocation);
       started = true;
       result = await this.executeTool(name, args, externalDraftContext(candidate, this.context(candidate)));
-      await this.validateAvailabilityLocked();
+      live = await this.refreshAvailabilityLocked();
     } catch (error) {
       await run.captureToolOutcome(
         invocation,
@@ -279,8 +306,13 @@ export class OfflineExternalEditRuntime {
       throw new ExternalEditorCallError('failed', projectedFailureMessage(projected));
     }
     const captured = captureExternalToolActions(candidate, name, args);
-    await this.persistCheckpoint(state, captured);
-    this.publishSession(state, captured);
+    const reconciled = reconcileExternalEditSession(captured, live.doc, live.revision);
+    if (reconciled.status === 'conflict') {
+      this.failActiveSessions('stale');
+      throw conflictingEditError(this.projectId, reconciled.conflicts);
+    }
+    await this.persistCheckpoint(state, reconciled.session);
+    this.publishSession(state, reconciled.session);
     return captureCheckpointedToolOutcome(run, invocation, result);
   }
 
@@ -356,11 +388,13 @@ export class OfflineExternalEditRuntime {
     state: VersionedOfflineSession,
     doc: OfflineStoredProject['doc'],
   ): Promise<OfflineProjectCommitResult> {
+    const baseDoc = state.session.baseDoc;
     return this.persistence.commitProject({
       projectId: this.projectId,
       expectedRevision: this.expectedRevision,
       doc,
       ownership: this.ownership,
+      reconcileLiveDoc: (liveDoc) => mergeExternalDraftForCommit(baseDoc, doc, liveDoc),
       canCommit: () => (
         !this.disposed
         && !this.browserConnected(this.projectId)
@@ -403,50 +437,34 @@ export class OfflineExternalEditRuntime {
     expected: VersionedOfflineSession,
     status?: ExternalEditSession['status'],
   ): boolean {
-    const current = this.sessions.get(expected.session.id);
-    return current?.session === expected.session
-      && current.generation === expected.generation
-      && (status === undefined || current.session.status === status);
+    return isCurrentExternalSession(this.sessions, expected, status);
+  }
+
+  private publishError(): PublishErrorFactory {
+    return (outcome, message) => new ExternalEditorCallError(outcome, message);
   }
 
   private publishSession(
     expected: VersionedOfflineSession,
     session: ExternalEditSession,
   ): VersionedOfflineSession {
-    if (!this.isCurrent(expected)) {
-      const outcome = this.disposed ? 'cancelled' : 'stale';
-      throw new ExternalEditorCallError(
-        outcome,
-        `Edit session ${expected.session.id} changed while an offline operation was running.`,
-      );
-    }
-    const next = { session, generation: expected.generation + 1 };
-    this.sessions.set(session.id, next);
-    return next;
+    return publishExternalSession(this.sessions, expected, session, this.disposed, this.publishError());
   }
 
   private publishAppliedSession(
     expected: VersionedOfflineSession,
     session: ExternalEditSession,
   ): VersionedOfflineSession {
-    if (this.isCurrent(expected)) return this.publishSession(expected, session);
-    const current = this.sessions.get(expected.session.id);
-    if (!this.disposed || !current) {
-      throw new ExternalEditorCallError('stale',
-        `Edit session ${expected.session.id} changed while an offline operation was running.`);
-    }
-    const next = { session, generation: current.generation + 1 };
-    this.sessions.set(session.id, next);
-    return next;
+    return publishAppliedExternalSession(this.sessions, expected, session, this.disposed, this.publishError());
   }
 
   private finishIfCurrent(
     expected: VersionedOfflineSession,
     status: ExternalEditSessionTerminalStatus,
   ): void {
-    if (this.isCurrent(expected)) {
-      this.publishSession(expected, finishExternalEditSession(expected.session, status));
-    }
+    finishExternalSessionIfCurrent(
+      this.sessions, expected, status, this.disposed, this.publishError(), finishExternalEditSession,
+    );
   }
 
   private context(session: ExternalEditSession): AgentContext {

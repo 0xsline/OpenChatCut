@@ -22,6 +22,8 @@ export interface GenerationResult {
   codec?: string;
   encoder?: H264EncoderProfile;
   encoderFallbackReason?: string;
+  /** Backward-compatible media-pool metadata (Edit mode records its source/model/prompt here). */
+  props?: Record<string, unknown>;
 }
 
 export class IncompleteGenerationResultError extends Error {

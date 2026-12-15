@@ -27,6 +27,7 @@ import { generateOfoxVideo } from './ofox-video-provider.ts';
 import { generateAgnesVideo } from './agnes-video-provider.ts';
 export { agnesVideoRetrieveUrl } from './agnes-video-provider.ts';
 import { saveVideoResults } from './video-result-save.ts';
+import { getFalVideoEditModel } from '../../shared/fal-video-edit-models.ts';
 import {
   seedanceApiResolution, validateVideoRequest, validateSavedVideoRequest, videoSeconds,
   type KlingVideoReferType, type ValidVideoRequest, type VideoRequest,
@@ -111,6 +112,28 @@ interface SeedanceResult { videoUrl: string; lastFrameUrl?: string }
 
 export function expectedVideoResultCount(input: Pick<ValidVideoRequest, 'model' | 'returnLastFrame'>): number {
   return (input.model === 'seedance2' || input.model === 'byteplus') && input.returnLastFrame ? 2 : 1;
+}
+
+/** New generated assets carry non-destructive derivation metadata on the media asset. */
+export function videoEditAssetProps(input: ValidVideoRequest): Record<string, unknown> | undefined {
+  if (input.model !== 'fal' || input.mode !== 'edit' || !input.falModel) return undefined;
+  const model = getFalVideoEditModel(input.falModel);
+  if (!model) return undefined;
+  const source = input.editSource;
+  const roundSeconds = (value: number) => Number(value.toFixed(6));
+  const derivedFrom = {
+    kind: 'video-edit',
+    provider: 'fal',
+    model: input.falModel,
+    endpoint: model.endpoint,
+    prompt: input.prompt,
+    ...((source?.assetId ?? input.sourceAssetId) ? { sourceAssetId: source?.assetId ?? input.sourceAssetId } : {}),
+    ...((source?.clipId ?? input.sourceClipId) ? { sourceClipId: source?.clipId ?? input.sourceClipId } : {}),
+    ...(source?.startSeconds !== undefined ? { sourceStartSeconds: roundSeconds(source.startSeconds) } : {}),
+    ...(source?.endSeconds !== undefined ? { sourceEndSeconds: roundSeconds(source.endSeconds) } : {}),
+    ...(input.keepAudio !== undefined ? { keepAudio: input.keepAudio } : {}),
+  };
+  return { openchatcutDerivedFrom: derivedFrom };
 }
 
 export function seedanceRequestBody(
@@ -392,6 +415,7 @@ async function runVideoOperation(
     urls[0],
     (input.model === 'seedance2' || input.model === 'byteplus') && input.returnLastFrame ? urls[1] : undefined,
     resultFetch,
+    videoEditAssetProps(input),
   );
   for (const [index, url] of urls.entries()) await registerDownload(url, download, index);
   return download();
@@ -427,10 +451,13 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
         if (req.method !== 'POST') { sendJson(res, 405, { error: 'method not allowed — use POST' }); return; }
         try {
           const raw = await readJson(req);
-          if (raw.model === 'fal' && !raw.falModel) raw.falModel = getKey('FAL_VIDEO_MODEL').trim() || undefined;
+          if (raw.model === 'fal' && !raw.falModel && raw.mode !== 'edit') raw.falModel = getKey('FAL_VIDEO_MODEL').trim() || undefined;
           const input = validateVideoRequest(await materializeVideoReferences(raw));
           // Persist the resolved choice so settings changes cannot redirect a retry.
           if (input.model === 'fal') raw.falModel = input.falModel;
+          if (input.model === 'fal' && input.mode === 'edit' && !getKey('FAL_KEY').trim()) {
+            throw new Error('Fal is not configured. Set FAL_KEY in .env.local and restart.');
+          }
           const name = String(input.name ?? '').trim() || `Video · ${(input.prompt || input.multiPrompts?.[0]?.prompt || input.model).slice(0, 36)}`;
           const submitArgs = Object.fromEntries(Object.entries(raw).filter(([key]) => key !== 'operationId'));
           const submission = await createGenerationJob(

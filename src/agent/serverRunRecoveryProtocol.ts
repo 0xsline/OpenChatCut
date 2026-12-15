@@ -1,3 +1,5 @@
+import type { RalphLoopState } from '../../shared/agent-ralph';
+
 export const SERVER_RUN_CAPABILITY_HEADER = 'X-OpenChatCut-Run-Capability';
 
 /** The durable recovery view for a server run that supports restart. */
@@ -21,6 +23,8 @@ export interface ServerRunRecoveryMetadata {
     readonly resetsCursor: boolean;
     readonly terminalText: string | null;
   };
+  /** Additive server-owned Ralph loop state (issue #62), when the run opted in. */
+  readonly ralph?: RalphLoopState | null;
   readonly tools?: readonly {
     readonly toolCallId: string;
     readonly name: string;
@@ -38,6 +42,8 @@ export interface ServerRunMetadata {
   readonly firstEventId?: number;
   readonly lastEventId?: number;
   readonly recovery?: ServerRunRecoveryMetadata;
+  /** Additive server-owned Ralph loop state (issue #62), when the run opted in. */
+  readonly ralph?: RalphLoopState | null;
 }
 
 /**

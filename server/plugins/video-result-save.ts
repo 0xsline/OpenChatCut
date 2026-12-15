@@ -7,9 +7,11 @@ export async function saveVideoResults(
   videoUrl: string,
   lastFrameUrl?: string,
   fetchImpl?: Parameters<typeof saveVideo>[1],
+  props?: Record<string, unknown>,
 ): Promise<GenerationResult | GenerationResult[]> {
   const video = {
     assetId: jobId, kind: 'video' as const, name, ...await saveVideo(videoUrl, fetchImpl),
+    ...(props && Object.keys(props).length ? { props } : {}),
   };
   if (!lastFrameUrl) return video;
   const path = await saveImageUrl(lastFrameUrl, fetchImpl);

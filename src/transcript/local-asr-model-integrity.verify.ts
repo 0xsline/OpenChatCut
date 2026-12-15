@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { TranscriptionError } from './assemblyai';
 import {
   asrEngineReady, assertBrowserAsrReady, fetchLocalAsrCatalog, fetchLocalAsrModelStatus,
+  fetchLocalAsrCatalogState, customGgmlReadyForNative,
+  parseLocalAsrCustomGgml,
   type LocalAsrModelStatus,
 } from './local-asr-readiness';
 import { localAsrModelRowState } from '../components/settings/localAsrModelRow';
@@ -34,8 +36,59 @@ try {
   assert.equal(await fetchLocalAsrCatalog(), null, 'an unreadable catalog is unknown, not empty');
   globalThis.fetch = (async () => { throw new TypeError('offline'); }) as typeof fetch;
   assert.equal(await fetchLocalAsrModelStatus(config.modelId), null, 'an unreachable server is unknown');
+
+  serveCatalog({
+    models: [complete],
+    customGgml: {
+      configured: true, valid: true, path: '/models/voicebox/ggml-medium.bin',
+      fileName: 'ggml-medium.bin', sizeBytes: 1024, errorCode: 'not-a-real-code',
+    },
+  });
+  const customState = await fetchLocalAsrCatalogState();
+  assert.equal(customState?.models.length, 1);
+  assert.equal(customState?.customGgml?.configured, true);
+  assert.equal(customState?.customGgml?.valid, true);
+  assert.equal(customState?.customGgml?.path, '/models/voicebox/ggml-medium.bin');
+  assert.equal(customState?.customGgml?.errorCode, undefined, 'unknown error codes are dropped');
+  assert.equal(parseLocalAsrCustomGgml({ configured: true, valid: false, errorCode: 'not-found' })?.errorCode, 'not-found');
+  assert.equal(parseLocalAsrCustomGgml({ configured: 'yes' }), null, 'malformed custom status is ignored');
+  serveCatalog({ models: [complete] });
+  assert.equal((await fetchLocalAsrCatalogState())?.customGgml, null,
+    'a server without custom support simply reports no custom model');
 } finally {
   globalThis.fetch = originalFetch;
+}
+
+// The custom model is only usable by the desktop whisper.cpp bridge; a browser
+// client (or desktop with native inference turned off) must ignore it.
+{
+  const custom = { configured: true, valid: true, path: '/models/ggml-small.bin' };
+  assert.equal(customGgmlReadyForNative(custom), false, 'a browser without the desktop bridge ignores custom GGML');
+  const stored = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => { stored.set(key, value); },
+  };
+  const originals = {
+    localStorage: Object.getOwnPropertyDescriptor(globalThis, 'localStorage'),
+    window: Object.getOwnPropertyDescriptor(globalThis, 'window'),
+  };
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { openChatCutDesktop: { inference: { transcribe: async () => { throw new Error('unused'); } } } },
+  });
+  try {
+    assert.equal(customGgmlReadyForNative(custom), true, 'desktop native inference makes a valid custom model ready');
+    assert.equal(customGgmlReadyForNative({ ...custom, valid: false }), false, 'an invalid custom file is not ready');
+    stored.set('cc.desktopNativeInference', '0');
+    assert.equal(customGgmlReadyForNative(custom), false, 'disabled native inference ignores custom GGML');
+  } finally {
+    if (originals.localStorage) Object.defineProperty(globalThis, 'localStorage', originals.localStorage);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+    if (originals.window) Object.defineProperty(globalThis, 'window', originals.window);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
 }
 
 // Each engine reads only its own files; a server from before per-engine

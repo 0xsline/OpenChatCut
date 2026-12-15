@@ -48,6 +48,7 @@ export interface ServerGenerationReference {
   playbackRate?: number;
   timelineDurationInFrames?: number;
   fps?: number;
+  preserveAudio?: boolean;
 }
 
 export interface ReferencePreflightIssue {
@@ -126,6 +127,7 @@ async function timelineSlicePath(reference: ServerGenerationReference): Promise<
   const srcInFrame = Number(reference.srcInFrame);
   const srcOutFrame = Number(reference.srcOutFrame);
   const playbackRate = Number(reference.playbackRate);
+  const preserveAudio = reference.preserveAudio === true;
   if (!Number.isFinite(fps) || fps <= 0
     || !Number.isFinite(srcInFrame) || srcInFrame < 0
     || !Number.isFinite(srcOutFrame) || srcOutFrame <= srcInFrame
@@ -149,6 +151,7 @@ async function timelineSlicePath(reference: ServerGenerationReference): Promise<
     timelineDurationInFrames: reference.timelineDurationInFrames,
     fps,
     mediaKind,
+    preserveAudio,
   });
   const filename = `generation-slice-${createHash('sha256').update(identity).digest('hex').slice(0, 32)}.${extension}`;
   const cached = resolveUploadFile(filename);
@@ -189,7 +192,14 @@ async function timelineSlicePath(reference: ServerGenerationReference): Promise<
       } else {
         await runSliceFfmpeg([
           ...common,
-          '-an', '-vf', `setpts=PTS/${playbackRate}`,
+          ...(preserveAudio
+            ? [
+                '-map', '0:v:0', '-map', '0:a?',
+                '-c:a', 'aac', '-b:a', '192k',
+                ...(Math.abs(playbackRate - 1) > 1e-6 ? ['-af', atempoFilters(playbackRate)] : []),
+              ]
+            : ['-an']),
+          '-vf', `setpts=PTS/${playbackRate}`,
           '-c:v', 'libx264', ...ffmpegThreadArgs(), '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
           '-movflags', '+faststart',
           partial,

@@ -1,4 +1,5 @@
 import { MAX_AGENT_RUNS, MAX_EVENTS_PER_RUN } from '../../src/persist/agentRuntimeRetention';
+import type { RalphLoopState } from '../../shared/agent-ralph';
 import type { AgentRunContext } from '../../src/persist/agentRuntimeStore';
 
 export const MAX_ACTIVE_SERVER_RUNS = MAX_AGENT_RUNS;
@@ -77,6 +78,8 @@ export interface ServerRun {
   runtimeContext: AgentRunContext;
   terminalPromise?: Promise<void>;
   metrics?: ServerRunMetrics;
+  /** Latest server-side Ralph loop state (present only when the run opted in). */
+  ralph?: RalphLoopState;
   toolRequests: Map<string, ServerToolRequest>;
 }
 

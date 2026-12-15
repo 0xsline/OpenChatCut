@@ -329,6 +329,7 @@ function mediaAssetFromResult(result: GenerationJobResult, fps: number): MediaAs
     durationInFrames: Math.max(1, Math.round(result.durationSeconds * fps)),
     width: result.width,
     height: result.height,
+    ...(result.props && Object.keys(result.props).length ? { props: result.props } : {}),
   };
 }
 

@@ -362,6 +362,7 @@ async function handleMetadata(
   const recovery = supportsDurableRunRecovery(run.backend)
     ? withRecoveryBaseline(run, window, readRunRecoveryProjection(runRecoveryKeyOf(run), window.lastEventId))
     : null;
+  const ralph = run.ralph ?? recovery?.ralph ?? null;
   sendJson(res, 200, {
     id: run.id,
     sessionGeneration: run.sessionGeneration,
@@ -378,6 +379,7 @@ async function handleMetadata(
     eventCount: run.events.length,
     firstEventId: window.firstEventId,
     lastEventId: window.lastEventId,
+    ...(ralph ? { ralph } : {}),
     ...(recovery ? { recovery } : {}),
   });
 }

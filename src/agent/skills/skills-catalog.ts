@@ -177,6 +177,23 @@ export const CREATIVE_SKILL_METADATA: CreativeSkillMetadata[] = [
       '写技能',
       '把流程做成技能'
     ]
+  },
+  {
+    id: '11111111-1240-4000-8000-000000000016',
+    slug: 'cut-review',
+    name: 'Cut Review',
+    nameZh: 'AI 审片',
+    summary: '对当前时间线成片做有证据的审片：技术 QA、画面抽帧、音频试听与结构化问题清单，可一键修复后复验。',
+    scenarios: [
+      'cut-review',
+      'review-cut',
+      'ai-review',
+      'quality-check',
+      'final-check',
+      '审片',
+      '成片检查',
+      '导出前检查'
+    ]
   }
 ];
 

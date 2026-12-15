@@ -77,6 +77,8 @@ const GENERATION_REFERENCE_FIELDS: Partial<Record<string, readonly GenerationRef
     { name: 'refImages', multiple: true, resolver: 'video-source' },
     { name: 'refVideos', multiple: true, resolver: 'video-source' },
     { name: 'refAudios', multiple: true, resolver: 'video-source' },
+    { name: 'sourceAssetId', resolver: 'video-source' },
+    { name: 'sourceClipId', resolver: 'video-source' },
   ],
 };
 

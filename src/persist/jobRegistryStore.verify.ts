@@ -183,6 +183,14 @@ await applyGenerationJobReports(ingestionProjectId, [{
       durationSeconds: 2,
       width: 1920,
       height: 1080,
+      props: {
+        openchatcutDerivedFrom: {
+          kind: 'video-edit',
+          model: 'kling-o3-edit-standard',
+          prompt: 'Make the coat red',
+          sourceAssetId: 'source-a',
+        },
+      },
     },
     {
       assetId: 'result-b',
@@ -201,7 +209,7 @@ assert.deepEqual(
   ['result-a', 'result-b'],
   'a succeeded multi-result job must retain every asset identity for crash recovery',
 );
-const resumedAssets: Array<{ id: string; durationInFrames: number }> = [];
+const resumedAssets: Array<{ id: string; durationInFrames: number; props?: Record<string, unknown> }> = [];
 const fetchBeforeCachedResume = globalThis.fetch;
 globalThis.fetch = (async () => {
   throw new Error('durable terminal result recovery must not depend on the expired server journal');
@@ -209,16 +217,27 @@ globalThis.fetch = (async () => {
 try {
   const resumed = await resumeOpenGenerationJobs(ingestionProjectId, {
     getState: () => ({ fps: 30, assets: [], items: [], transitions: [], markers: [] }) as never,
-    onAsset: (asset) => { resumedAssets.push({ id: asset.id, durationInFrames: asset.durationInFrames }); },
+    onAsset: (asset) => {
+      resumedAssets.push({ id: asset.id, durationInFrames: asset.durationInFrames, props: asset.props });
+    },
   });
   assert.equal(resumed.completed, 1);
 } finally {
   globalThis.fetch = fetchBeforeCachedResume;
 }
-assert.deepEqual(resumedAssets, [
+assert.deepEqual(resumedAssets.map(({ id, durationInFrames }) => ({ id, durationInFrames })), [
   { id: 'result-a', durationInFrames: 60 },
   { id: 'result-b', durationInFrames: 90 },
 ], 'a crash-recovered terminal job must ingest its durable result payload without the server journal');
+assert.deepEqual(resumedAssets[0]?.props, {
+  openchatcutDerivedFrom: {
+    kind: 'video-edit',
+    model: 'kling-o3-edit-standard',
+    prompt: 'Make the coat red',
+    sourceAssetId: 'source-a',
+  },
+}, 'durable generation result props must survive refresh ingestion');
+assert.equal(resumedAssets[1]?.props, undefined, 'legacy results without props stay unchanged');
 await acknowledgeIngestedGenerationResults(ingestionProjectId, [{ id: 'result-a' }]);
 pendingIngestion = await listOpenJobs(ingestionProjectId);
 assert.equal(

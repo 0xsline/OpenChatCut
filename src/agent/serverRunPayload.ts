@@ -72,6 +72,8 @@ export async function buildPreparedServerRun(input: PrepareServerRunInput): Prom
     cacheMode: settings.cacheMode,
     autonomousAcceptance: settings.autonomousAcceptance,
     maxAcceptanceIterations: settings.maxAcceptanceIterations,
+    ralphLoop: settings.ralphLoop,
+    ralphMaxIterations: settings.ralphMaxIterations,
     maxOutputTokens: effectiveOutputTokenBudget(
       choice.capabilities.maxOutputTokens.value,
       choice.capabilities.contextWindowTokens.value,

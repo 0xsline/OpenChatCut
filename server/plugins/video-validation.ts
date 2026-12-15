@@ -1,7 +1,26 @@
 import { buildFalCatalogVideoRequest } from './fal-catalog-input.ts';
+import {
+  FAL_VIDEO_EDIT_MODELS,
+  getFalVideoEditModel,
+} from '../../shared/fal-video-edit-models.ts';
+import { validateFalVideoEdit } from './video-validation-edit.ts';
+
+export {
+  falVideoEditCatalogInput,
+  videoEditSourceInfo,
+} from './video-validation-edit.ts';
 export interface MultiPrompt { prompt: string; duration: number | string; index: number }
 export type VideoResolution = '360p' | '480p' | '512p' | '540p' | '720p' | '768p' | '1080p' | '480P' | '720P' | '768P' | '1080P' | '4k';
 export type KlingVideoReferType = 'feature' | 'base';
+export type VideoGenerationMode = 'std' | 'pro' | 'edit';
+
+/** Source range of a generative edit, normalized from its timeline-slice reference. */
+export interface VideoEditSourceInfo {
+  assetId?: string;
+  clipId?: string;
+  startSeconds?: number;
+  endSeconds?: number;
+}
 
 export interface VideoRequest {
   operationId?: string;
@@ -13,7 +32,7 @@ export interface VideoRequest {
   durationSeconds?: number | string;
   ratio?: string;
   resolution?: VideoResolution;
-  mode?: 'std' | 'pro';
+  mode?: VideoGenerationMode;
   firstFramePath?: string;
   lastFramePath?: string;
   refImagePaths?: string[];
@@ -34,6 +53,13 @@ export interface VideoRequest {
   priority?: number;
   multiPrompts?: MultiPrompt[];
   shotType?: 'customize' | 'intelligence';
+  /** Generative edit (Fal video-to-video): source asset/clip plus optional source-clock range. */
+  sourceAssetId?: string;
+  sourceClipId?: string;
+  sourceStartSeconds?: number;
+  sourceEndSeconds?: number;
+  sourceDurationSeconds?: number;
+  keepAudio?: boolean;
 }
 
 export interface ValidVideoRequest extends Omit<VideoRequest, 'model' | 'prompt' | 'durationSeconds' | 'ratio' | 'refImagePaths' | 'refVideoPaths' | 'refAudioPaths'> {
@@ -48,6 +74,8 @@ export interface ValidVideoRequest extends Omit<VideoRequest, 'model' | 'prompt'
   refImagePaths: string[];
   refVideoPaths: string[];
   refAudioPaths: string[];
+  /** Resolved edit source metadata, derived from the materialized edit-source reference. */
+  editSource?: VideoEditSourceInfo;
 }
 
 export function videoSeconds(value: number | string | undefined, fallback: number): number {
@@ -302,8 +330,17 @@ function validateAgnes(input: ValidVideoRequest): ValidVideoRequest {
 }
 
 export function validateVideoRequest(input: VideoRequest): ValidVideoRequest {
+  if (input.mode === 'edit' && input.model !== 'fal') {
+    throw new Error(`${input.model ?? 'this model'} does not support generative video edit mode; use model:'fal' with an edit falModel (${FAL_VIDEO_EDIT_MODELS.map((model) => model.id).join(', ')})`);
+  }
   if (input.model === 'fal') {
+    if (input.mode === 'edit') {
+      return validateFalVideoEdit(common(input, 'fal'));
+    }
     if (!input.falModel?.trim()) throw new Error('Choose a Fal video model in Settings or specify falModel');
+    if (getFalVideoEditModel(input.falModel)) {
+      throw new Error(`${input.falModel} is an edit-only Fal model; set mode:'edit' to use it`);
+    }
     for (const key of ['mode', 'refVideoMode', 'promptOptimizer', 'fastPretreatment', 'seed', 'cameraFixed', 'watermark', 'returnLastFrame', 'executionExpiresAfter', 'priority', 'multiPrompts', 'shotType'] as const) {
       if (input[key] !== undefined) throw new Error(`${key} is not supported by the Fal video integration`);
     }

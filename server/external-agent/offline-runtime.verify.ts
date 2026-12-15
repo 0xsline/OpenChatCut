@@ -242,6 +242,88 @@ await assert.rejects(
 assert.equal(staleStore.commitCount, 0);
 assert.equal(staleStore.current.timelines[0].width, 1280);
 
+// A pure view-state change (a human clicking a clip / switching timeline tab)
+// and a non-overlapping human edit must not kill the offline session: the
+// draft rebases onto the stored project and both edits survive the commit.
+const coeditStore = new MemoryPersistence(projectDoc());
+const coeditRuntime = await OfflineExternalEditRuntime.create(projectId, editorUrl, {
+  persistence: coeditStore,
+  isBrowserConnected: () => false,
+});
+const coeditId = editSessionId(await coeditRuntime.execute('begin_edit_session', { approvalMode: 'auto' }));
+await coeditRuntime.execute('set_aspect_ratio', { editSessionId: coeditId, ratio: '9:16' });
+{
+  const live = structuredClone(coeditStore.current);
+  live.timelines[0]!.name = 'Manual rename';
+  live.timelines[0]!.selectedId = 'clip-clicked-by-human';
+  coeditStore.current = live;
+}
+const coeditInfo = await coeditRuntime.execute('get_edit_session', { editSessionId: coeditId });
+assert(coeditInfo && typeof coeditInfo === 'object' && 'status' in coeditInfo);
+assert.equal(coeditInfo.status, 'drafting', 'a view-only stored change keeps the session alive');
+await coeditRuntime.execute('set_aspect_ratio', { editSessionId: coeditId, ratio: '1:1', fit: 'contain' });
+await coeditRuntime.execute('set_aspect_ratio', { editSessionId: coeditId, ratio: '9:16', fit: 'contain' });
+await coeditRuntime.execute('review_edit_session', { editSessionId: coeditId });
+assert.equal(coeditStore.current.timelines[0]!.width, 1080);
+assert.equal(coeditStore.current.timelines[0]!.height, 1920);
+assert.equal(coeditStore.current.timelines[0]!.name, 'Manual rename', 'human edit is kept');
+assert.equal(coeditStore.current.timelines[0]!.selectedId, 'clip-clicked-by-human', 'human selection is kept');
+
+class CommitRacePersistence extends MemoryPersistence {
+  override async commitProject(input: Parameters<MemoryPersistence['commitProject']>[0]) {
+    const live = structuredClone(this.current);
+    live.timelines[0]!.name = 'Changed at commit time';
+    live.timelines[0]!.selectedId = 'selected-at-commit';
+    this.current = live;
+    return super.commitProject(input);
+  }
+}
+const commitRaceStore = new CommitRacePersistence(projectDoc());
+const commitRaceRuntime = await OfflineExternalEditRuntime.create(projectId, editorUrl, {
+  persistence: commitRaceStore,
+  isBrowserConnected: () => false,
+});
+const commitRaceId = editSessionId(
+  await commitRaceRuntime.execute('begin_edit_session', { approvalMode: 'auto' }),
+);
+await commitRaceRuntime.execute('set_aspect_ratio', { editSessionId: commitRaceId, ratio: '9:16' });
+const commitRaceApplied = await commitRaceRuntime.execute('review_edit_session', {
+  editSessionId: commitRaceId,
+});
+assert(commitRaceApplied && typeof commitRaceApplied === 'object' && 'status' in commitRaceApplied);
+assert.equal(commitRaceApplied.status, 'applied', 'commit reconciles a concurrent safe change under the lock');
+assert.equal(commitRaceStore.current.timelines[0]!.width, 1080);
+assert.equal(commitRaceStore.current.timelines[0]!.height, 1920);
+assert.equal(commitRaceStore.current.timelines[0]!.name, 'Changed at commit time');
+assert.equal(commitRaceStore.current.timelines[0]!.selectedId, 'selected-at-commit');
+
+class ConflictingCommitPersistence extends MemoryPersistence {
+  override async commitProject(input: Parameters<MemoryPersistence['commitProject']>[0]) {
+    const live = structuredClone(this.current);
+    live.timelines[0]!.width = 1280;
+    live.timelines[0]!.height = 720;
+    this.current = live;
+    return super.commitProject(input);
+  }
+}
+const commitConflictStore = new ConflictingCommitPersistence(projectDoc());
+const commitConflictRuntime = await OfflineExternalEditRuntime.create(projectId, editorUrl, {
+  persistence: commitConflictStore,
+  isBrowserConnected: () => false,
+});
+const commitConflictId = editSessionId(
+  await commitConflictRuntime.execute('begin_edit_session', { approvalMode: 'auto' }),
+);
+await commitConflictRuntime.execute('set_aspect_ratio', { editSessionId: commitConflictId, ratio: '9:16' });
+await assert.rejects(
+  () => commitConflictRuntime.execute('review_edit_session', { editSessionId: commitConflictId }),
+  (error) => error instanceof ExternalEditorCallError && error.outcome === 'stale',
+  'a conflicting edit landing during commit is refused rather than overwritten',
+);
+assert.equal(commitConflictStore.commitCount, 0);
+assert.equal(commitConflictStore.current.timelines[0]!.width, 1280);
+assert.equal(commitConflictStore.current.timelines[0]!.height, 720);
+
 let browserConnected = false;
 const takeoverStore = new MemoryPersistence(projectDoc());
 const takeoverRuntime = await OfflineExternalEditRuntime.create(projectId, editorUrl, {
@@ -338,9 +420,11 @@ assert.equal(raceStore.commitCount, 0);
 assert.deepEqual(raceStore.current, projectDoc());
 
 await verifyOfflineCommitAndProjectionScenarios();
+await import('./mcp-bridge.check.ts');
 
 await Promise.all([
   runtime, interruptedRuntime, resumedRuntime, concurrentRuntime, staleRuntime,
+  coeditRuntime, commitRaceRuntime, commitConflictRuntime,
   takeoverRuntime, candidateRuntime, cancelledRuntime, raceRuntime,
 ].map((instance) => instance.dispose()));
 // dispose() also fires the per-run lease releases without awaiting them; let

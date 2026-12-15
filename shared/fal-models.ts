@@ -1,3 +1,5 @@
+import { FAL_VIDEO_EDIT_MODELS } from './fal-video-edit-models.ts';
+
 export type FalModelKind = 'image' | 'video';
 
 export interface FalModelEndpoints {
@@ -259,7 +261,10 @@ export function isFalVideoModelId(id: string): id is FalVideoModelId {
   return FAL_VIDEO_MODELS.some((model) => model.id === id);
 }
 
-const FAL_ENDPOINTS = new Set<string>(FAL_MODELS.flatMap((model) => Object.values(model.endpoints)));
+const FAL_ENDPOINTS = new Set<string>([
+  ...FAL_MODELS.flatMap((model) => Object.values(model.endpoints)),
+  ...FAL_VIDEO_EDIT_MODELS.map((model) => model.endpoint),
+]);
 
 export function isFalEndpoint(endpoint: string): boolean {
   return FAL_ENDPOINTS.has(endpoint);

@@ -49,11 +49,15 @@ function desktopShell(present: boolean): void {
 }
 
 let catalogRows: unknown[] = [];
+let customGgml: unknown;
 let decodedSources = 0;
 const originalFetch = globalThis.fetch;
 globalThis.fetch = (async (input: RequestInfo | URL) => {
   if (String(input) === '/api/asr-models') {
-    return new Response(JSON.stringify({ models: catalogRows }), { status: 200 });
+    return new Response(JSON.stringify({
+      models: catalogRows,
+      ...(customGgml === undefined ? {} : { customGgml }),
+    }), { status: 200 });
   }
   // Only the browser engine fetches the source itself (to decode it); a 404
   // ends the run right there, which proves the engine was allowed to start.
@@ -155,6 +159,50 @@ try {
   catalogRows = [];
   assert.equal((await transcribe()).text, 'desktop transcript');
   assert.equal(nativeRequests, 3);
+
+  // Issue #127: a valid custom GGML selection is a desktop-only model source.
+  // It does not require any built-in GGML download (no "nothing installed" or
+  // "companion missing" gate), while the fallback still needs built-in ONNX.
+  customGgml = {
+    configured: true, valid: true, path: '/models/voicebox/ggml-large-v3-turbo.bin',
+    fileName: 'ggml-large-v3-turbo.bin', sizeBytes: 1024,
+  };
+  installed(false, false);
+  const nativeBeforeCustom = nativeRequests;
+  const customDesktop = await transcribe();
+  assert.equal(customDesktop.text, 'desktop transcript', 'a custom GGML model runs on desktop without a built-in download');
+  assert.equal(nativeRequests, nativeBeforeCustom + 1);
+  assert.equal(decodedSources, 2, 'the desktop custom path does not decode in the browser worker');
+
+  nativeFailure = new Error('Custom GGML model file is unavailable');
+  const customFailed = detailOf(await transcribe());
+  assert.match(customFailed, /Custom GGML model file is unavailable/, 'the desktop failure reason survives');
+  assert.match(customFailed, /ONNX/, 'the browser fallback still needs its own built-in files');
+  assert.match(customFailed, SETTINGS_PAGE);
+  nativeFailure = null;
+
+  // A browser client must ignore a custom GGML selection left in the profile:
+  // the browser engine can only load a built-in ONNX export.
+  desktopShell(false);
+  installed(false, false);
+  const browserBeforeCustom = nativeRequests;
+  const browserCustom = detailOf(await transcribe());
+  assert.match(browserCustom, /尚未安装任何模型/);
+  assert.equal(nativeRequests, browserBeforeCustom, 'a browser never requests desktop whisper.cpp');
+  installed(true, false);
+  assert.ok(reachedBrowserDecode(await transcribe()), 'a browser still runs its installed built-in ONNX model');
+
+  // An invalid saved selection still reaches the desktop service (which gives
+  // the actionable validation error) instead of being hidden by a generic
+  // "nothing installed" message.
+  customGgml = { configured: true, valid: false, errorCode: 'not-found', error: 'model missing' };
+  desktopShell(true);
+  installed(false, false);
+  nativeFailure = new Error('model missing');
+  const invalidCustom = await transcribe();
+  assert.ok(invalidCustom.error instanceof TranscriptionError);
+  assert.match(detailOf(invalidCustom), /model missing/);
+  assert.equal(nativeRequests, browserBeforeCustom + 1);
 } finally {
   globalThis.fetch = originalFetch;
   desktopShell(false);

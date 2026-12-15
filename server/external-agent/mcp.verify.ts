@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import {
   pendingEditorCallsForTest,
@@ -26,6 +28,7 @@ import {
   waitForPending,
   type ConnectedClient,
 } from './mcp-session-verifier.ts';
+import { setMcpTaskRuntimeForTest } from './mcp-tasks.ts';
 
 
 async function listen(server: Server): Promise<number> {
@@ -36,6 +39,18 @@ async function listen(server: Server): Promise<number> {
   const address = server.address();
   assert(address && typeof address !== 'string');
   return address.port;
+}
+
+async function connectTaskCapableClient(url: URL, name: string): Promise<ConnectedClient> {
+  const before = new Set(mcpSessionsForTest().map((session) => session.id));
+  const client = new Client(
+    { name, version: '1.0.0' },
+    { capabilities: { tasks: {} } },
+  );
+  await client.connect(new StreamableHTTPClientTransport(url));
+  const session = mcpSessionsForTest().find((candidate) => !before.has(candidate.id));
+  assert(session, 'task capability client initialization registers one MCP session');
+  return { client, sessionId: session.id };
 }
 
 
@@ -390,6 +405,231 @@ try {
     editorId: editorA,
     editorTools,
   });
+
+  // ---- MCP Tasks (SEP-1686) over the real streamable HTTP transport ----
+  const exportVideoTool = {
+    name: 'export_video',
+    description: 'Server render fixture',
+    input_schema: { type: 'object' as const, properties: {} },
+  };
+  // The broker exposes the tool schema of the first registered editor (project
+  // B after A was switched during the edit-session checks), so refresh it with
+  // the task-capable export fixture.
+  await registerEditor(projectB, editorB, revisionB, [...editorTools, exportVideoTool]);
+
+  const taskSnapshots = new Map<string, {
+    id: string;
+    status: 'queued' | 'running' | 'succeeded' | 'failed';
+    progress: number;
+    phase?: string;
+  }>();
+  const snapshotCalls = new Map<string, number>();
+  const cancelledRenderIds: string[] = [];
+  setMcpTaskRuntimeForTest({
+    getJobSnapshot: (renderId) => {
+      snapshotCalls.set(renderId, (snapshotCalls.get(renderId) ?? 0) + 1);
+      return taskSnapshots.get(renderId);
+    },
+    cancelJob: async (renderId) => { cancelledRenderIds.push(renderId); },
+  });
+
+  // A client that never asks for a task keeps the legacy polling contract.
+  const legacyTaskClient = await connectClient(mcpUrl, 'openchatcut-mcp-task-legacy');
+  clients.push(legacyTaskClient);
+  const legacyTarget = await legacyTaskClient.client.callTool({
+    name: 'target_project',
+    arguments: { projectId: projectB },
+  });
+  assert.notEqual(legacyTarget.isError, true, JSON.stringify(legacyTarget.structuredContent));
+  const legacyToolNames = (await legacyTaskClient.client.listTools()).tools.map((tool) => tool.name);
+  assert.equal(legacyToolNames.includes('export_video'), true, JSON.stringify(legacyToolNames));
+  const legacyPending = legacyTaskClient.client.callTool({
+    name: 'export_video',
+    arguments: {},
+  });
+  await waitForPending(legacyTaskClient.sessionId);
+  const legacyCall = await nextEditorCall(projectB, editorB, revisionB, AbortSignal.timeout(1_000));
+  assert.equal(legacyCall?.name, 'export_video');
+  settleEditorCall(legacyCall!.id, 'applied', {
+    ok: true,
+    renderId: 'legacy-render',
+    status: 'running',
+    progress: 20,
+    waitExpired: true,
+    background: true,
+  });
+  const legacyResult = await legacyPending;
+  assert.notEqual(legacyResult.isError, true);
+  assert.equal(legacyResult.structuredContent?.status, 'running');
+  assert.equal(legacyResult.structuredContent?.waitExpired, true);
+  assert.equal('task' in legacyResult, false, 'a non-task call returns the old polling result');
+
+  const taskClient = await connectTaskCapableClient(mcpUrl, 'openchatcut-mcp-tasks');
+  clients.push(taskClient);
+  assert.deepEqual(taskClient.client.getServerCapabilities()?.tasks, {
+    list: {},
+    cancel: {},
+    requests: { tools: { call: {} } },
+  });
+  const taskToolList = (await taskClient.client.listTools()).tools;
+  assert.equal(
+    taskToolList.find((tool) => tool.name === 'export_video')?.execution?.taskSupport,
+    'optional',
+    'export_video advertises optional task augmentation',
+  );
+  assert.equal(taskToolList.find((tool) => tool.name === dynamicTool.name)?.execution, undefined);
+  await taskClient.client.callTool({
+    name: 'target_project',
+    arguments: { projectId: projectB },
+  });
+
+  // Create a task, observe working/progress, then retrieve the final result.
+  taskSnapshots.set('task-render-1', {
+    id: 'task-render-1',
+    status: 'running',
+    progress: 25,
+    phase: 'rendering',
+  });
+  const taskStream = taskClient.client.experimental.tasks.callToolStream(
+    { name: 'export_video', arguments: { name: 'task.mp4' } },
+    undefined,
+    { task: { pollInterval: 20 } },
+  );
+  const taskIterator = taskStream[Symbol.asyncIterator]();
+  const createdMessage = await taskIterator.next();
+  assert.equal(createdMessage.done, false);
+  assert.equal(createdMessage.value.type, 'taskCreated');
+  if (createdMessage.value.type !== 'taskCreated') throw new Error('expected taskCreated');
+  const taskId = createdMessage.value.task.taskId;
+  assert.equal(createdMessage.value.task.status, 'working');
+  assert.equal(typeof createdMessage.value.task.ttl, 'number');
+  let taskStreamResult = false;
+  const consumeTaskStream = (async () => {
+    for (;;) {
+      const next = await taskIterator.next();
+      if (next.done) break;
+      if (next.value.type !== 'result') continue;
+      taskStreamResult = true;
+      assert.equal(next.value.result.structuredContent?.status, 'completed');
+      assert.equal(next.value.result.structuredContent?.path, '/media/uploads/task.mp4');
+    }
+  })();
+  await waitForPending(taskClient.sessionId);
+  const probeCall = await nextEditorCall(projectB, editorB, revisionB, AbortSignal.timeout(1_000));
+  assert.equal(probeCall?.name, 'export_video');
+  assert.equal(probeCall?.arguments.timeoutSeconds, 0.001, 'task mode starts the render with a bounded probe');
+  settleEditorCall(probeCall!.id, 'applied', {
+    ok: true,
+    renderId: 'task-render-1',
+    status: 'running',
+    progress: 10,
+  });
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    const task = await taskClient.client.experimental.tasks.getTask(taskId);
+    if (task.statusMessage?.includes('rendering')) break;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  const workingTask = await taskClient.client.experimental.tasks.getTask(taskId);
+  assert.equal(workingTask.status, 'working');
+  assert.equal(workingTask.statusMessage, 'render task-render-1: rendering 25%');
+  assert.equal('renderId' in workingTask, false, 'tasks/get follows the Task schema');
+  taskSnapshots.set('task-render-1', {
+    id: 'task-render-1',
+    status: 'succeeded',
+    progress: 100,
+    phase: 'completed',
+  });
+  await waitForPending(taskClient.sessionId);
+  const finalizeCall = await nextEditorCall(projectB, editorB, revisionB, AbortSignal.timeout(1_000));
+  assert.equal(finalizeCall?.name, 'export_video');
+  assert.equal(finalizeCall?.arguments.renderId, 'task-render-1');
+  assert.equal(finalizeCall?.arguments.timeoutSeconds, 0);
+  settleEditorCall(finalizeCall!.id, 'applied', {
+    ok: true,
+    renderId: 'task-render-1',
+    status: 'completed',
+    path: '/media/uploads/task.mp4',
+    name: 'task.mp4',
+  });
+  await consumeTaskStream;
+  assert.equal(taskStreamResult, true, 'tasks/result returns the completed tool result');
+  assert.equal((await taskClient.client.experimental.tasks.getTask(taskId)).status, 'completed');
+
+  // tasks/cancel marks the task cancelled and aborts the render job.
+  taskSnapshots.set('task-render-cancel', {
+    id: 'task-render-cancel',
+    status: 'running',
+    progress: 40,
+    phase: 'rendering',
+  });
+  const cancelStream = taskClient.client.experimental.tasks.callToolStream(
+    { name: 'export_video', arguments: { name: 'cancel.mp4' } },
+    undefined,
+    { task: { pollInterval: 20 } },
+  );
+  const cancelIterator = cancelStream[Symbol.asyncIterator]();
+  const cancelCreated = await cancelIterator.next();
+  assert.equal(cancelCreated.value.type, 'taskCreated');
+  if (cancelCreated.done || cancelCreated.value.type !== 'taskCreated') throw new Error('expected taskCreated');
+  const cancelTaskId = cancelCreated.value.task.taskId;
+  await waitForPending(taskClient.sessionId);
+  const cancelProbe = await nextEditorCall(projectB, editorB, revisionB, AbortSignal.timeout(1_000));
+  settleEditorCall(cancelProbe!.id, 'applied', {
+    ok: true,
+    renderId: 'task-render-cancel',
+    status: 'running',
+    progress: 5,
+  });
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    if ((snapshotCalls.get('task-render-cancel') ?? 0) > 0) break;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.ok((snapshotCalls.get('task-render-cancel') ?? 0) > 0);
+  assert.equal(
+    (await taskClient.client.experimental.tasks.cancelTask(cancelTaskId)).status,
+    'cancelled',
+  );
+  for (let attempt = 0; attempt < 200 && !cancelledRenderIds.includes('task-render-cancel'); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.equal(cancelledRenderIds.includes('task-render-cancel'), true);
+  assert.equal(
+    (await taskClient.client.experimental.tasks.getTask(cancelTaskId)).status,
+    'cancelled',
+  );
+  let cancelStreamErrored = false;
+  for (;;) {
+    const next = await cancelIterator.next();
+    if (next.done) break;
+    if (next.value.type === 'error') cancelStreamErrored = true;
+  }
+  assert.equal(cancelStreamErrored, true);
+
+  // Task IDs stay inside their owning MCP transport session.
+  const otherTaskClient = await connectTaskCapableClient(mcpUrl, 'openchatcut-mcp-tasks-other');
+  clients.push(otherTaskClient);
+  await assert.rejects(
+    () => otherTaskClient.client.experimental.tasks.getTask(cancelTaskId),
+    /Task not found/i,
+  );
+  assert.equal(
+    (await otherTaskClient.client.experimental.tasks.listTasks()).tasks
+      .some((task) => task.taskId === cancelTaskId),
+    false,
+  );
+
+  // Only task-capable tools accept task augmentation; others fail the call.
+  let unsupportedMessage = '';
+  for await (const message of taskClient.client.experimental.tasks.callToolStream(
+    { name: dynamicTool.name, arguments: {} },
+    undefined,
+    { task: {} },
+  )) {
+    if (message.type === 'error') unsupportedMessage = message.error.message;
+  }
+  assert.match(unsupportedMessage, /does not support task-augmented execution/);
+  assert.equal(pendingEditorCallsForTest(taskClient.sessionId).length, 0);
+  setMcpTaskRuntimeForTest(null);
 
   const expiredClient = await connectClient(mcpUrl, 'openchatcut-mcp-expired');
   clients.push(expiredClient);

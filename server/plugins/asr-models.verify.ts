@@ -11,6 +11,21 @@ import { ggmlCachePath, legacyGgmlCachePath, resolveGgmlPath } from '../../share
 import {
   __asrCatalogForVerify, __resetAsrTasks, handleAsrModelsRequest, inspectAsrModel,
 } from './asr-models';
+import {
+  clearCustomGgmlConfig,
+  customGgmlConfigPath,
+  inspectCustomGgmlConfig,
+  normalizeCustomGgmlPath,
+  saveCustomGgmlConfig,
+  validateCustomGgmlFile,
+  validateGgmlHeader,
+} from './asr-models-custom';
+import {
+  CUSTOM_GGML_MAGIC,
+  CUSTOM_GGML_MIN_BYTES,
+  GGUF_MAGIC,
+} from '../../shared/asr-models-custom';
+import { LOCAL_ASR_ENGINES } from '../../shared/asr-models-engine';
 
 const server = createServer((req, res) => {
   const pathname = (req.url ?? '').split('?')[0] ?? '';
@@ -24,7 +39,7 @@ await once(server, 'listening');
 const address = server.address();
 assert(address && typeof address === 'object');
 const origin = `http://127.0.0.1:${address.port}`;
-const mutationPaths = ['/api/asr-models/download', '/api/asr-models/delete'] as const;
+const mutationPaths = ['/api/asr-models/download', '/api/asr-models/delete', '/api/asr-models/custom'] as const;
 
 async function post(path: string, headers: HeadersInit, id = 'not-in-fixed-catalog'): Promise<Response> {
   return fetch(`${origin}${path}`, {
@@ -241,4 +256,170 @@ for (const id of ['tiny', 'base', 'small', 'medium', 'large-v3-turbo']) {
   assert.ok(asrModelEntry(id)?.ggmlFile, `tier ${id} must record a GGML companion for the desktop engine`);
 }
 
-console.log('asr-models.verify: mutation authorization and JSON contract OK');
+// Issue #127: a user-supplied whisper.cpp GGML file is a separate, desktop-only
+// option. Validation must be read-only, reject wrong formats with actionable
+// codes, and persist beside the model cache without touching built-in tiers.
+function ggmlHeaderFile(size = CUSTOM_GGML_MIN_BYTES): Buffer {
+  const buffer = Buffer.alloc(size);
+  CUSTOM_GGML_MAGIC.forEach((byte, index) => { buffer[index] = byte; });
+  // whisper.cpp hparams: n_vocab, n_audio_ctx, n_audio_state, n_audio_head,
+  // n_audio_layer, n_text_ctx, n_text_state, n_text_head, n_text_layer,
+  // n_mels, ftype (all little-endian int32 after the magic).
+  const hparams = [51865, 1500, 384, 6, 4, 448, 384, 6, 4, 80, 1009];
+  hparams.forEach((value, index) => buffer.writeInt32LE(value, 4 + index * 4));
+  return buffer;
+}
+
+{
+  const valid = ggmlHeaderFile();
+  const header = valid.subarray(0, 48);
+  assert.equal(validateGgmlHeader(header, valid.length).ok, true, 'a real whisper GGML header passes');
+  const encodedMagic = Buffer.from(String.fromCharCode(...CUSTOM_GGML_MAGIC), 'latin1');
+  assert.equal(encodedMagic.toString('latin1'), 'lmgg', 'ggml magic is stored little-endian as lmgg');
+  const gguf = Buffer.alloc(48);
+  GGUF_MAGIC.forEach((byte, index) => { gguf[index] = byte; });
+  assert.equal(validateGgmlHeader(gguf, valid.length).code, 'gguf-unsupported',
+    'GGUF files are rejected with an actionable code');
+  const badMagic = Buffer.from(valid.subarray(0, 48));
+  badMagic[0] = 0x00;
+  assert.equal(validateGgmlHeader(badMagic, valid.length).code, 'invalid-magic');
+  const badParams = Buffer.from(valid.subarray(0, 48));
+  badParams.writeInt32LE(0, 4 + 9 * 4); // n_mels = 0
+  assert.equal(validateGgmlHeader(badParams, valid.length).code, 'invalid-header');
+  assert.equal(validateGgmlHeader(header.subarray(0, 12), valid.length).code, 'truncated');
+  assert.equal(validateGgmlHeader(header, 1024).code, 'too-small');
+}
+
+{
+  const cacheDir = await mkdtemp(join(tmpdir(), 'openchatcut-asr-custom-'));
+  const modelDir = await mkdtemp(join(tmpdir(), 'openchatcut-asr-custom-model-'));
+  const modelPath = join(modelDir, 'ggml-medium.bin');
+  try {
+    await writeFile(modelPath, ggmlHeaderFile());
+    assert.equal(normalizeCustomGgmlPath(modelPath).ok, true);
+    assert.equal(normalizeCustomGgmlPath('relative/ggml.bin').code, 'path-not-absolute');
+    assert.equal(normalizeCustomGgmlPath('   ').code, 'path-empty');
+    assert.equal(normalizeCustomGgmlPath(`${modelDir}\0bad`).code, 'path-invalid');
+
+    const validated = await validateCustomGgmlFile(modelPath);
+    assert.equal(validated.ok, true);
+    assert.equal(validated.path, modelPath);
+    assert.equal(validated.fileName, 'ggml-medium.bin');
+    assert.equal(validated.sizeBytes, CUSTOM_GGML_MIN_BYTES);
+    assert.equal((await validateCustomGgmlFile(join(modelDir, 'missing.bin'))).code, 'not-found');
+    assert.equal((await validateCustomGgmlFile(modelDir)).code, 'not-a-file');
+
+    const badMagicPath = join(modelDir, 'not-ggml.bin');
+    await writeFile(badMagicPath, Buffer.alloc(CUSTOM_GGML_MIN_BYTES, 0x41));
+    assert.equal((await validateCustomGgmlFile(badMagicPath)).code, 'invalid-magic');
+    const ggufPath = join(modelDir, 'ggml-model.gguf.bin');
+    const ggufBytes = ggmlHeaderFile();
+    GGUF_MAGIC.forEach((byte, index) => { ggufBytes[index] = byte; });
+    await writeFile(ggufPath, ggufBytes);
+    assert.equal((await validateCustomGgmlFile(ggufPath)).code, 'gguf-unsupported');
+
+    const saved = await saveCustomGgmlConfig(cacheDir, modelPath);
+    assert.equal(saved.ok, true);
+    const configPath = customGgmlConfigPath(cacheDir);
+    assert.equal(JSON.parse(await readFile(configPath, 'utf8')).path, modelPath);
+    assert.deepEqual(await inspectCustomGgmlConfig(cacheDir), {
+      configured: true, valid: true, path: modelPath, fileName: 'ggml-medium.bin',
+      sizeBytes: CUSTOM_GGML_MIN_BYTES,
+    });
+    // Built-in inspection in the same cache directory is unaffected by the
+    // external selection: the catalog still reports every tier independently.
+    assert.equal((await inspectAsrModel(asrModelEntry('small')!, cacheDir)).ggmlDownloaded, false);
+
+    // A failed switch keeps the previous valid selection.
+    assert.equal((await saveCustomGgmlConfig(cacheDir, badMagicPath)).ok, false);
+    assert.equal((await inspectCustomGgmlConfig(cacheDir)).valid, true);
+
+    // Startup validation notices a model that was moved/deleted after saving.
+    await rm(modelPath);
+    const missing = await inspectCustomGgmlConfig(cacheDir);
+    assert.equal(missing.configured, true);
+    assert.equal(missing.valid, false);
+    assert.equal(missing.errorCode, 'not-found');
+    assert.match(missing.error ?? '', /Choose the custom GGML file again or clear the selection/);
+    await writeFile(modelPath, ggmlHeaderFile());
+    await clearCustomGgmlConfig(cacheDir);
+    assert.equal(existsSync(configPath), false, 'clear removes only the saved selection');
+    assert.equal(existsSync(modelPath), true, 'clear never deletes the user model file');
+    assert.deepEqual(await inspectCustomGgmlConfig(cacheDir), { configured: false, valid: false });
+
+    // Endpoint integration with an injected cache directory: save → GET state →
+    // clear, and mutation auth on the new routes.
+    const customServer = createServer((req, res) => {
+      const pathname = (req.url ?? '').split('?')[0] ?? '';
+      void handleAsrModelsRequest(req, res, pathname, cacheDir).catch((error) => {
+        res.statusCode = 500;
+        res.end(error instanceof Error ? error.message : String(error));
+      });
+    });
+    customServer.listen(0, '127.0.0.1');
+    await once(customServer, 'listening');
+    const customAddress = customServer.address();
+    assert(customAddress && typeof customAddress === 'object');
+    const customOrigin = `http://127.0.0.1:${customAddress.port}`;
+    try {
+      assert.equal((await fetch(`${customOrigin}/api/asr-models/custom`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: modelPath }),
+      })).status, 401, 'custom route requires the editor credential');
+      const savedResponse = await fetch(`${customOrigin}/api/asr-models/custom`, {
+        method: 'POST',
+        headers: { Origin: customOrigin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: modelPath }),
+      });
+      assert.equal(savedResponse.status, 200);
+      const savedBody = await savedResponse.json() as { customGgml: { valid: boolean; path: string } };
+      assert.equal(savedBody.customGgml.valid, true);
+      assert.equal(savedBody.customGgml.path, modelPath);
+
+      const catalogResponse = await fetch(`${customOrigin}/api/asr-models`);
+      const catalogBody = await catalogResponse.json() as {
+        models: Array<{ id: string }>;
+        customGgml: { configured: boolean; valid: boolean };
+      };
+      assert.deepEqual(catalogBody.models.map((row) => row.id), ASR_MODELS.map((model) => model.id));
+      assert.deepEqual(catalogBody.customGgml, {
+        configured: true, valid: true, path: modelPath, fileName: 'ggml-medium.bin',
+        sizeBytes: CUSTOM_GGML_MIN_BYTES,
+      });
+
+      const invalidResponse = await fetch(`${customOrigin}/api/asr-models/custom`, {
+        method: 'POST',
+        headers: { Origin: customOrigin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: join(modelDir, 'missing.bin') }),
+      });
+      assert.equal(invalidResponse.status, 400);
+      assert.equal((await invalidResponse.json() as { error: string }).error, 'not-found');
+
+      assert.equal((await fetch(`${customOrigin}/api/asr-models/custom/clear`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      })).status, 401, 'clear route also requires the editor credential');
+      const clearResponse = await fetch(`${customOrigin}/api/asr-models/custom/clear`, {
+        method: 'POST',
+        headers: { Origin: customOrigin, 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      assert.equal(clearResponse.status, 200);
+      assert.equal((await clearResponse.json() as {
+        customGgml: { configured: boolean; valid: boolean };
+      }).customGgml.configured, false);
+    } finally {
+      customServer.close();
+      await once(customServer, 'close');
+    }
+  } finally {
+    await rm(cacheDir, { recursive: true, force: true });
+    await rm(modelDir, { recursive: true, force: true });
+  }
+}
+
+assert.deepEqual(
+  LOCAL_ASR_ENGINES.map((engine) => [engine.id, engine.status]),
+  [['whisper-cpp', 'available'], ['cohere-transcribe-2-nano', 'planned']],
+  'the local ASR engine boundary reserves Cohere Transcribe 2 Nano without enabling it',
+);
+
+console.log('asr-models.verify: mutation authorization, JSON contract, and custom GGML validation OK');

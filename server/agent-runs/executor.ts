@@ -1,35 +1,12 @@
 import type { ModelMessage } from 'ai';
 import { executeServerApiTurn as executeServerTurn } from './api-turn';
+import {
+  createExecutionPlan,
+  serverRunBackend,
+  type ExecuteRunDeps,
+  type ServerRunInput,
+} from './execution-plan';
 import { pauseInterruptedRun, safeRunError as safeError, settleRunFailure } from './run-continuation-pause';
-import {
-  normalizeLlmProvider,
-  resolveModelRequestPolicy,
-  type LlmProvider,
-  type OpenAiApiMode,
-} from '../../shared/llm-providers';
-import {
-  MODEL_CAPABILITY_OVERRIDES_KEY,
-  parseModelCapabilityOverrides,
-  resolveCopilotModelCapabilities,
-  resolveModelCapabilities,
-  type ModelBackend,
-  type ModelCapabilities,
-} from '../../shared/model-capabilities';
-import { getKey } from '../keystore';
-import {
-  canonicalServerRunToolCatalog,
-  resolveServerRunToolCatalog,
-} from './tool-policy';
-import { createServerLanguageModel } from './model';
-import {
-  estimateContextTokens,
-  estimateTextTokens,
-} from '../../src/agent/context-compaction';
-import type { AgentToolSchema } from '../../src/agent/tool-schema';
-import { ToolActivation } from '../../src/agent/tool-activation';
-import {
-  buildServerRunPrompt,
-} from './context';
 import {
   pushRunEvent,
   setRunStatus,
@@ -37,26 +14,37 @@ import {
 } from './store';
 import { runServerTurnWithRetry } from './llm-retry';
 import { policyForTool } from '../../src/agent/execution-policy';
-import { ToolFailureTracker } from '../../src/agent/toolFailure';
+import { serverRunTextMetadata } from './executor-events';
 import {
-  resolveServerRunMaxOutputTokens,
-  serverRunTextMetadata,
-} from './executor-events';
-import {
-  acceptanceInstructions,
   recordAcceptedTool,
-  createAcceptanceLoop,
   decideAcceptanceAfterTurn,
   turnDisposition,
 } from './acceptance-loop';
-import { type ActivationState } from './browser-tool';
+import { ToolActivation } from '../../src/agent/tool-activation';
 import { RunRecoveryFault, isRunRecoveryFault } from './run-recovery-fault';
-import { beginRunRecoveryRuntime, finalizeRunRecovery, assertRunRecoveryAuthority, runRecoveryKeyOf, stopRunRecoveryRuntime } from './run-recovery-runtime';
+import {
+  beginRunRecoveryRuntime,
+  finalizeRunRecovery,
+  assertRunRecoveryAuthority,
+  runRecoveryKeyOf,
+  stopRunRecoveryRuntime,
+} from './run-recovery-runtime';
 import { reconcileRestartedToolApprovals } from './store-recovery';
 import { settleRunRecoveryFault } from './run-recovery-freeze';
-import { runRecoveryStore, supportsDurableRunRecovery, type RunRecoveryRun } from './run-recovery-store';
+import { runRecoveryStore, supportsDurableRunRecovery } from './run-recovery-store';
+import {
+  decideRalphAfterTurn,
+  pauseRalphForUserInput,
+  ralphEventData,
+  ralphResumedByAnswer,
+  restoreRalphLoop,
+  resumeRalphAfterUserInput,
+  type RalphLoopState,
+} from './ralph-loop';
+import type { RalphLoopEvent } from '../../shared/agent-ralph';
 export { executeBrowserTool, type ActivationState } from './browser-tool';
 export { turnDisposition, type TurnDisposition } from './acceptance-loop';
+export { serverRunBackend, resolveServerRunCapabilities, type ServerRunInput, type ExecuteRunDeps } from './execution-plan';
 export {
   flushTextEvents,
   collectServerText,
@@ -64,146 +52,26 @@ export {
   resolveServerRunMaxOutputTokens,
   serverRunTextMetadata,
 } from './executor-events';
-export interface ServerRunInput {
-  readonly messages: ModelMessage[];
-  readonly backend?: string;
-  readonly provider: string;
-  readonly model: string;
-  readonly reasoningEffort?: string | null;
-  readonly turnTimeoutMs?: number;
-  readonly openAiApiMode: OpenAiApiMode;
-  readonly cacheMode: 'short' | 'long';
-  readonly maxOutputTokens: number;
-  readonly autonomousAcceptance: boolean;
-  readonly maxAcceptanceIterations: number;
-  readonly origin: string;
-  readonly tools: readonly AgentToolSchema[];
-  readonly instructions?: string;
-  /** claude-code only: enforced on that turn's own MCP server, not a model choice. */
-  readonly approvalMode?: 'manual' | 'auto';
+
+const RALPH_AWAIT_USER_MESSAGE = 'Ralph 循环已挂起：等待用户在卡片中作答，提交答案后会自动继续。';
+
+function syncRalph(run: ServerRun, ralph: RalphLoopState | undefined, event: RalphLoopEvent): void {
+  if (!ralph?.enabled) return;
+  run.ralph = ralph;
+  pushRunEvent(run, 'ralph', ralphEventData(ralph, event));
 }
 
-/** Narrow a persisted or request-supplied backend string to the known set. */
-export function serverRunBackend(value: unknown): ModelBackend {
-  return value === 'codex' || value === 'copilot' || value === 'claude-code' ? value : 'api';
-}
+type ExecutionPlan = Awaited<ReturnType<typeof createExecutionPlan>>;
 
-
-/**
- * Capability resolution for server-side runs. The keystore-backed
- * AGENT_MODEL_CAPABILITY_OVERRIDES must apply here exactly like the browser
- * model-selection path: models absent from the bundled catalog otherwise fall
- * back to 8K, which the system prompt plus tool schemas exceed on the very
- * first message (issue #81).
- */
-export function resolveServerRunCapabilities(
-  provider: LlmProvider,
-  backend: ModelBackend,
-  modelId: string,
-): ModelCapabilities {
-  return resolveModelCapabilities(
-    { backend, provider, modelId },
-    parseModelCapabilityOverrides(getKey(MODEL_CAPABILITY_OVERRIDES_KEY)),
-  );
-}
-
-/**
- * Copilot publishes exact per-model limits, so prefer them over the bundled
- * catalog; fall back to the catalog path when the runtime is unreachable.
- */
-async function resolveCopilotRunCapabilities(
-  provider: LlmProvider,
-  modelId: string,
-): Promise<ModelCapabilities> {
-  const overrides = parseModelCapabilityOverrides(getKey(MODEL_CAPABILITY_OVERRIDES_KEY));
-  const facts = await (await import('../copilot/client')).copilotModelFacts(modelId)
-    .catch(() => null);
-  if (!facts) return resolveServerRunCapabilities(provider, 'copilot', modelId);
-  return resolveCopilotModelCapabilities(
-    { backend: 'copilot', provider, modelId },
-    {
-      contextWindowTokens: facts.contextWindowTokens,
-      maxInputTokens: facts.maxInputTokens,
-      maxOutputTokens: facts.maxOutputTokens,
-      supportsTools: facts.supportsTools,
-      supportsVision: facts.supportsVision,
-      reasoningEfforts: facts.supportedReasoningEfforts,
-    },
-    overrides,
-  );
-}
-
-async function createExecutionPlan(run: ServerRun, input: ServerRunInput, deps: ExecuteRunDeps) {
-  const provider = normalizeLlmProvider(input.provider);
-  const apiMode = resolveModelRequestPolicy(provider, input.openAiApiMode, input.cacheMode).apiMode;
-  const backend = serverRunBackend(input.backend);
-  const requested = resolveServerRunToolCatalog(input.tools, run.askOnly);
-  const capabilities = backend === 'copilot'
-    ? await resolveCopilotRunCapabilities(provider, input.model)
-    : resolveServerRunCapabilities(provider, backend, input.model);
-  const basePrompt = buildServerRunPrompt({
-    ...input,
-    projectId: run.projectId,
-    askOnly: run.askOnly,
-    references: run.references,
-  });
-  const estimatedInputTokens = estimateContextTokens(
-    basePrompt.messages,
-    basePrompt.instructions,
-    estimateTextTokens(JSON.stringify(requested)),
-  );
-  const maxOutputTokens = resolveServerRunMaxOutputTokens(
-    input.maxOutputTokens,
-    capabilities.maxOutputTokens.value,
-    capabilities.contextWindowTokens.value,
-    estimatedInputTokens,
-  );
-  const maxInputTokens = capabilities.maxInputTokens.estimated
-    ? Math.max(1, capabilities.contextWindowTokens.value - maxOutputTokens)
-    : capabilities.maxInputTokens.value;
-  const activation: ActivationState = {
-    current: new ToolActivation(
-      canonicalServerRunToolCatalog(run.askOnly),
-      input.messages,
-      requested.map((schema) => schema.name),
-    ),
-    tail: Promise.resolve(),
-    followupText: null,
-    toolFailures: new ToolFailureTracker(),
-    acceptance: createAcceptanceLoop(
-      input.autonomousAcceptance && !run.askOnly,
-      input.maxAcceptanceIterations,
-    ),
-  };
-  const prompt = {
-    ...basePrompt,
-    instructions: basePrompt.instructions + acceptanceInstructions(activation.acceptance.enabled),
-  };
+/** The recovery checkpoint mirrors everything a restarted executor needs to continue the loop. */
+function executionStateOf(plan: ExecutionPlan) {
   return {
-    backend,
-    provider,
-    apiMode,
-    capabilities,
-    maxOutputTokens,
-    maxInputTokens,
-    activation,
-    prompt,
-    model: backend === 'codex' || backend === 'copilot' || backend === 'claude-code'
-      ? undefined
-      : (deps.createApiModel ?? createServerLanguageModel)(
-          provider,
-          input.model,
-          apiMode,
-          input.origin,
-        ),
+    activeToolNames: plan.activation.current.schemas().map((schema) => schema.name),
+    acceptance: plan.activation.acceptance,
+    toolFailures: plan.activation.toolFailures.snapshot(),
+    lastSuccessfulPureTool: plan.activation.lastSuccessfulPureTool,
+    ...(plan.activation.ralph ? { ralph: plan.activation.ralph } : {}),
   };
-}
-
-export interface ExecuteRunDeps {
-  readonly resume?: RunRecoveryRun;
-  readonly createApiModel?: typeof createServerLanguageModel;
-  readonly executeApiTurn?: typeof executeServerTurn;
-  readonly executeCodexTurn?: typeof import('./codex-turn.ts').executeServerCodexTurn;
 }
 
 async function executeRunTurns(
@@ -238,6 +106,30 @@ async function executeRunTurns(
       if (typeof followup === 'string') plan.activation.followupText = followup;
     }
   }
+  if (resumed?.executionState && plan.activation.ralph) {
+    plan.activation.ralph = restoreRalphLoop(
+      resumed.executionState.ralph,
+      plan.activation.ralph.enabled,
+      plan.activation.ralph.maxIterations,
+    );
+  }
+  if (plan.activation.ralph?.enabled) {
+    if (plan.activation.ralph.status === 'awaiting-input') {
+      if (ralphResumedByAnswer(plan.activation.ralph, resumed?.attemptNumber)) {
+        plan.activation.ralph = resumeRalphAfterUserInput(plan.activation.ralph);
+        syncRalph(run, plan.activation.ralph, 'resumed');
+      } else {
+        // The process stopped after checkpointing the pause but before it became
+        // durable. Keep waiting instead of treating the pending card as answered.
+        syncRalph(run, plan.activation.ralph, 'paused');
+        throw new Error(RALPH_AWAIT_USER_MESSAGE);
+      }
+    } else if (plan.activation.ralph.status === 'stopped') {
+      syncRalph(run, plan.activation.ralph, 'stopped');
+    } else {
+      syncRalph(run, plan.activation.ralph, resumed ? 'resumed' : 'started');
+    }
+  }
   let messages = resumed?.messages ? [...resumed.messages] : plan.prompt.messages;
   const runInstructions = plan.backend === 'api' ? resumed?.instructions ?? plan.prompt.instructions : plan.prompt.instructions;
   const initialRequestIndex = resumed?.requestIndex || 1;
@@ -250,12 +142,7 @@ async function executeRunTurns(
         nextRequestIndex,
         messages: nextMessages,
         instructions: runInstructions,
-        executionState: {
-          activeToolNames: plan.activation.current.schemas().map((schema) => schema.name),
-          acceptance: plan.activation.acceptance,
-          toolFailures: plan.activation.toolFailures.snapshot(),
-          lastSuccessfulPureTool: plan.activation.lastSuccessfulPureTool,
-        },
+        executionState: executionStateOf(plan),
         ...(completion ? { completion } : {}),
       });
     } catch (error) { throw new RunRecoveryFault('recovery-write-failed', safeError(error)); }
@@ -270,10 +157,7 @@ async function executeRunTurns(
     if (recoveryRuntime && (plan.backend !== 'api' || (turn === 0 && !storedRecovery?.executionState))) {
       assertRunRecoveryAuthority(run);
       try {
-        runRecoveryStore().saveExecutionState(runRecoveryKeyOf(run), recoveryRuntime.epoch, {
-          activeToolNames: plan.activation.current.schemas().map((schema) => schema.name),
-          acceptance: plan.activation.acceptance,
-        });
+        runRecoveryStore().saveExecutionState(runRecoveryKeyOf(run), recoveryRuntime.epoch, executionStateOf(plan));
       } catch (error) { throw new RunRecoveryFault('recovery-write-failed', safeError(error)); }
     }
     const subprocessTurnInput = {
@@ -347,6 +231,34 @@ async function executeRunTurns(
     });
     if (recoveryRuntime) assertRunRecoveryAuthority(run);
     if (outcome.followupText) {
+      if (plan.activation.ralph?.enabled && recoveryRuntime) {
+        // Persist the pause point on the same logical run and keep its checkpoint,
+        // so the user's card answer continues this run through the normal
+        // continuation endpoint instead of starting over.
+        const attemptNumber = runRecoveryStore().load(runRecoveryKeyOf(run))?.attemptNumber;
+        plan.activation.ralph = pauseRalphForUserInput(plan.activation.ralph, {
+          tool: 'ask_followup_questions',
+          text: outcome.followupText,
+          ...(attemptNumber === undefined ? {} : { attemptNumber }),
+        });
+        checkpointApiRound(requestIndex + 1, outcome.messages);
+        if (plan.backend !== 'api') {
+          try {
+            runRecoveryStore().saveExecutionState(runRecoveryKeyOf(run), recoveryRuntime.epoch, executionStateOf(plan));
+          } catch (error) { throw new RunRecoveryFault('recovery-write-failed', safeError(error)); }
+        }
+        if (plan.activation.acceptance.phase === 'checking') {
+          pushRunEvent(run, 'acceptance', {
+            status: 'paused',
+            iteration: plan.activation.acceptance.iteration,
+            maxIterations: plan.activation.acceptance.maxIterations,
+          });
+        }
+        syncRalph(run, plan.activation.ralph, 'paused');
+        pushRunEvent(run, 'text-delta', { text: outcome.followupText });
+        pushRunEvent(run, 'text-end', serverRunTextMetadata(outcome.followupText));
+        throw new Error(RALPH_AWAIT_USER_MESSAGE);
+      }
       checkpointApiRound(requestIndex + 1, outcome.messages, { status: 'awaiting-user', text: outcome.followupText });
       if (plan.activation.acceptance.phase === 'checking') {
         pushRunEvent(run, 'acceptance', {
@@ -402,6 +314,19 @@ async function executeRunTurns(
           iteration: acceptance.state.iteration,
           maxIterations: acceptance.state.maxIterations,
         });
+      }
+    }
+    if (plan.activation.ralph?.enabled) {
+      const decision = decideRalphAfterTurn(plan.activation.ralph, {
+        text: outcome.text,
+        hasUnresolvedToolFailures: plan.activation.toolFailures.hasUnresolved,
+      });
+      plan.activation.ralph = decision.state;
+      syncRalph(run, decision.state, decision.action === 'continue' ? 'continued' : 'stopped');
+      if (decision.action === 'continue') {
+        messages = [...messages, decision.message];
+        checkpointApiRound(requestIndex + 1, messages);
+        continue;
       }
     }
     if (plan.activation.toolFailures.hasUnresolved) {

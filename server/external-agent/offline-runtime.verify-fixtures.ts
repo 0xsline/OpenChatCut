@@ -65,10 +65,11 @@ export class MemoryPersistence implements OfflineEditPersistence {
   }
 
   async renewOwnership(claim: ProjectEditOwnershipClaim, baseRevision = claim.baseRevision) {
-    if (!this.matches(claim) || revisionOf(this.current) !== baseRevision) {
+    void baseRevision;
+    if (this.ownership?.ownerId !== claim.ownerId || this.ownership.epoch !== claim.epoch) {
       return { status: 'stale' as const };
     }
-    this.ownership = { ...claim, baseRevision };
+    this.ownership = { ...claim, baseRevision: revisionOf(this.current) };
     return { status: 'renewed' as const, claim: this.ownership, doc: structuredClone(this.current) };
   }
 
@@ -109,9 +110,14 @@ export class MemoryPersistence implements OfflineEditPersistence {
     if (!this.matches(input.ownership) || !input.canCommit()) {
       return { status: 'browser-takeover' as const };
     }
-    if (revisionOf(this.current) !== input.expectedRevision) return { status: 'stale' as const };
+    let doc = input.doc;
+    if (revisionOf(this.current) !== input.expectedRevision) {
+      const reconciled = input.reconcileLiveDoc?.(structuredClone(this.current)) ?? null;
+      if (!reconciled) return { status: 'stale' as const };
+      doc = reconciled;
+    }
     this.versions.push(structuredClone(this.current));
-    this.current = structuredClone(input.doc);
+    this.current = structuredClone(doc);
     this.commitCount += 1;
     const revision = revisionOf(this.current);
     this.ownership = { ...input.ownership, baseRevision: revision };

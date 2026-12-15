@@ -25,6 +25,7 @@ Usage
   occ tools ls [--all] [--json]
   occ tools call <tool> [--args '<json>' | --args @file.json] [--apply] [--json]
   occ edit --ops '[{"tool":"set_aspect_ratio","args":{"ratio":"9:16"}}]' [--apply] [--json]
+  occ mcp [--url <url>] [--launch <command>] [--timeout <ms>] [--no-launch]
   occ where [--json]
 
 Global flags
@@ -41,6 +42,23 @@ Writes
 
 Projects
   <project> accepts a full id, a unique id prefix, or a unique name.`;
+
+const MCP_USAGE = `
+MCP bridge
+  \`occ mcp\` speaks MCP over stdio and forwards every request to the local
+  OpenChatCut HTTP endpoint (default http://127.0.0.1:5199/api/external-mcp/mcp).
+  Use it from MCP clients that launch a command instead of an HTTP server:
+
+    {"mcpServers":{"openchatcut":{"command":"occ","args":["mcp"]}}}
+
+  stdout carries only JSON-RPC; diagnostics go to stderr. If the endpoint is
+  not reachable, occ starts OpenChatCut automatically: the installed desktop
+  app, a development electron build, or the Vite dev server from a checkout.
+  Override with --launch '<command>' or OPENCHATCUT_MCP_LAUNCH=<command>;
+  wait up to --timeout <ms> (default 60000, or OPENCHATCUT_MCP_LAUNCH_TIMEOUT);
+  disable auto-launch with --no-launch. Point at another instance with
+  --url <url> or OPENCHATCUT_MCP_URL. The bearer token comes from
+  OPENCHATCUT_MCP_TOKEN or the active profile's stored token file.`;
 
 function reportError(error: unknown): number {
   if (error instanceof UsageError) {
@@ -70,11 +88,11 @@ export async function run(argv: readonly string[]): Promise<number> {
   }
 
   if (commandLine.flags.has('help')) {
-    writeStdout(USAGE);
+    writeStdout(`${USAGE}\n${MCP_USAGE}`);
     return EXIT_OK;
   }
   if (commandLine.positionals.length === 0) {
-    writeStdout(USAGE);
+    writeStdout(`${USAGE}\n${MCP_USAGE}`);
     return EXIT_USAGE;
   }
 

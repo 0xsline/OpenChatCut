@@ -1,10 +1,14 @@
-import { accessSync } from 'node:fs';
+import { accessSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { isAbsolute } from 'node:path';
 import type { UtilityProcess } from 'electron';
 import { ASR_MODELS } from '../shared/asr-models.ts';
 import { inspectAsrModel } from '../server/plugins/asr-models.ts';
+import {
+  customGgmlConfigPath,
+  inspectCustomGgmlConfig,
+} from '../server/plugins/asr-models-custom.ts';
 import { ffmpegBin, sileroVadBin, whisperCliBin } from '../server/media-binaries.ts';
 import { resolveUploadFile } from '../server/media-dir.ts';
 import {
@@ -162,6 +166,8 @@ export class NativeAsrService {
   private readonly abortControllers = new Map<string, AbortController>();
   private readonly retiringWorkers = new Map<UtilityProcess, () => void>();
   private worker: UtilityProcess | null = null;
+  /** Custom GGML file the current worker was initialized with (null = built-in). */
+  private workerCustomGgmlPath: string | null = null;
   private disposed = false;
 
   constructor(
@@ -215,7 +221,21 @@ export class NativeAsrService {
   private async ensureModelInstalled(
     request: DesktopAsrRequest | DesktopAsrPreloadRequest,
     signal: AbortSignal,
-  ): Promise<void> {
+  ): Promise<{ readonly customGgmlPath?: string }> {
+    // Check for the small selection file synchronously first: in the common
+    // built-in path `inspectModel` must be invoked before the first suspension
+    // so request cancellation keeps its existing semantics.
+    if (existsSync(customGgmlConfigPath(this.cacheDir))) {
+      const custom = await inspectCustomGgmlConfig(this.cacheDir);
+      if (custom.configured) {
+        if (!custom.valid || !custom.path) {
+          throw new Error(custom.error
+            ?? 'Custom GGML model file is unavailable. Choose the file again or clear the custom model in Settings → Local Models → Local Transcription.');
+        }
+        // whisper.cpp loads the user's GGML file instead of a downloaded companion.
+        return { customGgmlPath: custom.path };
+      }
+    }
     const model = ASR_MODELS.find((entry) =>
       entry.modelId === request.modelId && entry.revision === request.revision);
     if (!model) throw new Error('native ASR model is not in the verified catalog');
@@ -225,6 +245,7 @@ export class NativeAsrService {
     if (!installed.ggmlDownloaded) {
       throw new Error('native ASR model (whisper.cpp GGML) is not installed or failed verification');
     }
+    return {};
   }
 
   private async run(
@@ -240,13 +261,16 @@ export class NativeAsrService {
     this.inflight.add(request.requestId);
     this.abortControllers.set(request.requestId, abortController);
     try {
-      await raceWithAbort(this.ensureModelInstalled(request, abortController.signal), abortController.signal);
+      const modelSelection = await raceWithAbort(
+        this.ensureModelInstalled(request, abortController.signal),
+        abortController.signal,
+      );
       if (this.disposed) throw new Error('native ASR service is disposed');
       throwIfAborted(abortController.signal);
       const workerRequest = 'sourcePath' in request
         ? { ...request, sourcePath: this.sourcePathResolver(request.sourcePath) }
         : request;
-      const worker = this.ensureWorker();
+      const worker = this.ensureWorker(modelSelection.customGgmlPath);
       const deferred = Promise.withResolvers<NativeAsrServiceResponse>();
       const timer = setTimeout(
         () => this.failWorker(new Error('native ASR request timed out')),
@@ -292,8 +316,17 @@ export class NativeAsrService {
     this.failWorker(error);
   }
 
-  private ensureWorker(): UtilityProcess {
-    if (this.worker) return this.worker;
+  private ensureWorker(customGgmlPath?: string): UtilityProcess {
+    const desiredCustomGgmlPath = customGgmlPath ?? null;
+    if (this.worker) {
+      if (this.workerCustomGgmlPath === desiredCustomGgmlPath) return this.worker;
+      // A custom model switch changes what the worker must load; retire the
+      // old utility process and let the next request use a freshly initialized
+      // one. Existing in-flight requests fail rather than run on the old file.
+      const error = new Error('native ASR worker restarted because the custom GGML model changed');
+      this.resetWorker();
+      this.rejectPending(error);
+    }
     const worker = this.createWorker();
     lowerNativeWorkerPriority(worker);
     worker.on('message', (value: unknown) => {
@@ -301,6 +334,7 @@ export class NativeAsrService {
     });
     worker.on('exit', (code) => this.handleWorkerExit(worker, code));
     this.worker = worker;
+    this.workerCustomGgmlPath = desiredCustomGgmlPath;
     try {
       worker.postMessage({
         type: 'initialize',
@@ -310,6 +344,7 @@ export class NativeAsrService {
           ffmpegPath: this.ffmpegPath,
           whisperCliPath: this.whisperCliPath,
           vadModelPath: this.vadModelPath,
+          ...(desiredCustomGgmlPath ? { customGgmlPath: desiredCustomGgmlPath } : {}),
         },
       });
     } catch (error) {
@@ -382,6 +417,7 @@ export class NativeAsrService {
   private resetWorker(): void {
     const worker = this.worker;
     this.worker = null;
+    this.workerCustomGgmlPath = null;
     if (!worker) return;
     const pid = worker.pid;
 

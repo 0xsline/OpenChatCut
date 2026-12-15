@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   nativeGgmlFileName,
+  resolveNativeGgmlTarget,
   whisperServerVadArgs,
   whisperTokensToChunks,
   whisperVadArgs,
@@ -26,6 +27,38 @@ assert.deepEqual(
   'desktop-native GGML resolution covers every supported tier',
 );
 assert.equal(nativeGgmlFileName('unknown/model'), undefined, 'unknown models stay unsupported');
+
+// Issue #127: a user-selected GGML file is passed straight to whisper.cpp and
+// wins over the catalog tier. Without one, the built-in companion resolution
+// (and its unknown-model refusal) is unchanged.
+assert.deepEqual(
+  resolveNativeGgmlTarget(
+    'Xenova/whisper-medium',
+    '/models/voicebox/ggml-medium.bin',
+    (fileName) => `/cache/ggml/${fileName}`,
+  ),
+  { path: '/models/voicebox/ggml-medium.bin', custom: true },
+  'the custom GGML path reaches whisper.cpp instead of a catalog companion',
+);
+assert.deepEqual(
+  resolveNativeGgmlTarget(
+    'Xenova/whisper-small',
+    undefined,
+    (fileName) => `/cache/ggml/${fileName}`,
+  ),
+  { path: '/cache/ggml/ggml-small-q5_1.bin', custom: false },
+  'without a custom selection the built-in tier still resolves its companion',
+);
+assert.equal(
+  resolveNativeGgmlTarget('unknown/model', undefined, (fileName) => fileName),
+  null,
+  'an unknown tier without a custom selection remains unsupported',
+);
+assert.deepEqual(
+  resolveNativeGgmlTarget('unknown/model', '/models/custom.bin', (fileName) => fileName),
+  { path: '/models/custom.bin', custom: true },
+  'a custom file takes precedence independent of the selected built-in tier',
+);
 
 // Silero VAD gates the whisper.cpp engines. A missing model file, or a binary
 // that rejected the flags, must degrade to the previous behaviour instead of

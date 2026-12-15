@@ -16,7 +16,12 @@ import { ASR_MODELS } from '../../shared/asr-models';
 import { getLocale, t } from '../i18n/locale';
 import { tryDesktopNativeAsr, warmUpDesktopNativeAsr } from './desktop-native-asr';
 import { desktopNativeInferenceEnabled } from './desktop-inference-preference';
-import { asrEngineReady, assertBrowserAsrReady, fetchLocalAsrCatalog } from './local-asr-readiness';
+import {
+  asrEngineReady,
+  assertBrowserAsrReady,
+  fetchLocalAsrCatalogState,
+  type LocalAsrCustomGgmlStatus,
+} from './local-asr-readiness';
 import { assertAnyLocalAsrInstalled } from './local-asr-tier';
 import type { LocalAsrModelStatus } from './local-asr-readiness';
 
@@ -309,12 +314,14 @@ async function tryNativeEngine(
   opts: TranscribeOptions,
   config: AsrConfig,
   status: LocalAsrModelStatus | null,
+  customGgmlRequested: boolean,
   onWait?: (note?: string) => void,
 ): Promise<{ readonly result?: AsrResult; readonly failure?: Error }> {
-  if (status && !asrEngineReady(status, 'native')) {
+  if (!customGgmlRequested && status && !asrEngineReady(status, 'native')) {
     onWait?.(t('桌面引擎的模型文件未下载，本次使用浏览器引擎'));
     return {};
   }
+  if (customGgmlRequested) onWait?.(t('使用自定义 GGML 模型'));
   let failure: Error | undefined;
   const native = await tryDesktopNativeAsr({
     sourcePath: await transcriptionSourceForPath(path, opts),
@@ -347,15 +354,25 @@ export async function localTranscribePathResumable(
   // user who downloaded only `small` runs `small` instead of being sent to the
   // un-downloaded default tier. One request serves both the resolution and the
   // per-engine readiness check below.
-  const catalog = await fetchLocalAsrCatalog();
-  assertAnyLocalAsrInstalled(catalog ?? undefined);
+  const catalogState = await fetchLocalAsrCatalogState();
+  const catalog = catalogState?.models ?? null;
+  const nativeEnabled = desktopNativeInferenceEnabled();
+  const desktopBridge = typeof window !== 'undefined' && Boolean(window.openChatCutDesktop?.inference);
+  // A configured custom GGML file (valid or not) is an explicit user choice:
+  // let the desktop service validate/use it instead of gating on the built-in
+  // GGML companion. Browsers and disabled native inference keep the existing
+  // built-in path untouched.
+  const customGgmlRequested = nativeEnabled && desktopBridge
+    && catalogState?.customGgml?.configured === true;
+  if (!customGgmlRequested) assertAnyLocalAsrInstalled(catalog ?? undefined);
   const config = chooseAsrConfig(profile, catalog ?? undefined);
   // Each engine needs only its own files (#168), so readiness is checked per
   // engine right before it runs: the companion for whisper.cpp, then the ONNX
   // export for the browser fallback.
   const status = catalog?.find((model) => model.modelId === config.modelId) ?? null;
-  const nativeEnabled = desktopNativeInferenceEnabled();
-  const native = nativeEnabled ? await tryNativeEngine(path, opts, config, status, onWait) : {};
+  const native = nativeEnabled
+    ? await tryNativeEngine(path, opts, config, status, customGgmlRequested, onWait)
+    : {};
   if (native.result) {
     await onCheckpoint({ ...checkpoint, providerStatus: 'completed' });
     return toTranscriptResult(native.result);
@@ -405,15 +422,29 @@ export function __resetLocalAsrClient(): void {
  * GET /api/asr-models snapshot the caller already holds. Failures stay silent;
  * a real transcription reports them.
  */
-export async function warmUpLocalAsr(catalog?: readonly LocalAsrModelStatus[]): Promise<void> {
+export async function warmUpLocalAsr(
+  catalog?: readonly LocalAsrModelStatus[],
+  customGgml?: LocalAsrCustomGgmlStatus | null,
+): Promise<void> {
   try {
     const profile = await detectDeviceProfile();
-    const models = catalog ?? await fetchLocalAsrCatalog() ?? [];
+    let models: readonly LocalAsrModelStatus[];
+    let custom = customGgml ?? null;
+    if (catalog) {
+      models = catalog;
+    } else {
+      const state = await fetchLocalAsrCatalogState();
+      models = state?.models ?? [];
+      custom = state?.customGgml ?? null;
+    }
     const config = chooseAsrConfig(profile, models);
     const status = models.find((model) => model.modelId === config.modelId);
-    if (!status) return;
-    if (asrEngineReady(status, 'native') && await warmUpDesktopNativeAsr(config)) return;
-    if (asrEngineReady(status, 'browser')) await getSharedClient().ensureLoaded(config);
+    const customRequested = custom?.configured === true && desktopNativeInferenceEnabled()
+      && typeof window !== 'undefined' && Boolean(window.openChatCutDesktop?.inference);
+    if (!status && !customRequested) return;
+    if ((customRequested || (status && asrEngineReady(status, 'native')))
+      && await warmUpDesktopNativeAsr(config)) return;
+    if (status && asrEngineReady(status, 'browser')) await getSharedClient().ensureLoaded(config);
   } catch {
     // Best-effort only.
   }

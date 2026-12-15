@@ -105,6 +105,8 @@ export interface RunRecoveryRun {
     acceptance: unknown;
     toolFailures?: PersistedToolFailure[];
     lastSuccessfulPureTool?: ActivationState['lastSuccessfulPureTool'];
+    /** Persisted Ralph loop state (issue #62); additive and optional for old rows. */
+    ralph?: unknown;
   } | null;
   readonly tools: readonly RunToolRecoveryRow[];
 }

@@ -151,6 +151,24 @@ const acceptanceRequest = validateCreateInput({
 });
 assert.equal(acceptanceRequest.autonomousAcceptance, true);
 assert.equal(acceptanceRequest.maxAcceptanceIterations, 7);
+assert.equal(validatedRequest.ralphLoop, false, 'Ralph loop is off unless explicitly requested');
+assert.equal(validatedRequest.ralphMaxIterations, 20);
+const ralphRequest = validateCreateInput({
+  ...validRequest,
+  ralphLoop: true,
+  ralphMaxIterations: 7,
+});
+assert.equal(ralphRequest.ralphLoop, true);
+assert.equal(ralphRequest.ralphMaxIterations, 7);
+assert.throws(() => validateCreateInput({ ...validRequest, ralphLoop: 'yes' }), /ralphLoop/);
+assert.throws(() => validateCreateInput({ ...validRequest, ralphMaxIterations: 0 }), /ralphMaxIterations/);
+assert.throws(() => validateCreateInput({ ...validRequest, ralphMaxIterations: 51 }), /ralphMaxIterations/);
+const ralphBaseline = resolveRunExecution({}, validatedRequest, 'http://localhost:5199', false);
+assert.notEqual(
+  runRequestDigests(validatedRequest, ralphBaseline, false, 'gen').requestShapeHash,
+  runRequestDigests(ralphRequest, { ...ralphBaseline, ralphLoop: true, ralphMaxIterations: 7 }, false, 'gen').requestShapeHash,
+  'opting into the Ralph loop changes the request identity',
+);
 assert.equal(
   validatedRequest.maxOutputTokens,
   64_000,

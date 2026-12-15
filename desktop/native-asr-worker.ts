@@ -25,7 +25,7 @@ import { resolveGgmlPath } from '../shared/asr-ggml-cache.ts';
 import { NativeAsrWorkerLifecycle } from './native-asr-worker-lifecycle.ts';
 import { extractPcm } from './native-asr-pcm.ts';
 import {
-  nativeGgmlFileName,
+  resolveNativeGgmlTarget,
   whisperLanguage,
   whisperServerVadArgs,
   whisperTokensToChunks,
@@ -46,6 +46,8 @@ interface NativeWorkerData {
   readonly platform: NodeJS.Platform;
   /** GGML Silero VAD for whisper.cpp; absent when the app ships without it. */
   readonly vadModelPath?: string;
+  /** Desktop-only user-selected GGML file; wins over the catalog tier. */
+  readonly customGgmlPath?: string;
 }
 
 const SERVER_READY_TIMEOUT_MS = 20_000;
@@ -76,6 +78,10 @@ function initialize(value: unknown): void {
     throw new Error('invalid native ASR configuration');
   }
   if (config.vadModelPath !== undefined && typeof config.vadModelPath !== 'string') {
+    throw new Error('invalid native ASR configuration');
+  }
+  if (config.customGgmlPath !== undefined
+    && (typeof config.customGgmlPath !== 'string' || config.customGgmlPath.trim().length === 0)) {
     throw new Error('invalid native ASR configuration');
   }
   runtime = config as NativeWorkerData;
@@ -345,24 +351,29 @@ async function transcribeWithEngine(
   }
 }
 
-function ggmlPathFor(modelId: string): string | null {
-  const fileName = nativeGgmlFileName(modelId);
-  if (!fileName) return null;
-  const path = resolveGgmlPath(requireRuntime().cacheDir, fileName);
-  return existsSync(path) ? path : null;
-}
-
 async function ensureEngine(request: DesktopAsrRequest | DesktopAsrPreloadRequest): Promise<LoadedEngine> {
-  if (loaded?.modelId === request.modelId && loaded.revision === request.revision) return loaded;
-  loaded = null;
+  const runtime = requireRuntime();
   const cliPath = requireRuntime().whisperCliPath;
   if (!existsSync(cliPath)) {
     throw new Error('whisper-cli is unavailable; reinstall the desktop app or run npm run sync:whisper-cli.');
   }
-  const ggmlPath = ggmlPathFor(request.modelId);
-  if (!ggmlPath) {
+  const target = resolveNativeGgmlTarget(
+    request.modelId,
+    runtime.customGgmlPath,
+    (fileName) => resolveGgmlPath(runtime.cacheDir, fileName),
+  );
+  if (!target) {
     throw new Error(`Desktop ASR requires the GGML model for ${request.modelId}; download the model first.`);
   }
+  if (!existsSync(target.path)) {
+    throw new Error(target.custom
+      ? `Custom GGML model file is unavailable: ${target.path}. Choose the file again or clear the custom model in Settings → Local Models → Local Transcription.`
+      : `Desktop ASR requires the GGML model for ${request.modelId}; download the model first.`);
+  }
+  const ggmlPath = target.path;
+  if (loaded?.modelId === request.modelId && loaded.revision === request.revision
+    && loaded.ggmlPath === ggmlPath) return loaded;
+  loaded = null;
   const preferred: DesktopAsrBackend = requireRuntime().platform === 'darwin' ? 'native-metal' : 'native-cpu';
   loaded = { modelId: request.modelId, revision: request.revision, ggmlPath, backend: preferred };
   return loaded;

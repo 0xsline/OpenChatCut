@@ -138,10 +138,13 @@ const ROUTING_GROUPS: readonly RoutingGroup[] = [
   {
     requestKeywords: [
       'scene', 'highlight', 'beat', 'downbeat', 'rhythm', 'multicam', 'reframe', 'color',
+      'track object', 'object tracking', 'track person', 'track subject', 'rotoscope', 'segmentation',
       '镜头', '高光', '节拍', '卡点', '重拍', '节奏', '多机位', '重构图', '调色', '分析',
+      '锁定对象', '对象追踪', '对象跟踪', '物体追踪', '物体跟踪', '人物追踪', '人物跟踪',
+      '主体追踪', '主体跟踪', '抠像',
     ],
     tools: [
-      'view_timeline_frames', 'view_asset_frames', 'detect_scenes', 'find_highlights', 'auto_reframe',
+      'view_timeline_frames', 'view_asset_frames', 'detect_scenes', 'find_highlights', 'auto_reframe', 'track_objects',
       'multicam_sync', 'change_cam', 'inspect_color', 'auto_grade', 'detect_beats', 'inspect_music',
       'music_image_plan', 'sync_images_to_music',
       'review_scene_plan',

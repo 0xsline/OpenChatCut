@@ -1,6 +1,7 @@
 import templatesJson from '../../assets/templates/openchatcut-templates.json';
 import socialShortsJson from '../../assets/templates/social-shorts-templates.json';
 import kouboScenesJson from '../../assets/templates/koubo-scenes-templates.json';
+import { THREE_D_STARTER } from '../mg/three3dStarter';
 import type { Tpl } from '../types';
 import type { TimelineState } from './types';
 
@@ -13,6 +14,7 @@ export const TEMPLATES = [
   ...(templatesJson as Tpl[]),
   ...(socialShortsJson as Tpl[]),
   ...(kouboScenesJson as Tpl[]),
+  THREE_D_STARTER,
 ];
 
 const pick = (name: string): Tpl => TEMPLATES.find((t) => t.name.includes(name)) ?? TEMPLATES[0];

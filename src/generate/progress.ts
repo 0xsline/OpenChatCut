@@ -15,6 +15,8 @@ export interface GenerationJobResult {
   durationSeconds?: number;
   width?: number;
   height?: number;
+  /** Media-pool metadata carried through generation results. */
+  props?: Record<string, unknown>;
 }
 
 export interface GenerationJobReport extends JobReportBase<'queued' | 'running' | 'succeeded' | 'failed' | 'not_found'> {
@@ -79,6 +81,7 @@ export async function trackGenerationProgress(
         durationInFrames: Math.max(1, Math.round(result.durationSeconds * state.fps)),
         width: result.width,
         height: result.height,
+        ...(result.props && Object.keys(result.props).length ? { props: result.props } : {}),
       };
       completedAssets.push(asset);
       existing.add(asset.id);

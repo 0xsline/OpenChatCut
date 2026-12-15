@@ -1972,7 +1972,7 @@
     },
     {
       "name": "submit_video",
-      "description": "Submit a Fal catalog, Seedance 2.0, Kling, MiniMax Hailuo, BytePlus Seedance, xAI Grok Imagine, Google Gemini Omni, OFox, or Agnes Video generation job and create one video asset in the project media pool. Does not place the video on the timeline. Keep image, video, and audio references in their matching arrays.",
+      "description": "Submit a Fal catalog, Seedance 2.0, Kling, MiniMax Hailuo, BytePlus Seedance, xAI Grok Imagine, Google Gemini Omni, OFox, or Agnes Video generation job and create one video asset in the project media pool. Does not place the video on the timeline. Keep image, video, and audio references in their matching arrays. Generative local edit (video-to-video): use model:\"fal\", mode:\"edit\", an edit falModel, prompt, and sourceAssetId (project video asset) OR sourceClipId (timeline video clip). Optionally pass sourceStartSeconds/sourceEndSeconds/sourceDurationSeconds (source-media clock; defaults to the clip's visible source window, or the whole asset) and refImages for edit reference images. The generated result is a NEW media-pool asset and a candidate take; the source asset and clip stay unchanged. Use track_progress to wait, then replace the source clip with edit_item updates [{type:\"video\",itemId:<sourceClipId>,assetId:<outputAssetId>}].",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -1989,7 +1989,7 @@
               "fal",
               "gemini-omni"
             ],
-            "description": "Use the model named in capabilities. hailuo is MiniMax: 6 or 10s; firstFrame optional; lastFrame allowed with firstFrame; no multi-ref or multi-shot. 1080p is 6s only. byteplus is BytePlus ModelArk Seedance — same request shape/limits as seedance2. grok-imagine-video is xAI Grok Imagine: text-to-video only, 1–15s, audio track included, no references/frames. ofox is the OFox multi-model gateway (Seedance/Wan and more behind one key): 2–30s with per-model limits enforced by the API; supports firstFrame (and optional lastFrame), or up to 9 refImages (frames and refImages are mutually exclusive); no refVideos/refAudios yet. agnes-video is Agnes Video 2.5 Flash: 4–12s (default 5), 720p only; text, first and/or last frame, or up to 5 refImages plus 3 refAudios. Frames and references are mutually exclusive. No refVideos. gemini-omni is Google Gemini Omni Flash (GEMINI_API_KEY): text, firstFrame, firstFrame+lastFrame, or up to 6 refImages (frames and refImages are mutually exclusive); 16:9 or 9:16; 360p/720p/1080p/4k; 3–15s, 3–10s with firstFrame+lastFrame."
+            "description": "Use the model named in capabilities. hailuo is MiniMax: 6 or 10s; firstFrame optional; lastFrame allowed with firstFrame; no multi-ref or multi-shot. 1080p is 6s only. byteplus is BytePlus ModelArk Seedance — same request shape/limits as seedance2. grok-imagine-video is xAI Grok Imagine: text-to-video only, 1–15s, audio track included, no references/frames. ofox is the OFox multi-model gateway (Seedance/Wan and more behind one key): 2–30s with per-model limits enforced by the API; supports firstFrame (and optional lastFrame), or up to 9 refImages (frames and refImages are mutually exclusive); no refVideos/refAudios yet. agnes-video is Agnes Video 2.5 Flash: 4–12s (default 5), 720p only; text, first and/or last frame, or up to 5 refImages plus 3 refAudios. Frames and references are mutually exclusive. No refVideos. gemini-omni is Google Gemini Omni Flash (GEMINI_API_KEY): text, firstFrame, firstFrame+lastFrame, or up to 6 refImages (frames and refImages are mutually exclusive); 16:9 or 9:16; 360p/720p/1080p/4k; 3–15s, 3–10s with firstFrame+lastFrame. Generative edit requires model=fal with mode=edit."
           },
           "falModel": {
             "type": "string",
@@ -2004,13 +2004,16 @@
               "veo-3.1-fast",
               "wan-3.0",
               "minimax-h3-max",
-              "pixverse-v6"
+              "pixverse-v6",
+              "kling-o3-edit-standard",
+              "kling-o3-edit-pro",
+              "wan-2.7-edit"
             ],
-            "description": "With model=fal, select a curated Fal video model; omitted uses the saved Fal video default. seedance-2.5: Seedance 2.5 — audio toggle supported, resolutions 480p/720p, durations 4–30s, up to 30 image refs, up to 10 video refs, up to 10 audio refs, first frame/last frame/reference mode, default 720p/5s/auto; seedance-2.0: Seedance 2.0 — audio toggle supported, resolutions 480p/720p/1080p/4k, durations 4–15s, up to 9 image refs, up to 3 video refs, up to 3 audio refs, first frame/last frame/reference mode, default 720p/5s/auto; kling-v3-standard: Kling 3.0 Standard — audio toggle supported, resolutions 720p, durations 3–15s, first frame/last frame, default 720p/5s/16:9; kling-v3-pro: Kling 3.0 Pro — audio toggle supported, resolutions 1080p, durations 3–15s, first frame/last frame, default 1080p/5s/16:9; kling-o3-standard: Kling O3 Standard — audio toggle supported, resolutions 720p, durations 3–15s, up to 4 image refs, reference mode, default 720p/5s/16:9; kling-o3-pro: Kling O3 Pro — audio toggle supported, resolutions 1080p, durations 3–15s, up to 4 image refs, reference mode, default 1080p/5s/16:9; veo-3.1: Veo 3.1 — audio toggle supported, resolutions 720p/1080p/4k, durations 4/6/8s, first frame, default 720p/8s/16:9; veo-3.1-fast: Veo 3.1 Fast — audio toggle supported, resolutions 720p/1080p/4k, durations 4/6/8s, first frame, default 720p/8s/16:9; wan-3.0: Wan 3.0 — audio toggle supported, resolutions 480p/720p/1080p, durations 5/10s, first frame/last frame, default 1080p/5s/adaptive; minimax-h3-max: MiniMax H3 Max — no audio toggle, resolutions 480p/768p/1080p, durations 5–15s, up to 9 image refs, up to 3 video refs, up to 3 audio refs, reference mode, default 768p/5s/16:9; pixverse-v6: PixVerse V6 — audio toggle supported, resolutions 360p/540p/720p/1080p, durations 1–15s, first frame, default 720p/5s/16:9. Omit duration/resolution to use model defaults."
+            "description": "With model=fal, select a curated Fal video model; omitted uses the saved Fal video default (except edit mode, where it is required). Generation: seedance-2.5: Seedance 2.5 — audio toggle supported, resolutions 480p/720p, durations 4–30s, up to 30 image refs, up to 10 video refs, up to 10 audio refs, first frame/last frame/reference mode, default 720p/5s/auto; seedance-2.0: Seedance 2.0 — audio toggle supported, resolutions 480p/720p/1080p/4k, durations 4–15s, up to 9 image refs, up to 3 video refs, up to 3 audio refs, first frame/last frame/reference mode, default 720p/5s/auto; kling-v3-standard: Kling 3.0 Standard — audio toggle supported, resolutions 720p, durations 3–15s, first frame/last frame, default 720p/5s/16:9; kling-v3-pro: Kling 3.0 Pro — audio toggle supported, resolutions 1080p, durations 3–15s, first frame/last frame, default 1080p/5s/16:9; kling-o3-standard: Kling O3 Standard — audio toggle supported, resolutions 720p, durations 3–15s, up to 4 image refs, reference mode, default 720p/5s/16:9; kling-o3-pro: Kling O3 Pro — audio toggle supported, resolutions 1080p, durations 3–15s, up to 4 image refs, reference mode, default 1080p/5s/16:9; veo-3.1: Veo 3.1 — audio toggle supported, resolutions 720p/1080p/4k, durations 4/6/8s, first frame, default 720p/8s/16:9; veo-3.1-fast: Veo 3.1 Fast — audio toggle supported, resolutions 720p/1080p/4k, durations 4/6/8s, first frame, default 720p/8s/16:9; wan-3.0: Wan 3.0 — audio toggle supported, resolutions 480p/720p/1080p, durations 5/10s, first frame/last frame, default 1080p/5s/adaptive; minimax-h3-max: MiniMax H3 Max — no audio toggle, resolutions 480p/768p/1080p, durations 5–15s, up to 9 image refs, up to 3 video refs, up to 3 audio refs, reference mode, default 768p/5s/16:9; pixverse-v6: PixVerse V6 — audio toggle supported, resolutions 360p/540p/720p/1080p, durations 1–15s, first frame, default 720p/5s/16:9. Edit-only models (require mode:\"edit\"): kling-o3-edit-standard: Kling O3 Edit Standard — 3–15.05s source, up to 4 reference images, keep-audio toggle, source 720–3840px, prompt ≤2500; kling-o3-edit-pro: Kling O3 Edit Pro — 3–15.05s source, up to 4 reference images, keep-audio toggle, source 720–3840px, prompt ≤2500; wan-2.7-edit: Wan 2.7 Edit — 2–10s source, up to 1 reference image, keep-audio toggle, output 720p/1080p. Omit duration/resolution to use model defaults."
           },
           "prompt": {
             "type": "string",
-            "description": "Required for normal generation and Kling intelligence; omit for Kling customize."
+            "description": "Required for generation and Kling intelligence; omit for Kling customize. In edit mode describe only the intended change (for Kling, refer to the source as @Video1 and reference images as @Image1, @Image2...)."
           },
           "name": {
             "type": "string"
@@ -2024,11 +2027,11 @@
                 "type": "string"
               }
             ],
-            "description": "For Fal, see falModel limits and omit to use model default. Native providers: integer seconds, 2–15 for Seedance, 3–15 for Kling, exactly 6 or 10 for Hailuo (Hailuo 1080p → 6 only), 1–15 for grok-imagine-video, 2–30 for ofox (per-model limits enforced by the API), 4–12 for agnes-video (default 5), 3–15 for gemini-omni (3–10 with firstFrame+lastFrame; omit for the 10s default)."
+            "description": "For Fal, see falModel limits and omit to use model default. Native providers: integer seconds, 2–15 for Seedance, 3–15 for Kling, exactly 6 or 10 for Hailuo (Hailuo 1080p → 6 only), 1–15 for grok-imagine-video, 2–30 for ofox (per-model limits enforced by the API), 4–12 for agnes-video (default 5), 3–15 for gemini-omni (3–10 with firstFrame+lastFrame; omit for the 10s default). Edit mode does not accept durationSeconds; use sourceDurationSeconds."
           },
           "ratio": {
             "type": "string",
-            "description": "Seedance: 16:9, 4:3, 1:1, 3:4, 9:16, 21:9, adaptive. Kling: 16:9, 9:16, 1:1. grok-imagine-video: 16:9, 9:16, 1:1, 4:3, 3:4, 3:2, 2:3. ofox: 16:9, 9:16, 1:1, 4:3, 3:4, 3:2, 2:3, 21:9, 9:21. agnes-video: 16:9, 9:16, 1:1, 4:3, 3:4, 21:9. gemini-omni: 16:9, 9:16. Do not send for hailuo."
+            "description": "Seedance: 16:9, 4:3, 1:1, 3:4, 9:16, 21:9, adaptive. Kling: 16:9, 9:16, 1:1. grok-imagine-video: 16:9, 9:16, 1:1, 4:3, 3:4, 3:2, 2:3. ofox: 16:9, 9:16, 1:1, 4:3, 3:4, 3:2, 2:3, 21:9, 9:21. agnes-video: 16:9, 9:16, 1:1, 4:3, 3:4, 21:9. gemini-omni: 16:9, 9:16. Do not send for hailuo or edit mode."
           },
           "resolution": {
             "type": "string",
@@ -2042,41 +2045,45 @@
               "768p",
               "540p"
             ],
-            "description": "Seedance: 480p/720p(default)/1080p/4k. Hailuo: 512p (Hailuo-02), 720p→API 768P, 1080p (6s only). Kling: pair with mode std/pro. grok-imagine-video: 480p(default)/720p/1080p. ofox: 480p/720p(default)/1080p, per-model support enforced by the API. agnes-video: 720p only; omit otherwise. gemini-omni: 360p/720p(default)/1080p/4k."
+            "description": "Seedance: 480p/720p(default)/1080p/4k. Hailuo: 512p (Hailuo-02), 720p→API 768P, 1080p (6s only). Kling: pair with mode std/pro. grok-imagine-video: 480p(default)/720p/1080p. ofox: 480p/720p(default)/1080p, per-model support enforced by the API. agnes-video: 720p only; omit otherwise. gemini-omni: 360p/720p(default)/1080p/4k. Edit mode does not accept resolution."
           },
           "mode": {
             "type": "string",
             "enum": [
               "std",
-              "pro"
+              "pro",
+              "edit"
             ],
-            "description": "Kling only; std=720p, pro=1080p."
+            "description": "Kling: std=720p, pro=1080p. Fal generative edit: set mode=\"edit\" with an edit falModel and a sourceAssetId or sourceClipId. Edit mode is Fal-only."
           },
           "firstFrame": {
             "type": "string",
-            "description": "Project image asset ID, asset:// ID, short unique ID prefix, or same-project asset path."
+            "description": "Project image asset ID, asset:// ID, short unique ID prefix, or same-project asset path. Not accepted in edit mode."
           },
           "lastFrame": {
             "type": "string",
-            "description": "Project image asset reference; requires firstFrame. Supported on seedance2, kling, hailuo, ofox, and gemini-omni (not with multi-ref on seedance2/ofox/gemini-omni)."
+            "description": "Project image asset reference; requires firstFrame. Supported on seedance2, kling, hailuo, ofox, and gemini-omni (not with multi-ref on seedance2/ofox/gemini-omni). Not accepted in edit mode."
           },
           "refImages": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Project image asset references. In edit mode, optional reference images for the edit (model limits apply: Kling O3 Edit up to 4, Wan 2.7 Edit up to 1)."
           },
           "refVideos": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Project video references for generation mode. Edit mode selects its single source with sourceAssetId or sourceClipId instead."
           },
           "refAudios": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Project audio references for generation mode. Not accepted in edit mode."
           },
           "refVideoMode": {
             "type": "string",
@@ -2166,6 +2173,32 @@
               "intelligence"
             ],
             "description": "Kling multi-shot mode."
+          },
+          "sourceAssetId": {
+            "type": "string",
+            "description": "Edit mode only. Project video ASSET id (or unique prefix). Mutually exclusive with sourceClipId. The source asset stays unchanged."
+          },
+          "sourceClipId": {
+            "type": "string",
+            "description": "Edit mode only. Timeline video CLIP id (or name). Mutually exclusive with sourceAssetId. Use this when the user wants to replace a specific clip with the resulting candidate take."
+          },
+          "sourceStartSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Edit mode only. Start of the source-media range in seconds (source clock, not timeline position). Defaults to 0 (asset source) or the clip's visible source start (clip source)."
+          },
+          "sourceEndSeconds": {
+            "type": "number",
+            "description": "Edit mode only. End of the source-media range in seconds (exclusive). Must stay inside the source asset. Mutually exclusive with sourceDurationSeconds."
+          },
+          "sourceDurationSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Edit mode only. Desired length in source seconds from sourceStartSeconds. Ranges above the model max are automatically shortened to the max; ranges shorter than the model minimum fail with a clear error."
+          },
+          "keepAudio": {
+            "type": "boolean",
+            "description": "Edit mode only. true preserves the source audio; false lets the model regenerate/decide (Kling keep_audio:false; Wan audio_setting:\"auto\")."
           }
         },
         "required": [
@@ -2991,6 +3024,136 @@
         "required": [
           "itemId"
         ]
+      }
+    },
+    {
+      "name": "track_objects",
+      "description": "Lock onto / track objects across video frames, or segment objects in a single still image, using Meta SAM 3.1 hosted on fal. Video tracking calls fal-ai/sam-3-1/video-rle with return_object_rles and returns per-frame normalized boxes grouped by a stable objectId; image/detect mode calls fal-ai/sam-3-1/image and additionally returns mask URLs with confidence scores. Specify the target with assetId and/or itemId (prefix ids accepted; needs a persisted local /media/uploads source) and at least one prompt: text prompt, normalized points, and/or normalized boxes. Coordinates are 0..1 in the frame (x/y top-left, w/h size); for video, point/box prompts anchor on the first analyzed frame (timeStart). Ranges are SOURCE seconds: timeStart/timeEnd are relative to the asset file. With itemId and no range, the clip's source window is used. Analysis is bounded: default 20s (max 60s), sampleFps default 4 (max 30), hard cap 480 frames per call (fal bills $0.01 per 16 input frames). Only the trimmed, downscaled clip is uploaded to fal. Returns { trackId, assetId, itemId, mode, endpoint, sampledFps, samples:[{ time, boxes:[{ objectId, x, y, w, h, confidence?, maskUrl? }] }], objects:[{ objectId, frames, firstTime, lastTime }], maskUrls? }. For a still image / detect mode there is exactly one sample. Set applyReframe=true with a video itemId to write reframe keyframes (builtin:zoom __openchatcutReframeCurve) that follow one tracked object: objectId picks the track (default = most persistent), smooth 0..1 smooths the focal path. Existing reframe keyframes on the clip are replaced. Requires FAL_KEY to be configured.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "string",
+            "description": "Media-pool asset id (prefix accepted). Provide assetId and/or itemId."
+          },
+          "itemId": {
+            "type": "string",
+            "description": "Timeline clip id (prefix accepted). Resolves the source; required for applyReframe."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Text prompt, e.g. \"person\", \"red car\". For video, commas select multiple concepts (fal tracks each as objects). Required when points and boxes are empty."
+          },
+          "points": {
+            "type": "array",
+            "description": "Point prompts, normalized 0..1. label 1 = foreground (default), 0 = background. Prompts sharing objectId refine the same object.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "description": "Normalized x (0..1 from left)."
+                },
+                "y": {
+                  "type": "number",
+                  "description": "Normalized y (0..1 from top)."
+                },
+                "label": {
+                  "type": "number",
+                  "enum": [
+                    0,
+                    1
+                  ],
+                  "description": "1 foreground (default), 0 background."
+                },
+                "objectId": {
+                  "type": "number",
+                  "description": "Optional object grouping id (non-negative integer)."
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            }
+          },
+          "boxes": {
+            "type": "array",
+            "description": "Box prompts, normalized top-left x,y,w,h in 0..1. Boxes sharing objectId refine the same object.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "description": "Normalized left (0..1)."
+                },
+                "y": {
+                  "type": "number",
+                  "description": "Normalized top (0..1)."
+                },
+                "w": {
+                  "type": "number",
+                  "description": "Normalized width (0..1)."
+                },
+                "h": {
+                  "type": "number",
+                  "description": "Normalized height (0..1)."
+                },
+                "objectId": {
+                  "type": "number",
+                  "description": "Optional object grouping id (non-negative integer)."
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "w",
+                "h"
+              ]
+            }
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "track",
+              "detect"
+            ],
+            "description": "auto (default): video/gif → track, still image → detect. track: video temporal object tracking. detect: single-frame segmentation (still image, or video frame at timeStart)."
+          },
+          "timeStart": {
+            "type": "number",
+            "description": "Source-relative start time in seconds (default 0; with itemId and no range, the clip source in-point)."
+          },
+          "timeEnd": {
+            "type": "number",
+            "description": "Source-relative end time in seconds. Default min(media end, timeStart + 20s). Ranges over 60s are rejected."
+          },
+          "sampleFps": {
+            "type": "number",
+            "description": "Video tracking sampling rate 0.5..30 (default 4). Auto-reduced to the source fps and to the 480-frame cap. Lower = cheaper, higher = smoother."
+          },
+          "maxObjects": {
+            "type": "number",
+            "description": "Video: maximum tracked objects (default 16, max 128). Image: maximum masks (max 32)."
+          },
+          "detectionThreshold": {
+            "type": "number",
+            "description": "Video detection confidence threshold 0.01..1 (fal default 0.5). Lower detects more objects with less precision."
+          },
+          "applyReframe": {
+            "type": "boolean",
+            "description": "Video tracking only: write reframe keyframes on itemId following the tracked object; replaces the clip's existing reframe curve. Requires itemId."
+          },
+          "objectId": {
+            "type": "number",
+            "description": "With applyReframe: choose which tracked objectId to follow. Default: the object present in the most samples."
+          },
+          "smooth": {
+            "type": "number",
+            "description": "With applyReframe: temporal focal-path smoothing 0..1 (default 0.45; 0 = raw track)."
+          }
+        }
       }
     },
     {
@@ -4597,7 +4760,7 @@
     },
     {
       "name": "load_skill",
-      "description": "Load one bundled or selected custom skill under the active model round input budget. Omit selectors for SKILL.md; if it is paged, follow nextOffset until null before support files. Exactly one selector per call: either files=[...] to load whole omitted files, or file with offset and limit to page a single file. Never send file and files in the same call. Bundled skills: ai-cinematic-short-film, asset-import, batch-montage-variants, beat-sync-montage, create-motion-graphics, ecommerce-product-montage, explainer-video, export, image-gen, known-errors, livestream-to-clips, long-video-to-shorts, motion-graphic-placement, multi-clips-to-reels, music, music-intelligence, news-rough-cut, openchatcut-plugin-basics, product-ad-video-script, product-help, shader-gen, skill-creator, storyboard-shot-breakdown, talking-head-guide, transcription, verification, video-gen, video-thumbnail-generator, voice, widget-forms.",
+      "description": "Load one bundled or selected custom skill under the active model round input budget. Omit selectors for SKILL.md; if it is paged, follow nextOffset until null before support files. Exactly one selector per call: either files=[...] to load whole omitted files, or file with offset and limit to page a single file. Never send file and files in the same call. Bundled skills: ai-cinematic-short-film, asset-import, batch-montage-variants, beat-sync-montage, create-motion-graphics, cut-review, ecommerce-product-montage, explainer-video, export, image-gen, known-errors, livestream-to-clips, long-video-to-shorts, motion-graphic-placement, multi-clips-to-reels, music, music-intelligence, news-rough-cut, openchatcut-plugin-basics, product-ad-video-script, product-help, shader-gen, skill-creator, storyboard-shot-breakdown, talking-head-guide, transcription, verification, video-gen, video-thumbnail-generator, voice, widget-forms.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -6196,7 +6359,7 @@
     },
     {
       "name": "load_skill",
-      "description": "Load one bundled or selected custom skill under the active model round input budget. Omit selectors for SKILL.md; if it is paged, follow nextOffset until null before support files. Exactly one selector per call: either files=[...] to load whole omitted files, or file with offset and limit to page a single file. Never send file and files in the same call. Bundled skills: ai-cinematic-short-film, asset-import, batch-montage-variants, beat-sync-montage, create-motion-graphics, ecommerce-product-montage, explainer-video, export, image-gen, known-errors, livestream-to-clips, long-video-to-shorts, motion-graphic-placement, multi-clips-to-reels, music, music-intelligence, news-rough-cut, openchatcut-plugin-basics, product-ad-video-script, product-help, shader-gen, skill-creator, storyboard-shot-breakdown, talking-head-guide, transcription, verification, video-gen, video-thumbnail-generator, voice, widget-forms.",
+      "description": "Load one bundled or selected custom skill under the active model round input budget. Omit selectors for SKILL.md; if it is paged, follow nextOffset until null before support files. Exactly one selector per call: either files=[...] to load whole omitted files, or file with offset and limit to page a single file. Never send file and files in the same call. Bundled skills: ai-cinematic-short-film, asset-import, batch-montage-variants, beat-sync-montage, create-motion-graphics, cut-review, ecommerce-product-montage, explainer-video, export, image-gen, known-errors, livestream-to-clips, long-video-to-shorts, motion-graphic-placement, multi-clips-to-reels, music, music-intelligence, news-rough-cut, openchatcut-plugin-basics, product-ad-video-script, product-help, shader-gen, skill-creator, storyboard-shot-breakdown, talking-head-guide, transcription, verification, video-gen, video-thumbnail-generator, voice, widget-forms.",
       "input_schema": {
         "type": "object",
         "properties": {

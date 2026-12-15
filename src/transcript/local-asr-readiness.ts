@@ -6,6 +6,10 @@
 // model behind a browser download it never reads (#168), and blocked every
 // browser-only install once its tier gained a companion.
 import { asrModelEntry } from '../../shared/asr-models';
+import type {
+  CustomGgmlErrorCode,
+  CustomGgmlModelStatus,
+} from '../../shared/asr-models-custom';
 import { t } from '../i18n/locale';
 import { TranscriptionError } from './assemblyai';
 import { selectedAsrTier } from './deviceProfile';
@@ -13,6 +17,7 @@ import { desktopNativeInferenceEnabled } from './desktop-inference-preference';
 import type { AsrConfig } from './local-asr-types';
 
 export type LocalAsrEngine = 'native' | 'browser';
+export type LocalAsrCustomGgmlStatus = CustomGgmlModelStatus;
 
 /** The part of a GET /api/asr-models row that readiness depends on. */
 export interface LocalAsrModelStatus {
@@ -24,6 +29,11 @@ export interface LocalAsrModelStatus {
   readonly ggmlDownloaded?: boolean;
 }
 
+export interface LocalAsrCatalogState {
+  readonly models: readonly LocalAsrModelStatus[];
+  readonly customGgml: LocalAsrCustomGgmlStatus | null;
+}
+
 /** Whether `engine` can load the tier: whisper.cpp needs the companion, the browser the ONNX export. */
 export function asrEngineReady(model: LocalAsrModelStatus, engine: LocalAsrEngine): boolean {
   const ready = engine === 'native' ? model.ggmlDownloaded : model.onnxDownloaded;
@@ -32,7 +42,11 @@ export function asrEngineReady(model: LocalAsrModelStatus, engine: LocalAsrEngin
 }
 
 /** Whether the tier the runtime will actually load can run here. */
-export function anyLocalAsrReady(models: readonly LocalAsrModelStatus[]): boolean {
+export function anyLocalAsrReady(
+  models: readonly LocalAsrModelStatus[],
+  customGgml: LocalAsrCustomGgmlStatus | null | undefined = lastCustomGgml,
+): boolean {
+  if (customGgmlReadyForNative(customGgml)) return true;
   // The runtime loads one tier (selectedAsrTier) and one engine. Counting any
   // tier/engine made the banner claim readiness the run did not have: only
   // Small installed with Base selected, or a GGML-only tier in a browser.
@@ -41,6 +55,20 @@ export function anyLocalAsrReady(models: readonly LocalAsrModelStatus[]): boolea
   if (!status) return false;
   return asrEngineReady(status, 'browser')
     || (desktopNativeInferenceEnabled() && asrEngineReady(status, 'native'));
+}
+
+/**
+ * A custom GGML file is only usable by desktop whisper.cpp, and only while the
+ * desktop bridge and native inference are enabled. Browsers ignore the setting
+ * even if the profile carries one from a desktop session.
+ */
+export function customGgmlReadyForNative(
+  customGgml: LocalAsrCustomGgmlStatus | null | undefined,
+): boolean {
+  return customGgml?.configured === true && customGgml.valid === true
+    && desktopNativeInferenceEnabled()
+    && typeof window !== 'undefined'
+    && Boolean(window.openChatCutDesktop?.inference);
 }
 
 /** Fired after a Settings download/delete so readers re-check readiness. */
@@ -64,18 +92,58 @@ function parseModelStatus(value: unknown): LocalAsrModelStatus | null {
   };
 }
 
+const CUSTOM_GGML_ERROR_CODES: readonly CustomGgmlErrorCode[] = [
+  'path-empty', 'path-too-long', 'path-invalid', 'path-not-absolute',
+  'not-found', 'not-readable', 'not-a-file', 'too-small', 'too-large',
+  'truncated', 'invalid-magic', 'gguf-unsupported', 'invalid-header',
+  'config-invalid', 'write-failed',
+];
+
+/** Parse the optional `customGgml` block; malformed/absent data means no custom model. */
+export function parseLocalAsrCustomGgml(value: unknown): LocalAsrCustomGgmlStatus | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record.configured !== 'boolean') return null;
+  const errorCode = CUSTOM_GGML_ERROR_CODES.find((code) => code === record.errorCode);
+  return {
+    configured: record.configured,
+    valid: record.valid === true,
+    path: typeof record.path === 'string' ? record.path : undefined,
+    fileName: typeof record.fileName === 'string' ? record.fileName : undefined,
+    sizeBytes: typeof record.sizeBytes === 'number' && Number.isFinite(record.sizeBytes)
+      ? record.sizeBytes : undefined,
+    errorCode,
+    error: typeof record.error === 'string' ? record.error : undefined,
+  };
+}
+
+let lastCustomGgml: LocalAsrCustomGgmlStatus | null = null;
+
 /** The catalog rows, or null when the catalog cannot be read. */
 export async function fetchLocalAsrCatalog(): Promise<LocalAsrModelStatus[] | null> {
+  const state = await fetchLocalAsrCatalogState();
+  return state ? [...state.models] : null;
+}
+
+/** The catalog rows plus the optional desktop custom GGML selection. */
+export async function fetchLocalAsrCatalogState(): Promise<LocalAsrCatalogState | null> {
   try {
     const response = await fetch('/api/asr-models', { cache: 'no-store' });
     if (!response.ok) return null;
     const body: unknown = await response.json();
     if (typeof body !== 'object' || body === null || !('models' in body)
       || !Array.isArray(body.models)) return null;
-    return body.models.flatMap((model: unknown) => {
+    const models = body.models.flatMap((model: unknown) => {
       const status = parseModelStatus(model);
       return status ? [status] : [];
     });
+    const customGgml = parseLocalAsrCustomGgml(
+      typeof body === 'object' && body !== null && 'customGgml' in body
+        ? (body as { customGgml?: unknown }).customGgml
+        : undefined,
+    );
+    lastCustomGgml = customGgml;
+    return { models, customGgml };
   } catch {
     return null;
   }

@@ -147,10 +147,18 @@ export async function renewProjectEditOwnership(
     if (!current
       || current.ownerKind !== claim.ownerKind
       || current.ownerId !== claim.ownerId
-      || current.epoch !== claim.epoch
-      || current.leaseExpiresAt <= Date.now()) return { status: 'stale' };
+      || current.epoch !== claim.epoch) return { status: 'stale' };
     const project = await storedProject(store, claim.projectId);
-    if (!project || current.baseRevision !== project.revision) return { status: 'stale' };
+    // Renewal is a lease refresh for a still-owning transport, not a content
+    // compare-and-swap. A different owner/epoch (a real takeover) is rejected
+    // above, and an expired lease is only revivable while this exact owner is
+    // still recorded — once anyone else claims, epoch/owner differ. The stored
+    // project may have moved (for example the editor persisted a selection or
+    // another revision change); the caller decides whether that content drift
+    // can be merged or must be treated as a conflict. Returning the current
+    // document and revision lets the offline runtime reconcile against what is
+    // actually stored instead of killing the edit session.
+    if (!project) return { status: 'stale' };
     const renewed = { ...claim, baseRevision: project.revision };
     await store.writeEntry(
       projectEditOwnershipKey(claim.projectId),

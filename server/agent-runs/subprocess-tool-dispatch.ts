@@ -7,6 +7,7 @@ import { toolExecutionMode } from '../../src/agent/tools/execution-modes';
 import { policyForTool } from '../../src/agent/execution-policy';
 import { isFailedToolResult, toolFailureReason } from '../../src/agent/toolFailure';
 import { recordAcceptedTool } from './acceptance-loop';
+import { recordRalphToolOutcome } from './ralph-loop';
 import { executeBrowserTool } from './browser-tool';
 import { digestToolArgs } from './store';
 import { RunRecoveryFault, asRecoveryFault, isRunRecoveryFault as isRecoveryFault } from './run-recovery-fault';
@@ -43,6 +44,9 @@ export function createSubprocessToolDispatcher(
     if (!schema) {
       const failure = { error: `Unknown tool: ${call.name}` };
       input.activation.toolFailures.record(call.name, { success: false, result: failure });
+      input.activation.ralph = recordRalphToolOutcome(input.activation.ralph, {
+        name: call.name, success: false, result: failure,
+      });
       toolHistory?.push(codexToolHistoryEntry(call, { success: false, result: failure }));
       return failure;
     }
@@ -89,6 +93,9 @@ export function createSubprocessToolDispatcher(
         const shaped = input.activation.current.withToolResult(call.name, prior.result);
         input.activation.current = shaped.activation;
         input.activation.toolFailures.record(call.name, { success, result: prior.result });
+        input.activation.ralph = recordRalphToolOutcome(input.activation.ralph, {
+          name: call.name, success, result: prior.result,
+        });
         toolHistory?.push(codexToolHistoryEntry(call, { success, result: prior.result }));
         if (!success) throw new Error(toolFailureReason(prior.result));
         input.activation.acceptance = recordAcceptedTool(input.activation.acceptance, policyForTool(call.name, args).effect);
@@ -157,6 +164,9 @@ export function createSubprocessToolDispatcher(
       }
     }
     assertOpen();
+    input.activation.ralph = recordRalphToolOutcome(input.activation.ralph, {
+      name: call.name, success, result: delivered,
+    });
     dispatched.delete(call.callId);
     toolHistory?.push(codexToolHistoryEntry(call, { success, result: delivered }));
     if (businessError) throw businessError;

@@ -13,6 +13,28 @@ export function nativeGgmlFileName(modelId: string): string | undefined {
   return ASR_MODELS.find((model) => model.modelId === modelId)?.ggmlFile?.fileName;
 }
 
+export interface NativeGgmlTarget {
+  readonly path: string;
+  /** True when the path comes from the user's external model selection. */
+  readonly custom: boolean;
+}
+
+/**
+ * Resolve the GGML file whisper.cpp should load. An explicitly selected custom
+ * file wins over the catalog tier; without one the built-in tier resolution is
+ * unchanged. Pure so the precedence is covered without spawning whisper.cpp.
+ */
+export function resolveNativeGgmlTarget(
+  modelId: string,
+  customGgmlPath: string | null | undefined,
+  resolveBuiltin: (fileName: string) => string,
+): NativeGgmlTarget | null {
+  const custom = typeof customGgmlPath === 'string' ? customGgmlPath.trim() : '';
+  if (custom) return { path: custom, custom: true };
+  const fileName = nativeGgmlFileName(modelId);
+  return fileName ? { path: resolveBuiltin(fileName), custom: false } : null;
+}
+
 /**
  * whisper.cpp VAD flags for whisper-cli, or [] when the model is missing (a
  * build without the shipped file) or an earlier run proved the binary predates

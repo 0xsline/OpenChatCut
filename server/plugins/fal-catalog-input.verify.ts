@@ -11,7 +11,13 @@ import {
 import {
   buildFalCatalogImageRequest,
   buildFalCatalogVideoRequest,
+  buildFalVideoEditRequest,
 } from './fal-catalog-input.ts';
+import {
+  FAL_VIDEO_EDIT_MODELS,
+  falVideoEditModelSummary,
+  getFalVideoEditModel,
+} from '../../shared/fal-video-edit-models.ts';
 
 assert.equal(DEFAULT_FAL_IMAGE_MODEL_ID, 'nano-banana-2');
 assert.equal(DEFAULT_FAL_VIDEO_MODEL_ID, 'seedance-2.5');
@@ -159,5 +165,93 @@ assert.throws(() => buildFalCatalogVideoRequest({ falModel: 'seedance-2.5', prom
 assert.throws(() => buildFalCatalogVideoRequest({ falModel: 'seedance-2.5', prompt: 'x', generateAudio: 'yes' as unknown as boolean }), /boolean/i);
 assert.throws(() => buildFalCatalogVideoRequest({ falModel: 'nano-banana-2', prompt: 'x' }), /video model/i);
 assert.throws(() => buildFalCatalogVideoRequest({ falModel: 'missing', prompt: 'x' }), /unknown Fal model/i);
+
+// Generative video edit: explicit edit-only model table and request adapters.
+assert.ok(FAL_VIDEO_EDIT_MODELS.length >= 2);
+assert.equal(new Set(FAL_VIDEO_EDIT_MODELS.map((model) => model.id)).size, FAL_VIDEO_EDIT_MODELS.length);
+for (const model of FAL_VIDEO_EDIT_MODELS) {
+  assert.equal(isFalEndpoint(model.endpoint), true);
+  assert.ok(isFalEndpoint(`fal-ai/${model.id}/edit`) === false);
+  assert.match(model.docsUrl, /^https:\/\/fal\.ai\//);
+  assert.equal(FAL_VIDEO_MODELS.some((videoModel) => videoModel.id === model.id), false);
+  assert.ok(falVideoEditModelSummary(model).includes(model.label));
+  assert.ok(falVideoEditModelSummary(model).includes('source'));
+}
+const klingO3Edit = getFalVideoEditModel('kling-o3-edit-standard')!;
+assert.equal(klingO3Edit.endpoint, 'fal-ai/kling-video/o3/standard/video-to-video/edit');
+assert.equal(klingO3Edit.minSourceSeconds, 3);
+assert.equal(klingO3Edit.maxSourceSeconds, 15.05);
+assert.equal(klingO3Edit.maxReferenceImages, 4);
+assert.equal(klingO3Edit.minSourcePixels, 720);
+assert.equal(klingO3Edit.maxSourcePixels, 3840);
+assert.deepEqual(buildFalVideoEditRequest({
+  falModel: 'kling-o3-edit-standard', prompt: 'Make the coat red, keep @Video1 motion',
+  videoUrl: 'source-video-url', imageUrls: ['ref-1', 'ref-2'], keepAudio: false,
+}), {
+  endpoint: 'fal-ai/kling-video/o3/standard/video-to-video/edit',
+  input: {
+    prompt: 'Make the coat red, keep @Video1 motion', video_url: 'source-video-url',
+    image_urls: ['ref-1', 'ref-2'], keep_audio: false,
+  },
+});
+assert.deepEqual(buildFalVideoEditRequest({
+  falModel: 'kling-o3-edit-pro', prompt: 'Replace the background with a snowy street', videoUrl: 'source-video-url',
+}), {
+  endpoint: 'fal-ai/kling-video/o3/pro/video-to-video/edit',
+  input: { prompt: 'Replace the background with a snowy street', video_url: 'source-video-url' },
+});
+const wanEdit = getFalVideoEditModel('wan-2.7-edit')!;
+assert.equal(wanEdit.endpoint, 'fal-ai/wan/v2.7/edit-video');
+assert.equal(wanEdit.minSourceSeconds, 2);
+assert.equal(wanEdit.maxSourceSeconds, 10);
+assert.equal(wanEdit.maxReferenceImages, 1);
+assert.deepEqual(wanEdit.outputResolutions, ['720p', '1080p']);
+assert.deepEqual(buildFalVideoEditRequest({
+  falModel: 'wan-2.7-edit', prompt: 'Turn the street into a watercolor painting',
+  videoUrl: 'source-video-url', imageUrls: ['reference-style-image'], keepAudio: true,
+}), {
+  endpoint: 'fal-ai/wan/v2.7/edit-video',
+  input: {
+    prompt: 'Turn the street into a watercolor painting', video_url: 'source-video-url',
+    reference_image_url: 'reference-style-image', audio_setting: 'origin',
+  },
+});
+assert.throws(
+  () => buildFalVideoEditRequest({ falModel: 'seedance-2.5', prompt: 'x', videoUrl: 'video' }),
+  /does not support generative video edit/,
+);
+assert.throws(
+  () => buildFalVideoEditRequest({ falModel: 'missing', prompt: 'x', videoUrl: 'video' }),
+  /Unknown Fal video edit model/,
+);
+assert.throws(
+  () => buildFalVideoEditRequest({ falModel: 'kling-o3-edit-standard', prompt: '   ', videoUrl: 'video' }),
+  /non-empty prompt/,
+);
+assert.throws(
+  () => buildFalVideoEditRequest({
+    falModel: 'kling-o3-edit-standard', prompt: 'x', videoUrl: 'video',
+    imageUrls: ['1', '2', '3', '4', '5'],
+  }),
+  /at most 4 reference images/,
+);
+assert.throws(
+  () => buildFalVideoEditRequest({
+    falModel: 'kling-o3-edit-standard', prompt: 'x'.repeat(2501), videoUrl: 'video',
+  }),
+  /at most 2500 characters/,
+);
+assert.throws(
+  () => buildFalVideoEditRequest({
+    falModel: 'wan-2.7-edit', prompt: 'x', videoUrl: 'video', imageUrls: ['1', '2'],
+  }),
+  /at most 1 reference image/,
+);
+assert.throws(
+  () => buildFalVideoEditRequest({
+    falModel: 'wan-2.7-edit', prompt: 'x', videoUrl: '',
+  }),
+  /non-empty uploaded URLs/,
+);
 
 console.log('Fal catalog and pure input adapters verified (no network calls)');

@@ -284,4 +284,67 @@ assert.deepEqual(agnesVideoInput.refImages, ['img-1']);
 assert.deepEqual(agnesVideoInput.refAudios, ['aud-1']);
 assert.equal(agnesVideoInput.refVideos, undefined, 'Agnes video drops unsupported video references');
 assert.equal(agnesVideoInput.generateAudio, undefined, 'Agnes video drops Seedance audio controls');
+
+const falEdit = buildSubmitVideoArgs({
+  model: 'fal', mode: 'edit', falModel: 'kling-o3-edit-standard',
+  prompt: 'Make the coat red', name: 'Red coat take',
+  sourceClipId: 'clip-1', sourceStartSeconds: 1, sourceDurationSeconds: 4,
+  keepAudio: false, refImages: ['img-1'],
+  firstFrame: '', refVideos: [], refAudios: [],
+});
+assert.equal(falEdit.model, 'fal');
+assert.equal(falEdit.mode, 'edit');
+assert.equal(falEdit.falModel, 'kling-o3-edit-standard');
+assert.equal(falEdit.sourceClipId, 'clip-1');
+assert.equal(falEdit.sourceStartSeconds, 1);
+assert.equal(falEdit.sourceDurationSeconds, 4);
+assert.equal(falEdit.keepAudio, false);
+assert.deepEqual(falEdit.refImages, ['img-1']);
+assert.equal(falEdit.durationSeconds, undefined);
+assert.throws(
+  () => buildSubmitVideoArgs({ model: 'seedance2', mode: 'edit', prompt: 'x', sourceAssetId: 'asset-1' }),
+  /does not support generative video edit mode/,
+);
+assert.throws(
+  () => buildSubmitVideoArgs({
+    model: 'fal', mode: 'edit', falModel: 'seedance-2.5', prompt: 'x', sourceAssetId: 'asset-1',
+  }),
+  /does not support generative video edit/,
+);
+assert.throws(
+  () => buildSubmitVideoArgs({ model: 'fal', mode: 'edit', prompt: 'x', sourceAssetId: 'asset-1' }),
+  /Choose a Fal video edit model/,
+);
+assert.throws(
+  () => buildSubmitVideoArgs({ model: 'fal', falModel: 'wan-2.7-edit', prompt: 'x' }),
+  /edit-only Fal model/,
+);
+assert.throws(
+  () => buildSubmitVideoArgs({
+    model: 'fal', mode: 'edit', falModel: 'wan-2.7-edit', prompt: 'x',
+    sourceAssetId: 'asset-1', sourceClipId: 'clip-1',
+  }),
+  /not both/,
+);
+assert.throws(
+  () => buildSubmitVideoArgs({
+    model: 'fal', mode: 'edit', falModel: 'wan-2.7-edit', prompt: 'x',
+    sourceAssetId: 'asset-1', durationSeconds: 5,
+  }),
+  /instead of durationSeconds/,
+);
+assert.throws(
+  () => buildSubmitVideoArgs({
+    model: 'fal', mode: 'edit', falModel: 'wan-2.7-edit', prompt: 'x',
+    sourceAssetId: 'asset-1', sourceEndSeconds: 2, sourceDurationSeconds: 1,
+  }),
+  /not both/,
+);
+assert.throws(
+  () => buildSubmitVideoArgs({
+    model: 'fal', mode: 'edit', falModel: 'wan-2.7-edit', prompt: '   ',
+    sourceAssetId: 'asset-1',
+  }),
+  /requires a prompt/,
+);
 console.log('generation-tool-input.verify: ok');

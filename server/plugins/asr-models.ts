@@ -7,6 +7,8 @@
 //   POST /api/asr-models/download     → { id } start background download
 //   GET  /api/asr-models/download/:id → task status { status, progress, … }
 //   POST /api/asr-models/delete       → { id } remove cached files
+//   POST /api/asr-models/custom       → { path } validate + save a desktop-only custom GGML model
+//   POST /api/asr-models/custom/clear → forget the custom GGML selection (never deletes the file)
 import type { Plugin } from 'vite';
 import { createHash } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -25,6 +27,11 @@ import {
 } from '../../shared/asr-ggml-cache.ts';
 import { editorCredentialAuthorized } from '../editor-auth.ts';
 import { downloadModelFile, modelCacheDir, type ProxyTarget } from './hf-proxy.ts';
+import {
+  clearCustomGgmlConfig,
+  inspectCustomGgmlConfig,
+  saveCustomGgmlConfig,
+} from './asr-models-custom.ts';
 
 const MAX_JSON = 8 * 1024;
 
@@ -328,9 +335,43 @@ export async function handleAsrModelsRequest(
   req: IncomingMessage,
   res: ServerResponse,
   pathname: string,
+  cacheDir = modelCacheDir(),
 ): Promise<void> {
   if (pathname === '/api/asr-models' && req.method === 'GET') {
-    sendJson(res, 200, { models: await catalogState() });
+    const [models, customGgml] = await Promise.all([
+      catalogState(cacheDir),
+      inspectCustomGgmlConfig(cacheDir),
+    ]);
+    sendJson(res, 200, { models, customGgml });
+    return;
+  }
+  if (pathname === '/api/asr-models/custom' && req.method === 'POST') {
+    if (!requireAsrMutation(req, res)) return;
+    try {
+      const body = await readJson(req);
+      const rawPath = typeof body.path === 'string' ? body.path : '';
+      const result = await saveCustomGgmlConfig(cacheDir, rawPath);
+      if (!result.ok) {
+        sendJson(res, 400, {
+          error: result.code ?? 'invalid-path',
+          message: result.message ?? 'Invalid custom GGML model path',
+        });
+        return;
+      }
+      sendJson(res, 200, { ok: true, customGgml: await inspectCustomGgmlConfig(cacheDir) });
+    } catch (error) {
+      sendJson(res, 400, { error: 'invalid-request', message: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (pathname === '/api/asr-models/custom/clear' && req.method === 'POST') {
+    if (!requireAsrMutation(req, res)) return;
+    try {
+      await clearCustomGgmlConfig(cacheDir);
+      sendJson(res, 200, { ok: true, customGgml: await inspectCustomGgmlConfig(cacheDir) });
+    } catch (error) {
+      sendJson(res, 400, { error: 'clear-failed', message: error instanceof Error ? error.message : String(error) });
+    }
     return;
   }
   if (pathname === '/api/asr-models/download' && req.method === 'POST') {

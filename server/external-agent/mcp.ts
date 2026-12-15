@@ -6,29 +6,15 @@ import { setImmediate as delayImmediate } from 'node:timers/promises';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
+  CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type CallToolResult,
 } from '@modelcontextprotocol/sdk/types.js';
 import {
-  cancelEditorCallsForOwner,
-  editorBindingMatches,
-  editSessionOwnerMatches,
-  ExternalEditorCallError,
-  invokeEditorTool,
-  onRegisteredToolsChanged,
-  setEditSessionOwnerLiveness,
-  type EditorBinding,
+  cancelEditorCallsForOwner, editorBindingMatches, editSessionOwnerMatches, ExternalEditorCallError,
+  invokeEditorTool, onRegisteredToolsChanged, setEditSessionOwnerLiveness, type EditorBinding,
 } from './broker.ts';
 import {
-  bindingMode,
-  bindBrowserForCall,
-  boundProjectId,
-  markMcpSessionStale,
-  projectForRead,
-  requestedProjectId,
-  targetMcpProject,
-  validateBrowserBinding,
-  type McpBindingSession,
+  bindingMode, bindBrowserForCall, boundProjectId, markMcpSessionStale, projectForRead,
+  requestedProjectId, targetMcpProject, validateBrowserBinding, type McpBindingSession,
 } from './mcp-binding.ts';
 import { MCP_CONTROL_TOOL_NAMES } from './mcp-controls.ts';
 import type { OfflineEditorBinding } from './offline-runtime.ts';
@@ -38,19 +24,13 @@ import { registerMcpPrompts } from './mcp-prompts.ts';
 import { currentToolList, fullMcpTools, mcpStatus, mcpTools } from './mcp-tool-catalog.ts';
 export { mcpTools } from './mcp-tool-catalog.ts';
 import {
-  activateMcpToolExposure,
-  activatedMcpToolNames,
-  initialMcpToolExposure,
-  requestedMcpToolExposure,
-  sendMcpToolListChangedIfChanged,
-  type McpToolExposure,
+  activateMcpToolExposure, activatedMcpToolNames, initialMcpToolExposure, requestedMcpToolExposure,
+  sendMcpToolListChangedIfChanged, type McpToolExposure,
 } from './mcp-tool-exposure.ts';
+import { mcpToolError, projectMcpReply, toMcpContent, toStructuredContent } from './mcp-result.ts';
 import {
-  mcpToolError,
-  projectMcpReply,
-  toMcpContent,
-  toStructuredContent,
-} from './mcp-result.ts';
+  cancelMcpTasksForSession, isMcpTaskTool, mcpTaskServerCapabilities, mcpTaskStore, startMcpToolTask,
+} from './mcp-tasks.ts';
 export { toMcpContent, toStructuredContent } from './mcp-result.ts';
 
 export const OPENCHATCUT_SKILL_BASELINE = '2026-09-04.1';
@@ -221,54 +201,96 @@ async function activateMcpResult(
     : result;
 }
 
+async function executeMcpToolCall(
+  session: McpSession,
+  name: string,
+  rawArgs: unknown,
+  baseUrl: string,
+  signal?: AbortSignal,
+): Promise<CallToolResult> {
+  try {
+    ensureMcpToolExposed(session, name);
+    const rawResult = await callTool(session, name, rawArgs, baseUrl, signal);
+    const activatedResult = await activateMcpResult(session, name, rawResult);
+    const result = projectMcpReply(activatedResult);
+    return {
+      content: toMcpContent(result),
+      structuredContent: toStructuredContent(result),
+    };
+  } catch (error) {
+    if (
+      name !== 'get_edit_session'
+      && error instanceof ExternalEditorCallError
+      && error.outcome === 'stale'
+      // An obsolete call can finish after target_project or revision adoption
+      // recovered the binding; its result must not poison the live session.
+      && (!session.binding || !editorBindingMatches(session.binding))
+    ) {
+      markMcpSessionStale(session, error.message);
+    }
+    const result = mcpToolError(error);
+    return {
+      isError: true,
+      content: toMcpContent(result),
+      structuredContent: result,
+    };
+  }
+}
+
 function makeServer(baseUrl: string, session: McpSession): Server {
   const server = new Server(
     { name: 'openchatcut', version: '1.0.0' },
     {
-      capabilities: { tools: { listChanged: true }, prompts: {} },
+      capabilities: {
+        tools: { listChanged: true },
+        prompts: {},
+        tasks: mcpTaskServerCapabilities(),
+      },
+      taskStore: mcpTaskStore,
       instructions: mcpServerInstructions(OPENCHATCUT_SKILL_BASELINE, session.exposure.mode),
     },
   );
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: currentToolList(session) }));
   registerMcpPrompts(server);
   server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
-    try {
-      ensureMcpToolExposed(session, request.params.name);
-      const rawResult = await callTool(
-        session,
-        request.params.name,
-        request.params.arguments,
-        baseUrl,
-        extra.signal,
-      );
-      const activatedResult = await activateMcpResult(
-        session,
-        request.params.name,
-        rawResult,
-      );
-      const result = projectMcpReply(activatedResult);
-      return {
-        content: toMcpContent(result),
-        structuredContent: toStructuredContent(result),
-      };
-    } catch (error) {
-      if (
-        request.params.name !== 'get_edit_session'
-        && error instanceof ExternalEditorCallError
-        && error.outcome === 'stale'
-        // An obsolete call can finish after target_project or revision adoption
-        // recovered the binding; its result must not poison the live session.
-        && (!session.binding || !editorBindingMatches(session.binding))
-      ) {
-        markMcpSessionStale(session, error.message);
+    if (request.params.task) {
+      if (!isMcpTaskTool(request.params.name)) {
+        throw new McpError(
+          ErrorCode.InvalidParams,
+          `Tool ${request.params.name} does not support task-augmented execution.`,
+        );
       }
-      const result = mcpToolError(error);
-      return {
-        isError: true,
-        content: toMcpContent(result),
-        structuredContent: result,
-      };
+      try {
+        ensureMcpToolExposed(session, request.params.name);
+      } catch (error) {
+        throw new McpError(
+          ErrorCode.InvalidParams,
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+      return startMcpToolTask({
+        sessionId: extra.sessionId,
+        requestId: extra.requestId,
+        request,
+        taskParams: request.params.task as { ttl?: number; pollInterval?: number },
+        toolName: request.params.name,
+        args: request.params.arguments ?? {},
+        runTool: (args, signal) => executeMcpToolCall(
+          session,
+          request.params.name,
+          args,
+          baseUrl,
+          signal,
+        ),
+      });
     }
+    return executeMcpToolCall(
+      session,
+      request.params.name,
+      request.params.arguments,
+      baseUrl,
+      extra.signal,
+    );
   });
   return server;
 }
@@ -282,6 +304,7 @@ function forgetSession(
   const id = session.id;
   if (!id) return;
   if (sessions.get(id) === session) sessions.delete(id);
+  cancelMcpTasksForSession(id);
   cancelEditorCallsForOwner(id, outcome, message);
 }
 

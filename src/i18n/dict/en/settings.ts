@@ -590,6 +590,48 @@ export default {
   'Whisper Small（约 250MB · 推荐）': 'Whisper Small (~250MB · recommended)',
   'Whisper Medium（约 1.1GB · 精度最高）': 'Whisper Medium (~1.1GB · highest accuracy)',
   'Whisper Large v3 Turbo（约 1.1GB · 多语言最强）': 'Whisper Large v3 Turbo (~1.1GB · best multilingual)',
+  // Desktop-only custom whisper.cpp GGML model (#127)
+  '自定义 GGML 模型（桌面端）': 'Custom GGML model (desktop)',
+  '选择本机已有的 whisper.cpp GGML 模型文件（例如 voicebox 下载的 ggml-*.bin）。仅桌面原生推理使用，内置模型与浏览器回退保持原样；选择或清除后，下一次转写生效。':
+    'Use an existing whisper.cpp GGML model file on this machine (for example a ggml-*.bin downloaded by voicebox). It is used only by desktop native inference; built-in models and the browser fallback stay unchanged. Changes apply to the next transcription.',
+  '选择自定义 GGML 文件…': 'Choose a custom GGML file…',
+  '已启用自定义模型：{name}': 'Custom model enabled: {name}',
+  '自定义模型不可用：{err}': 'Custom model unavailable: {err}',
+  '当前桌面环境无法使用原生 whisper.cpp，自定义模型暂不生效。':
+    'Native whisper.cpp is unavailable in this desktop environment, so the custom model has no effect yet.',
+  '自定义模型仅在开启「桌面原生推理加速」时生效。':
+    'The custom model is used only when Native desktop inference acceleration is enabled.',
+  '所选文件路径不可用。': 'The selected file path is unavailable.',
+  '使用自定义 GGML 模型': 'Using the custom GGML model',
+  '请先选择自定义 GGML 文件。': 'Choose a custom GGML file first.',
+  '模型路径过长，请把模型移到更短的路径后重试。':
+    'The model path is too long. Move the model to a shorter path and try again.',
+  '模型路径包含无效字符，请重新选择文件。':
+    'The model path contains invalid characters. Choose the file again.',
+  '请提供模型的完整绝对路径。': 'Provide the full absolute path to the model file.',
+  '所选文件不存在或已被移动，请重新选择自定义 GGML 文件。':
+    'The selected file does not exist or was moved. Choose the custom GGML file again.',
+  '所选文件无法读取（权限不足），请检查文件权限后重试。':
+    'The selected file cannot be read (permission denied). Check its permissions and try again.',
+  '所选路径不是普通文件，请选择 ggml-*.bin 模型文件。':
+    'The selected path is not a regular file. Choose a ggml-*.bin model file.',
+  '模型文件太小，不像完整的 Whisper GGML 模型，请重新下载或选择其他文件。':
+    'The model file is too small to be a complete Whisper GGML model. Download it again or choose another file.',
+  '模型文件过大，请确认选择的是 Whisper GGML 模型。':
+    'The model file is too large. Check that it is a Whisper GGML model.',
+  '模型文件不完整或不是 Whisper GGML 模型，请重新选择文件。':
+    'The model file is incomplete or not a Whisper GGML model. Choose the file again.',
+  '检测到 GGUF 格式；当前 whisper.cpp 需要 GGML 格式的 .bin 文件（例如 ggml-*.bin）。':
+    'Detected the GGUF format; the bundled whisper.cpp needs a GGML .bin file (for example ggml-*.bin).',
+  '所选文件不是 whisper.cpp GGML 模型（文件头校验失败），请选择 voicebox 等工具下载的 ggml-*.bin 文件。':
+    'The selected file is not a whisper.cpp GGML model (header validation failed). Choose a ggml-*.bin file such as a voicebox Whisper download.',
+  '所选文件不是 Whisper GGML 模型（模型参数校验失败），请重新选择文件。':
+    'The selected file is not a Whisper GGML model (model parameters failed validation). Choose the file again.',
+  '已保存的自定义模型设置已损坏，请重新选择文件或清除设置。':
+    'The saved custom model setting is damaged. Choose the file again or clear the setting.',
+  '保存自定义模型设置失败，请检查磁盘权限后重试。':
+    'Saving the custom model setting failed. Check disk permissions and try again.',
+  '自定义模型校验失败：{err}': 'Custom model validation failed: {err}',
   // Downloadable music intelligence model packs
   '本地智能模型': 'Local intelligence models',
   '模型不会自动安装。安装后，节拍与音乐语义分析只在本机运行。':

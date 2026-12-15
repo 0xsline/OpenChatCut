@@ -9,6 +9,8 @@ import {
 } from './run-recovery-store';
 import { RunRecoveryFault } from './run-recovery-fault';
 import type { ServerRunTurnRecoverySink } from './run-recovery-contract';
+import type { RalphLoopState } from '../../shared/agent-ralph';
+import { parseRalphLoopState } from './ralph-loop';
 
 /**
  * Process-wide cache of recovery sinks, one per live run.
@@ -342,6 +344,8 @@ export interface RunRecoveryProjection {
   readonly revision: number;
   readonly requestIndex: number;
   readonly lastEventId: number;
+  /** Additive Ralph loop state (issue #62); null/absent when the run did not opt in. */
+  readonly ralph?: RalphLoopState | null;
   readonly tools: readonly {
     readonly toolCallId: string;
     readonly name: string;
@@ -365,6 +369,7 @@ export function readRunRecoveryProjection(
   }
   if (!run) return null;
   const unresolved = run.tools.some((tool) => tool.state === 'claimed');
+  const ralph = parseRalphLoopState(run.executionState?.ralph);
   const active = live.has(key.runId) && run.ownerInstance !== null && (run.ownerExpiresAt ?? 0) > Date.now();
   const paused = run.phase === 'paused' || run.attempts.some((attempt) => attempt.attemptNumber === run.attemptNumber && attempt.status === 'paused');
   const state = run.phase === 'finalized' ? 'finalized'
@@ -383,6 +388,7 @@ export function readRunRecoveryProjection(
     revision: run.revision,
     requestIndex: run.requestIndex,
     lastEventId,
+    ...(ralph?.enabled ? { ralph } : {}),
     tools: run.tools.map((tool) => ({
       toolCallId: tool.toolCallId,
       name: tool.name,

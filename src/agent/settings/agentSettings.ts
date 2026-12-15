@@ -2,6 +2,10 @@ import {
   isTranscriptionProviderId,
   type TranscriptionProviderId,
 } from '../../transcript/types';
+import {
+  DEFAULT_RALPH_ITERATIONS,
+  normalizeRalphIterations,
+} from '../../../shared/agent-ralph';
 // Agent settings that actually change code paths (not soft prompt hints).
 // Ask/YOLO controls proposal application and prompt behavior; built-in tools
 // execute directly in both modes.
@@ -39,6 +43,10 @@ export interface AgentSettings {
   autonomousAcceptance: boolean;
   /** Maximum verification passes before the run reports an unverified result. */
   maxAcceptanceIterations: number;
+  /** Opt-in server-side Ralph loop: judge every completed turn and continue while tools succeed. */
+  ralphLoop: boolean;
+  /** Maximum automatic Ralph continuations before the loop stops. */
+  ralphMaxIterations: number;
 }
 
 const KEY = 'cc.agentSettings.v1';
@@ -50,6 +58,8 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
   serverRun: true,
   autonomousAcceptance: false,
   maxAcceptanceIterations: DEFAULT_ACCEPTANCE_ITERATIONS,
+  ralphLoop: false,
+  ralphMaxIterations: DEFAULT_RALPH_ITERATIONS,
 };
 
 export function normalizeAcceptanceIterations(value: unknown): number {
@@ -76,6 +86,8 @@ export function loadAgentSettings(): AgentSettings {
       serverRun: true, // server-side execution is the only Agent path (issue-less refactor); stored/old false is ignored.
       autonomousAcceptance: parsed.autonomousAcceptance === true,
       maxAcceptanceIterations: normalizeAcceptanceIterations(parsed.maxAcceptanceIterations),
+      ralphLoop: parsed.ralphLoop === true,
+      ralphMaxIterations: normalizeRalphIterations(parsed.ralphMaxIterations),
     };
   } catch {
     return { ...DEFAULT_AGENT_SETTINGS };

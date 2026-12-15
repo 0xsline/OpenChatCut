@@ -21,7 +21,7 @@ import {
   normalizeAcceptanceIterations,
   type AgentCacheMode,
 } from './settings/agentSettings';
-
+import { DEFAULT_RALPH_ITERATIONS, normalizeRalphIterations } from '../../shared/agent-ralph';
 
 import type { AgentSend, AgentSendOptions } from './useAgentRun';
 import type { AnyAction } from '../editor/store';
@@ -29,7 +29,6 @@ import type { ProjectDoc } from '../editor/types';
 import type { DisplayMessage, LiveTool } from './agent-session';
 import type { CodexReasoningOverride } from './model-selection';
 import type { AgentContextUsage } from './context-compaction';
-
 
 export interface ServerRunStart {
   readonly runId: string;
@@ -54,7 +53,6 @@ export interface ServerRunStart {
   }[];
 }
 export type ServerRunPreparation = Omit<ServerRunStart, 'recorder' | 'resumed'>;
-
 
 export interface ServerRunToolAction {
   readonly runId: string;
@@ -101,8 +99,6 @@ export type ServerRunTerminalResolution =
   | ServerRunTerminalDisposition
   | ServerRunTerminalHandoff;
 
-
-
 export interface ServerRunSession {
   readonly hydrated: boolean;
   readonly messages: DisplayMessage[];
@@ -147,7 +143,6 @@ export interface ServerRunController {
 }
 
 export type ServerRunBackend = 'api' | 'codex' | 'copilot' | 'claude-code';
-
 export interface ServerRunPayload {
   readonly projectId: string;
   readonly runId: string;
@@ -166,6 +161,8 @@ export interface ServerRunPayload {
   readonly maxOutputTokens: number;
   readonly autonomousAcceptance: boolean;
   readonly maxAcceptanceIterations: number;
+  readonly ralphLoop: boolean;
+  readonly ralphMaxIterations: number;
   readonly externalSessionId?: string;
   readonly openAiApiMode?: string;
   /** claude-code only: the composer's auto-apply state, enforced on that turn's MCP server. */
@@ -184,6 +181,8 @@ interface ServerRunTransportContext {
   readonly maxOutputTokens: number;
   readonly autonomousAcceptance?: boolean;
   readonly maxAcceptanceIterations?: number;
+  readonly ralphLoop?: boolean;
+  readonly ralphMaxIterations?: number;
   readonly openAiApiMode?: string;
   readonly externalSessionId?: string;
   readonly approvalMode?: 'manual' | 'auto';
@@ -319,7 +318,6 @@ export function projectedHistory(history: readonly ModelMessage[]): ModelMessage
   return out.slice(-MAX_SERVER_RUN_HISTORY_MESSAGES);
 }
 
-
 function payloadByteLength(value: unknown): number {
   return utf8Encoder.encode(JSON.stringify(value)).byteLength;
 }
@@ -371,6 +369,10 @@ export function buildServerRunPayload(
     maxAcceptanceIterations: transport.autonomousAcceptance === true
       ? normalizeAcceptanceIterations(transport.maxAcceptanceIterations)
       : DEFAULT_ACCEPTANCE_ITERATIONS,
+    ralphLoop: transport.ralphLoop === true,
+    ralphMaxIterations: transport.ralphLoop === true
+      ? normalizeRalphIterations(transport.ralphMaxIterations)
+      : DEFAULT_RALPH_ITERATIONS,
     ...(transport.openAiApiMode ? { openAiApiMode: transport.openAiApiMode } : {}),
     ...(transport.externalSessionId
       ? { externalSessionId: transport.externalSessionId }
@@ -435,7 +437,6 @@ export function recoveredServerRunTerminal(
     ? metadata.status
     : null;
 }
-
 
 export async function loadServerRunMetadata(
   projectId: string,

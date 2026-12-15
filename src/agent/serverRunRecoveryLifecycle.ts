@@ -12,6 +12,7 @@ import {
 import { reconcileRunEvidence, submitExistingRunOutcomes, type RunEvidenceRecheck } from './serverRunToolReconcileClient';
 import { adoptServerRunBaseline } from './serverRunRecoveryBaseline';
 import {
+  appendStreamingMessage,
   isPermanentServerRunRecoveryError,
   recoveredToolMap,
   restoredRunMessages,
@@ -149,6 +150,29 @@ function freezeRecoveredRun(context: RecoveryContext, evidence: RunEvidenceReche
   releaseServerRunOwnership(context.projectId, stored.runId);
 }
 
+/**
+ * A paused Ralph run keeps its follow-up card in the durable checkpoint. When
+ * the status metadata arrives before/without the card's SSE delta (refresh,
+ * reconnect), restore the card text so the user can answer the same question.
+ */
+function restorePendingRalphCard(
+  context: RecoveryContext,
+  metadata: ActiveRecovery['metadata'],
+): void {
+  const pending = metadata.ralph?.pendingInput;
+  if (pending?.tool !== 'ask_followup_questions' || typeof pending.text !== 'string' || !pending.text) return;
+  const { state, projectId } = context;
+  const known = readStoredServerRun(projectId)?.assistantText ?? state.refs.assistantText.current ?? '';
+  if (!known.includes(pending.text)) {
+    const next = known + pending.text;
+    patchStoredServerRun(projectId, { assistantText: next });
+    state.refs.assistantText.current = next;
+  }
+  const visible = state.messages.some((message) => message.role === 'assistant'
+    && message.text.includes(pending.text));
+  if (!visible) state.updateMessages((messages) => appendStreamingMessage(messages, pending.text));
+}
+
 /** Reconcile existing effects, prepare the browser, then request execution authority. */
 async function startRecoveredBrowserRun(
   context: RecoveryContext,
@@ -205,6 +229,7 @@ async function startRecoveredBrowserRun(
     return false;
   }
   if (paused || prepared.metadata.status === 'paused' || prepared.metadata.recovery?.state === 'paused') {
+    restorePendingRalphCard(context, prepared.metadata);
     pauseBrowserServerRun(context.projectId, state, prepared.metadata.recovery?.lastError ?? undefined);
     return false;
   }

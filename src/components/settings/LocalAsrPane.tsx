@@ -7,7 +7,12 @@ import { theme } from '../../theme';
 import { useT } from '../../i18n/locale';
 import { warmUpLocalAsr } from '../../transcript/local-asr';
 import { asrBackendPreference } from '../../transcript/deviceProfile';
-import { anyLocalAsrReady, LOCAL_ASR_MODELS_CHANGE_EVENT } from '../../transcript/local-asr-readiness';
+import {
+  anyLocalAsrReady,
+  LOCAL_ASR_MODELS_CHANGE_EVENT,
+  parseLocalAsrCustomGgml,
+  type LocalAsrCustomGgmlStatus,
+} from '../../transcript/local-asr-readiness';
 import { applyLocalTranscriptionReady } from '../../agent/capabilities';
 import { VendorIcon } from './vendorIcons';
 import type { AsrDownloadStatus } from '../../../shared/asr-models';
@@ -17,6 +22,11 @@ import { localAsrModelRowState, type LocalAsrModelRowState } from './localAsrMod
 import { FieldRow, type FieldCtx } from './settingsVendorPane';
 import type { SettingsField } from './settingsSchema';
 import { mutateLocalAsrModel } from './local-asr-model-mutation';
+import {
+  clearCustomGgmlModel,
+  customGgmlErrorText,
+  saveCustomGgmlModel,
+} from '../../transcript/local-asr-custom';
 import {
   desktopNativeInferenceEnabled,
   setDesktopNativeInferenceEnabled,
@@ -57,6 +67,10 @@ function modelSizeText(bytes: number): string {
 export function LocalAsrPane({ fields, ctx }: { fields: readonly SettingsField[]; ctx: FieldCtx }) {
   const t = useT();
   const [models, setModels] = useState<AsrModelState[] | null>(null);
+  const [customGgml, setCustomGgml] = useState<LocalAsrCustomGgmlStatus | null>(null);
+  const [customBusy, setCustomBusy] = useState(false);
+  const [customError, setCustomError] = useState<string | null>(null);
+  const customFileInput = useRef<HTMLInputElement>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const hasDesktopInference = Boolean(window.openChatCutDesktop?.inference);
@@ -118,18 +132,20 @@ export function LocalAsrPane({ fields, ctx }: { fields: readonly SettingsField[]
     try {
       const res = await fetch('/api/asr-models', { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const body = (await res.json()) as { models?: AsrModelState[] };
+      const body = (await res.json()) as { models?: AsrModelState[]; customGgml?: unknown };
       const models = Array.isArray(body.models) ? body.models : [];
+      const custom = parseLocalAsrCustomGgml(body.customGgml);
       setModels(models);
+      setCustomGgml(custom);
       setLoadError(null);
       // The free local engine is a real transcription path: keep the capability
       // banner honest as tiers are downloaded or deleted.
-      applyLocalTranscriptionReady(anyLocalAsrReady(models));
+      applyLocalTranscriptionReady(anyLocalAsrReady(models, custom));
       const current = new Set(models.filter((m) => m.task?.status === 'downloading').map((m) => m.id));
       // A download just finished: warm the configured model with this catalog
       // snapshot, avoiding a duplicate API request.
       if (downloadingRef.current.size > 0 && current.size === 0) {
-        void warmUpLocalAsr(models);
+        void warmUpLocalAsr(models, custom);
         window.dispatchEvent(new Event(LOCAL_ASR_MODELS_CHANGE_EVENT));
       }
       downloadingRef.current = current;
@@ -170,6 +186,43 @@ export function LocalAsrPane({ fields, ctx }: { fields: readonly SettingsField[]
     }
   }, [refresh]);
 
+  const applyCustomGgml = useCallback(async (operation: () => Promise<{
+    ok: boolean; code?: string; message?: string;
+  }>) => {
+    setCustomBusy(true);
+    setCustomError(null);
+    try {
+      const result = await operation();
+      if (!result.ok) {
+        setCustomError(customGgmlErrorText(result.code, result.message));
+        return;
+      }
+      await refresh();
+      window.dispatchEvent(new Event(LOCAL_ASR_MODELS_CHANGE_EVENT));
+      void warmUpLocalAsr();
+    } catch (error) {
+      setCustomError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setCustomBusy(false);
+    }
+  }, [refresh]);
+
+  const chooseCustomGgml = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const path = window.openChatCutDesktop?.getPathForFile(file);
+    if (!path) {
+      setCustomError(t('所选文件路径不可用。'));
+      return;
+    }
+    void applyCustomGgml(() => saveCustomGgmlModel(path));
+  }, [applyCustomGgml, t]);
+
+  const removeCustomGgml = useCallback(() => {
+    void applyCustomGgml(() => clearCustomGgmlModel());
+  }, [applyCustomGgml]);
+
   const statusLabel = (m: AsrModelState, row: LocalAsrModelRowState): { text: string; color: string } => {
     const task = m.task;
     if (task?.status === 'downloading') {
@@ -192,6 +245,69 @@ export function LocalAsrPane({ fields, ctx }: { fields: readonly SettingsField[]
         <span style={{ fontSize: 12, fontWeight: 600 }}>{t('默认模型')}</span>
       </div>
       {fields.map((field) => <FieldRow key={field.name} field={field} ctx={ctx} />)}
+      {hasDesktopInference && desktopInferenceSupported && (
+        <div style={{
+          display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 10px',
+          border: `0.5px solid ${theme.border}`, borderRadius: 8, background: theme.panel,
+        }}>
+          <div style={{ fontSize: 12, fontWeight: 600 }}>{t('自定义 GGML 模型（桌面端）')}</div>
+          <div style={{ fontSize: 11, color: theme.textDim, lineHeight: 1.45 }}>
+            {t('选择本机已有的 whisper.cpp GGML 模型文件（例如 voicebox 下载的 ggml-*.bin）。仅桌面原生推理使用，内置模型与浏览器回退保持原样；选择或清除后，下一次转写生效。')}
+          </div>
+          {customGgml?.configured && (
+            <div style={{ fontSize: 11.5, lineHeight: 1.45, wordBreak: 'break-all' }}>
+              <span style={{ color: customGgml.valid ? theme.success : theme.danger }}>
+                {customGgml.valid
+                  ? t('已启用自定义模型：{name}', { name: customGgml.fileName ?? customGgml.path ?? '' })
+                  : t('自定义模型不可用：{err}', {
+                    err: customGgmlErrorText(customGgml.errorCode, customGgml.error),
+                  })}
+              </span>
+              <div style={{ fontSize: 10.5, color: theme.textDim }}>{customGgml.path}</div>
+            </div>
+          )}
+          {nativeInference && !nativeAsrAvailable && (
+            <div style={{ fontSize: 11, color: theme.danger }}>
+              {t('当前桌面环境无法使用原生 whisper.cpp，自定义模型暂不生效。')}
+            </div>
+          )}
+          {!nativeInference && (
+            <div style={{ fontSize: 11, color: theme.textDim }}>
+              {t('自定义模型仅在开启「桌面原生推理加速」时生效。')}
+            </div>
+          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input
+              ref={customFileInput}
+              type="file"
+              accept=".bin,application/octet-stream"
+              style={{ display: 'none' }}
+              onChange={chooseCustomGgml}
+            />
+            <button
+              type="button"
+              disabled={customBusy}
+              onClick={() => customFileInput.current?.click()}
+              style={smallBtn}
+            >
+              {t('选择自定义 GGML 文件…')}
+            </button>
+            {customGgml?.configured && (
+              <button
+                type="button"
+                disabled={customBusy}
+                onClick={removeCustomGgml}
+                style={smallBtn}
+              >
+                {t('清除')}
+              </button>
+            )}
+          </div>
+          {customError && (
+            <div style={{ fontSize: 11, color: theme.danger }}>{customError}</div>
+          )}
+        </div>
+      )}
       {hasDesktopInference && desktopInferenceSupported && (
         <label style={{
           display: 'flex', alignItems: 'flex-start', gap: 8, padding: '8px 10px',

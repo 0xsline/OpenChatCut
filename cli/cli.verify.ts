@@ -11,8 +11,9 @@
 //   * browser-only tools are refused, with a non-zero exit code;
 //   * unknown flags and unknown projects fail loudly instead of silently no-oping.
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -122,6 +123,172 @@ function activeTimelineSize(projectId: string): { width: number; height: number;
   return { width: timeline.width, height: timeline.height, fps: timeline.fps };
 }
 
+async function freeLoopbackPort(): Promise<number> {
+  return new Promise((resolvePort, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      if (!address || typeof address === 'string') {
+        reject(new Error('could not reserve a loopback port'));
+        return;
+      }
+      const port = address.port;
+      server.close(() => resolvePort(port));
+    });
+  });
+}
+
+interface FakeMcpServer {
+  readonly url: string;
+  readonly observations: {
+    initializeHeaders: Record<string, string | string[] | undefined>;
+    toolsHeaders: Record<string, string | string[] | undefined>;
+    deletedSession: string | null;
+  };
+  close(): Promise<void>;
+}
+
+async function startFakeMcpServer(expectedToken: string): Promise<FakeMcpServer> {
+  const observations = {
+    initializeHeaders: {} as Record<string, string | string[] | undefined>,
+    toolsHeaders: {} as Record<string, string | string[] | undefined>,
+    deletedSession: null as string | null,
+  };
+  const server = createServer((req, res) => {
+    if (req.headers.authorization !== `Bearer ${expectedToken}`) {
+      res.statusCode = 401;
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: 'invalid OpenChatCut MCP token' }, id: null }));
+      return;
+    }
+    if (req.method === 'GET') {
+      // The CLI bridge opens a GET SSE stream for server notifications; a 405
+      // tells it this fake server has none.
+      res.statusCode = req.headers['mcp-session-id'] ? 405 : 400;
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: 'MCP session id is required' }, id: null }));
+      return;
+    }
+    if (req.method === 'DELETE') {
+      observations.deletedSession = String(req.headers['mcp-session-id'] ?? '');
+      res.statusCode = 200;
+      res.end('{}');
+      return;
+    }
+    let body = '';
+    req.on('data', (chunk: Buffer) => { body += chunk.toString('utf8'); });
+    req.on('end', () => {
+      const message = JSON.parse(body) as { id?: number; method?: string };
+      if (message.method === 'initialize') {
+        observations.initializeHeaders = { ...req.headers };
+        res.writeHead(200, {
+          'content-type': 'application/json',
+          'mcp-session-id': 'cli-bridge-session',
+        });
+        res.end(JSON.stringify({
+          jsonrpc: '2.0',
+          id: message.id,
+          result: {
+            protocolVersion: '2025-03-26',
+            capabilities: { tools: {} },
+            serverInfo: { name: 'fake-openchatcut', version: '1.0.0' },
+          },
+        }));
+        return;
+      }
+      if (message.method === 'notifications/initialized') {
+        res.statusCode = 202;
+        res.end();
+        return;
+      }
+      if (message.method === 'tools/list') {
+        observations.toolsHeaders = { ...req.headers };
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({
+          jsonrpc: '2.0',
+          id: message.id,
+          result: { tools: [{ name: 'read_project', inputSchema: { type: 'object' } }] },
+        }));
+        return;
+      }
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, error: { code: -32601, message: 'Method not found' } }));
+    });
+  });
+  await new Promise<void>((resolveListen, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolveListen);
+  });
+  const address = server.address();
+  assert(address && typeof address !== 'string');
+  return {
+    url: `http://127.0.0.1:${address.port}/api/external-mcp/mcp`,
+    observations,
+    close: () => new Promise<void>((resolveClose) => server.close(() => resolveClose())),
+  };
+}
+
+interface McpChild {
+  readonly child: ReturnType<typeof spawn>;
+  write(message: unknown): void;
+  nextJsonLine(): Promise<Record<string, unknown>>;
+  stderr(): string;
+  exit(): Promise<number | null>;
+}
+
+function spawnMcpChild(args: readonly string[], extraEnv: NodeJS.ProcessEnv = {}): McpChild {
+  const child = spawn(process.execPath, ['--import', 'tsx', MAIN, 'mcp', ...args], {
+    cwd: ROOT,
+    env: { ...ENV, ...extraEnv },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  let stdoutBuffer = '';
+  let stderrText = '';
+  const lines: string[] = [];
+  const waiters: Array<{ resolve: (line: string) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }> = [];
+  child.stdout?.on('data', (chunk: Buffer) => {
+    stdoutBuffer += chunk.toString('utf8');
+    let newline = stdoutBuffer.indexOf('\n');
+    while (newline >= 0) {
+      const line = stdoutBuffer.slice(0, newline);
+      stdoutBuffer = stdoutBuffer.slice(newline + 1);
+      const waiter = waiters.shift();
+      if (waiter) {
+        clearTimeout(waiter.timer);
+        waiter.resolve(line);
+      } else {
+        lines.push(line);
+      }
+      newline = stdoutBuffer.indexOf('\n');
+    }
+  });
+  child.stderr?.on('data', (chunk: Buffer) => { stderrText += chunk.toString('utf8'); });
+  const exited = new Promise<number | null>((resolveExit) => {
+    child.once('exit', (code) => resolveExit(code));
+  });
+  return {
+    child,
+    write: (message) => { child.stdin?.write(`${JSON.stringify(message)}\n`); },
+    stderr: () => stderrText,
+    exit: () => exited,
+    nextJsonLine: () => {
+      const line = lines.shift();
+      if (line !== undefined) return Promise.resolve(JSON.parse(line) as Record<string, unknown>);
+      return new Promise((resolveLine, rejectLine) => {
+        const timer = setTimeout(() => {
+          rejectLine(new Error(`timed out waiting for occ mcp output; stderr=${stderrText}`));
+        }, 10_000);
+        waiters.push({
+          resolve: (value) => resolveLine(JSON.parse(value) as Record<string, unknown>),
+          reject: rejectLine,
+          timer,
+        });
+      });
+    },
+  };
+}
+
 try {
   // The literal in cli/profile.ts mirrors the server's env name; drift here would
   // silently point --data-dir at nothing. Both imports below are dynamic on purpose:
@@ -129,6 +296,7 @@ try {
   // throwaway HOME/DATA_DIR above could take effect.
   const runtimeProfile = await import('../server/runtime-profile.ts');
   assert.equal(runtimeProfile.DATA_DIR_ENV, 'OPENCHATCUT_DATA_DIR');
+  await import('./mcp-launch.check.ts');
 
   // 1. empty library
   assert.deepEqual(occJson<ProjectJson[]>(['project', 'list', '--json']), []);
@@ -519,6 +687,141 @@ try {
     : undefined;
   assert.equal(draftPath, stubDraftPath, 'export jianying must drive the exporter and report its draft');
   assert.equal(draft.applied, false, 'a draft export stages nothing in the project');
+
+  // 21. `occ mcp --no-launch` fails clearly when nothing is listening, with
+  // protocol stdout left untouched.
+  const unusedPort = await freeLoopbackPort();
+  const unreachable = occ([
+    'mcp',
+    '--url', `http://127.0.0.1:${unusedPort}`,
+    '--token', 'unused-token',
+    '--no-launch',
+  ]);
+  assert.equal(unreachable.status, 1);
+  assert.equal(unreachable.stdout, '', 'mcp startup errors never pollute protocol stdout');
+  assert.match(unreachable.stderr, /not reachable/);
+
+  // 22. stdio MCP bridge: JSON-RPC lines are forwarded to the HTTP endpoint
+  // with the bearer token/session headers and responses come back on stdout.
+  const fakeMcp = await startFakeMcpServer('cli-token');
+  try {
+    const mcp = spawnMcpChild(['--url', fakeMcp.url, '--token', 'cli-token', '--no-launch']);
+    try {
+      mcp.write({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'occ-verify', version: '1' } },
+      });
+      const initialized = await mcp.nextJsonLine();
+      assert.equal(initialized.id, 1);
+      const initializeResult = initialized.result as { serverInfo?: { name?: string } };
+      assert.equal(initializeResult.serverInfo?.name, 'fake-openchatcut');
+      assert.equal(fakeMcp.observations.initializeHeaders.authorization, 'Bearer cli-token');
+      assert.equal(fakeMcp.observations.initializeHeaders['mcp-session-id'], undefined);
+      mcp.write({ jsonrpc: '2.0', method: 'notifications/initialized' });
+      mcp.write({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
+      const listed = await mcp.nextJsonLine();
+      assert.equal(listed.id, 2);
+      const listResult = listed.result as { tools?: Array<{ name?: string }> };
+      assert.equal(listResult.tools?.[0]?.name, 'read_project');
+      assert.equal(fakeMcp.observations.toolsHeaders['mcp-session-id'], 'cli-bridge-session');
+      assert.equal(fakeMcp.observations.toolsHeaders['mcp-protocol-version'], '2025-03-26');
+      assert.equal(fakeMcp.observations.toolsHeaders['x-openchatcut-mcp-client'], 'occ-cli');
+      mcp.child.stdin?.end();
+      const exitCode = await mcp.exit();
+      assert.equal(exitCode, 0, `occ mcp should exit cleanly; stderr=${mcp.stderr()}`);
+      assert.equal(fakeMcp.observations.deletedSession, 'cli-bridge-session',
+        'closing stdin releases the remote MCP session');
+    } finally {
+      if (mcp.child.exitCode === null) mcp.child.kill('SIGKILL');
+    }
+  } finally {
+    await fakeMcp.close();
+  }
+
+  // 23. A wrong token is reported clearly on stderr, with no stdout noise.
+  const rejectedServer = await startFakeMcpServer('the-real-token');
+  try {
+    const rejectedChild = spawnMcpChild([
+      '--url', rejectedServer.url, '--token', 'wrong-token', '--no-launch',
+    ]);
+    const rejectedCode = await rejectedChild.exit();
+    assert.equal(rejectedCode, 1);
+    assert.match(rejectedChild.stderr(), /rejected the MCP token/);
+  } finally {
+    await rejectedServer.close();
+  }
+
+  // 24. When the endpoint is down, `--launch <command>` starts it, occ waits
+  // for readiness, then bridges the protocol.
+  const launchPort = await freeLoopbackPort();
+  const launchScript = join(HOME, 'mcp-launch-fixture.mjs');
+  const launchPid = join(HOME, 'mcp-launch-fixture.pid');
+  writeFileSync(launchScript, [
+    "import { createServer } from 'node:http';",
+    "import { writeFileSync } from 'node:fs';",
+    'const port = Number(process.argv[2]);',
+    'const pidPath = process.argv[3];',
+    'setTimeout(() => {',
+    '  const server = createServer((req, res) => {',
+    "    if (req.method === 'GET') { res.statusCode = req.headers['mcp-session-id'] ? 405 : 400; res.end('{}'); return; }",
+    "    if (req.method === 'DELETE') { res.statusCode = 200; res.end('{}'); return; }",
+    "    let body = ''; req.on('data', (chunk) => { body += chunk; });",
+    "    req.on('end', () => {",
+    '      const message = JSON.parse(body || "{}");',
+    "      if (message.method === 'initialize') {",
+    "        res.writeHead(200, { 'content-type': 'application/json', 'mcp-session-id': 'launched-session' });",
+    "        res.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: '2025-03-26', capabilities: {}, serverInfo: { name: 'launched-openchatcut', version: '1' } } }));",
+    '        return;',
+    '      }',
+    '      res.statusCode = 202; res.end();',
+    '    });',
+    '  });',
+    "  server.listen(port, '127.0.0.1');",
+    '  writeFileSync(pidPath, String(process.pid));',
+    '}, 250);',
+    '',
+  ].join('\n'));
+  const shellPath = (path: string): string => JSON.stringify(path.replace(/\\/g, '/'));
+  const launchCommand = [
+    shellPath(process.execPath),
+    shellPath(launchScript),
+    String(launchPort),
+    shellPath(launchPid),
+  ].join(' ');
+  try {
+    const launched = spawnMcpChild([
+      '--url', `http://127.0.0.1:${launchPort}`,
+      '--token', 'launch-token',
+      '--launch', launchCommand,
+      '--timeout', '15000',
+    ]);
+    try {
+      launched.write({
+        jsonrpc: '2.0',
+        id: 10,
+        method: 'initialize',
+        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'occ-verify', version: '1' } },
+      });
+      const launchedInit = await launched.nextJsonLine();
+      assert.equal(launchedInit.id, 10);
+      const launchedResult = launchedInit.result as { serverInfo?: { name?: string } };
+      assert.equal(launchedResult.serverInfo?.name, 'launched-openchatcut');
+      assert.match(launched.stderr(), /starting --launch command/);
+      launched.child.stdin?.end();
+      assert.equal(await launched.exit(), 0);
+    } finally {
+      if (launched.child.exitCode === null) launched.child.kill('SIGKILL');
+    }
+  } finally {
+    try {
+      const pid = Number(readFileSync(launchPid, 'utf8'));
+      if (Number.isInteger(pid) && pid > 0) process.kill(pid, 'SIGTERM');
+    } catch {
+      // The launch fixture may never have reached its listen callback.
+    }
+  }
 
   process.stdout.write('occ cli verify: ok\n');
 } finally {

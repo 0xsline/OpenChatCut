@@ -2,6 +2,11 @@ import {
   getFalModel,
   type FalModelDefinition,
 } from '../../shared/fal-models.ts';
+import {
+  FAL_VIDEO_EDIT_MODELS,
+  getFalVideoEditModel,
+  type FalVideoEditModelDefinition,
+} from '../../shared/fal-video-edit-models.ts';
 
 export interface FalCatalogInput {
   falModel: string;
@@ -16,6 +21,14 @@ export interface FalCatalogInput {
   firstFrame?: string;
   lastFrame?: string;
   generateAudio?: boolean;
+}
+
+export interface FalVideoEditInput {
+  falModel: string;
+  prompt: string;
+  videoUrl: string;
+  imageUrls?: string[];
+  keepAudio?: boolean;
 }
 
 export interface FalRequest {
@@ -319,4 +332,64 @@ export function buildFalCatalogVideoRequest(body: FalCatalogInput): FalRequest {
     };
   }
   throw new Error(`Fal video adapter is missing for ${model.id}`);
+}
+
+function requireVideoEditModel(id: string): FalVideoEditModelDefinition {
+  const model = getFalVideoEditModel(id);
+  if (model) return model;
+  const generationModel = getFalModel(id);
+  if (generationModel) {
+    throw new Error(`${generationModel.label} does not support generative video edit; choose an edit model: ${FAL_VIDEO_EDIT_MODELS.map((candidate) => candidate.id).join(', ')}`);
+  }
+  throw new Error(`Unknown Fal video edit model: ${id || '(missing)'}; available: ${FAL_VIDEO_EDIT_MODELS.map((candidate) => candidate.id).join(', ')}`);
+}
+
+/**
+ * Build the provider request for `mode: 'edit'`. Endpoints and field names follow
+ * the official Fal queue OpenAPI schemas captured in FAL_VIDEO_EDIT_MODELS.
+ */
+export function buildFalVideoEditRequest(body: FalVideoEditInput): FalRequest {
+  const model = requireVideoEditModel(body.falModel);
+  const prompt = requirePrompt(body.prompt);
+  if (model.maxPromptLength && prompt.length > model.maxPromptLength) {
+    throw new Error(`${model.label} prompt must be at most ${model.maxPromptLength} characters`);
+  }
+  const videoUrl = requireUrls('videoUrl', [body.videoUrl])[0]!;
+  const imageUrls = requireUrls('imageUrls', body.imageUrls);
+  if (imageUrls.length && !model.supportsReferenceImages) {
+    throw new Error(`${model.label} does not support reference images`);
+  }
+  if (imageUrls.length > model.maxReferenceImages) {
+    throw new Error(`${model.label} supports at most ${model.maxReferenceImages} reference image${model.maxReferenceImages === 1 ? '' : 's'}`);
+  }
+  if (body.keepAudio !== undefined && typeof body.keepAudio !== 'boolean') {
+    throw new Error('keepAudio must be a boolean');
+  }
+  if (body.keepAudio !== undefined && !model.supportsKeepAudio) {
+    throw new Error(`${model.label} does not expose a keep-audio control`);
+  }
+
+  if (model.id.startsWith('kling-o3-edit-')) {
+    return {
+      endpoint: model.endpoint,
+      input: {
+        prompt,
+        video_url: videoUrl,
+        ...(imageUrls.length ? { image_urls: imageUrls } : {}),
+        ...(body.keepAudio !== undefined ? { keep_audio: body.keepAudio } : {}),
+      },
+    };
+  }
+  if (model.id === 'wan-2.7-edit') {
+    return {
+      endpoint: model.endpoint,
+      input: {
+        prompt,
+        video_url: videoUrl,
+        ...(imageUrls.length ? { reference_image_url: imageUrls[0] } : {}),
+        ...(body.keepAudio !== undefined ? { audio_setting: body.keepAudio ? 'origin' : 'auto' } : {}),
+      },
+    };
+  }
+  throw new Error(`Fal video edit adapter is missing for ${model.id}`);
 }

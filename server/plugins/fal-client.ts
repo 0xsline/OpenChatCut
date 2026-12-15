@@ -7,8 +7,18 @@ import { proxyDispatcher } from '../outbound-proxy.ts';
 import { localImageAssetPath, type ProviderImage } from './image-provider-clients.ts';
 import { falTask, runFalQueue } from './fal-provider.ts';
 import type { RegisterGenerationProviderTask } from './generation-jobs.ts';
-import { falVideoCatalogInput, type ValidVideoRequest } from './video-validation.ts';
-import { buildFalCatalogImageRequest, buildFalCatalogVideoRequest, type FalCatalogInput } from './fal-catalog-input.ts';
+import {
+  falVideoCatalogInput,
+  falVideoEditCatalogInput,
+  type ValidVideoRequest,
+} from './video-validation.ts';
+import {
+  buildFalCatalogImageRequest,
+  buildFalCatalogVideoRequest,
+  buildFalVideoEditRequest,
+  type FalCatalogInput,
+} from './fal-catalog-input.ts';
+import { getFalVideoEditModel } from '../../shared/fal-video-edit-models.ts';
 
 function client() {
   const credentials = getKey('FAL_KEY').trim();
@@ -18,11 +28,12 @@ function client() {
   } as RequestInit) });
 }
 
-async function uploadReference(fal: ReturnType<typeof client>, path: string): Promise<string> {
+async function uploadReference(fal: ReturnType<typeof client>, path: string, maxBytes?: number): Promise<string> {
   const file = localImageAssetPath(path);
   const mime = mimeFor(file);
   const limit = mime.startsWith('audio/') ? 15 : mime.startsWith('video/') ? 50 : 30;
-  if ((await stat(file)).size > limit * 1024 * 1024) throw new Error(`Fal reference exceeds ${limit} MB`);
+  const byteLimit = maxBytes ?? limit * 1024 * 1024;
+  if ((await stat(file)).size > byteLimit) throw new Error(`Fal reference exceeds ${Math.round(byteLimit / (1024 * 1024))} MB`);
   return fal.storage.upload(new File([await readFile(file)], basename(file), { type: mime }));
 }
 
@@ -49,17 +60,29 @@ export async function generateFalVideo(
     request = { endpoint: falTask(existingTaskId).endpoint, input: {} };
   } else {
     if (body.model !== 'fal') throw new Error('New Fal video requests require model=fal and a concrete falModel');
-    const build = (input: ValidVideoRequest) => buildFalCatalogVideoRequest(falVideoCatalogInput(input));
-    build(body);
-    const upload = (path: string) => uploadReference(fal, path);
-    request = build({
-      ...body,
-      firstFramePath: body.firstFramePath ? await upload(body.firstFramePath) : undefined,
-      lastFramePath: body.lastFramePath ? await upload(body.lastFramePath) : undefined,
-      refImagePaths: await Promise.all(body.refImagePaths.map(upload)),
-      refVideoPaths: await Promise.all(body.refVideoPaths.map(upload)),
-      refAudioPaths: await Promise.all(body.refAudioPaths.map(upload)),
-    });
+    if (body.mode === 'edit') {
+      const editModel = getFalVideoEditModel(body.falModel);
+      if (!editModel) throw new Error(`Unknown Fal video edit model: ${body.falModel ?? '(missing)'}`);
+      const build = (input: ValidVideoRequest) => buildFalVideoEditRequest(falVideoEditCatalogInput(input));
+      build(body);
+      const videoPath = body.refVideoPaths[0];
+      if (!videoPath) throw new Error('Fal video edit requires a source video');
+      const videoUrl = await uploadReference(fal, videoPath, editModel.maxSourceBytes);
+      const imageUrls = await Promise.all(body.refImagePaths.map((path) => uploadReference(fal, path)));
+      request = build({ ...body, refImagePaths: imageUrls, refVideoPaths: [videoUrl] });
+    } else {
+      const build = (input: ValidVideoRequest) => buildFalCatalogVideoRequest(falVideoCatalogInput(input));
+      build(body);
+      const upload = (path: string) => uploadReference(fal, path);
+      request = build({
+        ...body,
+        firstFramePath: body.firstFramePath ? await upload(body.firstFramePath) : undefined,
+        lastFramePath: body.lastFramePath ? await upload(body.lastFramePath) : undefined,
+        refImagePaths: await Promise.all(body.refImagePaths.map(upload)),
+        refVideoPaths: await Promise.all(body.refVideoPaths.map(upload)),
+        refAudioPaths: await Promise.all(body.refAudioPaths.map(upload)),
+      });
+    }
   }
   const result = await runFalQueue(fal, request, register, existingTaskId) as { video?: { url?: string } };
   if (!result.video?.url) throw new Error('Fal returned no video URL');

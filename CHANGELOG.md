@@ -8,6 +8,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased] / 未发布
 
+### Added / 新增
+
+- **AI 审片 (Cut Review)** — 新增内置 `cut-review` 工作流：用画面抽帧、音频试听（`listen_media`）与 `verify_export` 技术 QA，按时间线锚点输出有证据的审片报告，并可把修复落成最小编辑操作。支持可配置抽帧频率/分辨率与切点检查（#317, #318, #319）。
+  Built-in `cut-review` workflow: evidence-based review with configurable frame sampling, optional audio listening (`listen_media`), export QA and time-anchored findings; merges the vision/audio tooling from #317–#319.
+- **生成式局部改片** — `submit_video` 新增 `mode: "edit"`：按源素材/片段与时间范围调用 Fal 的 Kling O3 Edit 或 Wan 2.7 Edit，结果作为候选 take 入库，不覆盖原素材。来源信息保留在资产 props 中。
+  Generative video edit: `submit_video` accepts `mode: "edit"` with Fal Kling O3 Edit / Wan 2.7 Edit; results arrive as non-destructive candidate takes and keep provenance in asset props.
+- **对象追踪 `track_objects`** — 接入 Fal 托管 SAM 3.1（视频 `video-rle` / 图像），可按文字、点或框提示追踪对象，并可一键把对象中心写成重构关键帧。
+  `track_objects` tool backed by Fal-hosted SAM 3.1 (video-rle / image) with text, point or box prompts; optionally writes object-centre reframe keyframes.
+- **桌面端自定义 Whisper GGML 模型** — 设置中可选择本机已有的 whisper.cpp GGML 文件（仅桌面端，带只读格式校验），并在模型目录中预留可扩展的本地 ASR 引擎边界（#127）。
+  Desktop custom Whisper GGML model path with read-only validation, plus a local-ASR engine boundary for future engines (#127).
+- **3D 动态图形** — 新增 `Scene3D` 框架组件与 `3D Bar Chart - Orbit` starter（three / @react-three/fiber / @remotion/three）；props-only 接入，模板沙箱不放宽（#216）。
+  Framework-owned `Scene3D` component and `3D Bar Chart - Orbit` starter for props-only 3D motion graphics, leaving the template sandbox unchanged (#216).
+- **MCP 长任务** — 外部 MCP 服务器对 `export_video` 支持 capability-gated MCP Tasks（创建/查询/结果/取消），旧客户端仍走轮询。`occ mcp` 新增 stdio↔HTTP 桥接并在应用未启动时按需拉起（#151）。
+  Capability-gated MCP Tasks for `export_video` (create/get/result/cancel) with the legacy polling path kept; new `occ mcp` stdio bridge that can launch the app on demand (#151).
+- **判据续跑 (Ralph 模式)** — 服务端新增默认关闭的 `ralphLoop` / `ralphMaxIterations`：仅在工具成功且仍有进展时自动续跑，支持 `STOP.` 结束标记、工具失败/确认门/迭代上限停止，`ask_followup_questions` 挂起并在用户回答后自动恢复，SSE 与 metadata 暴露循环状态（#62）。
+  Off-by-default server-side Ralph loop: criteria-based auto-continue, `STOP.` marker, failure/confirmation/iteration stops, persisted pause for `ask_followup_questions` with automatic resume, and observable loop state (#62).
+
+### Changed / 调整
+
+- 离线 MCP 编辑会话改用三方合并（`mergeProjectEdit`）并在比较中忽略 `activeTimelineId` / `selectedId` / `selectedIds` 等纯 UI 状态；无关的人工修改不再打断外部 Agent 会话，真正冲突仍需重新处理（#151）。
+  Offline MCP edit sessions now three-way merge and ignore UI-only fields (`activeTimelineId`, `selectedId`, `selectedIds`); unrelated manual edits no longer stale the session while real conflicts still surface (#151).
+
 ## [0.2.18] - 2026-12-14
 
 ### Added / 新增
