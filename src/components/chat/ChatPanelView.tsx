@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { theme } from '../../theme';
 import { BrandMark, Icon, OpenChatCutWordmark } from '../icons';
 import { AgentChangeLogMenu } from './AgentChangeLogMenu';
@@ -13,6 +13,7 @@ import { ToolGroupRow } from './ToolGroupRow';
 import { groupMessages } from './message-groups';
 import { EMPTY_PROJECT_STARTERS, QUICK_ACTIONS, type QuickAction } from './chatPanelPresets';
 import QuickActionModal from './QuickActionModal';
+import { VIDEO_STYLES } from '../../library/videoStyleCatalog';
 import type { DisplayMessage } from '../../agent/agent-session';
 import { readStoredServerRun } from '../../agent/serverRunSessionStorage';
 import type { ChatPanelController } from './chatPanelController';
@@ -103,7 +104,7 @@ function EarlierMessagesButton({ controller }: { controller: ChatPanelController
       // inserted above, so restore the previous bottom offset after render.
       const node = scroll.scrollRef.current;
       const bottomBefore = node ? node.scrollHeight - node.scrollTop : 0;
-      composer.setVisibleMessageCount((count) => count + MESSAGE_WINDOW_SIZE);
+      composer.setWindowStart(Math.max(0, visibleFrom - MESSAGE_WINDOW_SIZE));
       requestAnimationFrame(() => requestAnimationFrame(() => {
         if (node) node.scrollTop = node.scrollHeight - bottomBefore;
       }));
@@ -189,7 +190,10 @@ function ScrollNavigation({ controller }: { controller: ChatPanelController }) {
 function MessageWorkspace({ controller }: { controller: ChatPanelController }) {
   const { agent, scroll } = controller;
   return <div className="cc-chat-messages-shell">
-    <div ref={scroll.scrollRef} onScroll={scroll.onScroll}
+    <div ref={scroll.setScrollNode} onScroll={scroll.onScroll}
+      onPointerDownCapture={scroll.beginTouch}
+      onPointerUpCapture={scroll.endTouchPin}
+      onPointerCancelCapture={() => { scroll.touchActiveRef.current = false; }}
       className={`cc-chat-messages${agent.messages.length === 0 ? ' empty' : ''}`}>
       {agent.messages.length === 0 && <ChatOnboarding controller={controller} />}
       <EarlierMessagesButton controller={controller} />
@@ -200,9 +204,44 @@ function MessageWorkspace({ controller }: { controller: ChatPanelController }) {
   </div>;
 }
 
+function readSelectedVisualStyle(projectId: string) {
+  try {
+    const raw = window.localStorage.getItem(`bao.video-style.selection:${projectId}`);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return VIDEO_STYLES.find((item) => item.id === parsed?.visualStyleId) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function QuickActionSelect({ controller }: { controller: ChatPanelController }) {
   const { props, agent, composer, t, references } = controller;
   const [modalAction, setModalAction] = useState<QuickAction | null>(null);
+  const [modalInitialMode, setModalInitialMode] = useState<'frames' | 'ingredients' | 'style'>('frames');
+  const [selectedVisualStyle, setSelectedVisualStyle] = useState(() => readSelectedVisualStyle(props.projectId));
+  useEffect(() => {
+    const sync = () => setSelectedVisualStyle(readSelectedVisualStyle(props.projectId));
+    sync();
+    window.addEventListener('bao-video-style-changed', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('bao-video-style-changed', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, [props.projectId]);
+  const clearVisualStyle = () => {
+    try { window.localStorage.removeItem(`bao.video-style.selection:${props.projectId}`); } catch { /* ignore */ }
+    setSelectedVisualStyle(null);
+    window.dispatchEvent(new Event('bao-video-style-changed'));
+  };
+  const openStyleModal = () => {
+    const styleAction = QUICK_ACTIONS.find((action) => action.type === 'style');
+    if (styleAction) { setModalInitialMode('style'); setModalAction(styleAction); }
+  };
+  const openGenerateModal = (initialMode: 'frames' | 'ingredients') => {
+    const generateAction = QUICK_ACTIONS.find((action) => action.type === 'generate');
+    if (generateAction) { setModalInitialMode(initialMode); setModalAction(generateAction); }
+  };
   const assets = references.filter((r) => r.kind === 'image' || r.kind === 'video').map((r) => ({
     id: r.id,
     name: r.name,
@@ -217,6 +256,7 @@ function QuickActionSelect({ controller }: { controller: ChatPanelController }) 
     if (!action) return;
     event.target.value = '';
     if (action.type === 'generate' || action.type === 'style') {
+      setModalInitialMode(action.type === 'style' ? 'style' : 'frames');
       setModalAction(action);
     } else {
       composer.setInput(t(action.prompt));
@@ -226,6 +266,27 @@ function QuickActionSelect({ controller }: { controller: ChatPanelController }) 
 
   return (
     <>
+      {selectedVisualStyle && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+          <button type="button" onClick={openStyleModal} disabled={agent.running}
+            title={t('Bấm để đổi phong cách')}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: 'calc(100% - 40px)', padding: '5px 10px', border: `0.5px solid ${theme.accent}`, borderRadius: 999, background: theme.panelAlt, color: theme.text, fontSize: 12, cursor: agent.running ? 'default' : 'pointer' }}>
+            <span aria-hidden="true">🎨</span>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selectedVisualStyle.name}</span>
+          </button>
+          <button type="button" onClick={clearVisualStyle} disabled={agent.running}
+            aria-label={t('Bỏ phong cách đã chọn')} title={t('Bỏ phong cách đã chọn')}
+            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, flexShrink: 0, padding: 0, border: `0.5px solid ${theme.border}`, borderRadius: 999, background: theme.panelAlt, color: theme.textDim, fontSize: 15, lineHeight: 1, cursor: agent.running ? 'default' : 'pointer' }}>×</button>
+        </div>
+      )}
+      <div role="tablist" aria-label={t('Chế độ tạo video')} style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+        <button type="button" role="tab" data-testid="qa-entry-frames" onClick={() => openGenerateModal('frames')} disabled={agent.running}
+          style={{ flex: 1, minHeight: 36, padding: '6px 4px', border: `0.5px solid ${theme.border}`, borderRadius: 8, background: theme.panelAlt, color: theme.text, fontSize: 12, fontWeight: 600, cursor: agent.running ? 'default' : 'pointer' }}>{t('🖼️ Khung hình')}</button>
+        <button type="button" role="tab" data-testid="qa-entry-ingredients" onClick={() => openGenerateModal('ingredients')} disabled={agent.running}
+          style={{ flex: 1, minHeight: 36, padding: '6px 4px', border: `0.5px solid ${theme.border}`, borderRadius: 8, background: theme.panelAlt, color: theme.text, fontSize: 12, fontWeight: 600, cursor: agent.running ? 'default' : 'pointer' }}>{t('🧩 Thành phần')}</button>
+        <button type="button" role="tab" data-testid="qa-entry-style" onClick={openStyleModal} disabled={agent.running}
+          style={{ flex: 1, minHeight: 36, padding: '6px 4px', border: `0.5px solid ${theme.border}`, borderRadius: 8, background: theme.panelAlt, color: theme.text, fontSize: 12, fontWeight: 600, cursor: agent.running ? 'default' : 'pointer' }}>{t('🎬 Không AI (99 Style)')}</button>
+      </div>
       <select aria-label={t('快速操作')} value="" disabled={agent.running}
         onChange={handleActionChange}
         style={{ width: '100%', marginBottom: 8, border: `0.5px solid ${theme.border}`, borderRadius: 6, padding: '6px 8px', background: theme.panelAlt, color: theme.text, fontSize: 12 }}>
@@ -239,6 +300,8 @@ function QuickActionSelect({ controller }: { controller: ChatPanelController }) 
           action={modalAction}
           assets={assets}
           projectId={props.projectId}
+          initialMode={modalInitialMode}
+          onGeneratedVideo={props.onGeneratedVideo}
           onClose={() => setModalAction(null)}
           t={t}
         />

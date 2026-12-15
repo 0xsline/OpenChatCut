@@ -18,8 +18,10 @@ interface QuickActionModalProps {
   action: QuickAction;
   assets: AssetRef[];
   projectId: string;
+  initialMode?: 'frames' | 'ingredients' | 'style';
   onClose: () => void;
   t: (key: string, params?: Record<string, string | number>) => string;
+  onGeneratedVideo?: (src: string, name: string) => Promise<void> | void;
 }
 
 function readSavedVideoStyle(projectId: string): { styleCategory: string; visualStyleId: string } | null {
@@ -106,7 +108,7 @@ Yêu cầu:
 7. Thứ tự ảnh: image_refs[0] = Trước, image_refs[1] = Sau`,
 };
 
-function QuickActionModal({ action, assets, projectId, onClose, t }: QuickActionModalProps) {
+function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, onGeneratedVideo }: QuickActionModalProps) {
   const config = action.generateConfig;
   const savedStyle = readSavedVideoStyle(projectId);
   const [selectedAssets, setSelectedAssets] = useState<(AssetRef | null)[]>(
@@ -119,7 +121,7 @@ function QuickActionModal({ action, assets, projectId, onClose, t }: QuickAction
   const [error, setError] = useState<string | null>(null);
   const [renderResult, setRenderResult] = useState<{ url: string; name: string } | null>(null);
   const [topic, setTopic] = useState<string>('');
-  const [mode, setMode] = useState<'frames' | 'ingredients' | 'style'>('frames');
+  const [mode, setMode] = useState<'frames' | 'ingredients' | 'style'>(initialMode ?? (action.type === 'style' ? 'style' : 'frames'));
   const [framesAspect, setFramesAspect] = useState<'16:9' | '9:16'>('16:9');
   const [framesModel, setFramesModel] = useState<'ltx2_25_22B' | 'ltx2_25_22B_msr'>('ltx2_25_22B_msr');
   const [framesQuantity, setFramesQuantity] = useState<number>(1);
@@ -129,6 +131,11 @@ function QuickActionModal({ action, assets, projectId, onClose, t }: QuickAction
   const [showIngredientPanel, setShowIngredientPanel] = useState(false);
   const [pendingIngredientKind, setPendingIngredientKind] = useState<FlowIngredientKind | null>(null);
   const [styleMedia, setStyleMedia] = useState<AssetRef | null>(null);
+  const [styleRef, setStyleRef] = useState<AssetRef | null>(null);
+  const styleRefInputRef = useRef<HTMLInputElement | null>(null);
+  const [styleBusy, setStyleBusy] = useState(false);
+  const [styleProgress, setStyleProgress] = useState<string | null>(null);
+  const [styleResult, setStyleResult] = useState<{ url: string; name: string; durationSeconds?: number } | null>(null);
   const ingredientInputRef = useRef<HTMLInputElement | null>(null);
   const [styleCategory, setStyleCategory] = useState<string>(savedStyle?.styleCategory ?? VIDEO_STYLE_CATEGORIES[0]);
   const [visualStyleId, setVisualStyleId] = useState<string>(savedStyle?.visualStyleId ?? '');
@@ -290,6 +297,129 @@ function QuickActionModal({ action, assets, projectId, onClose, t }: QuickAction
     throw new Error('Video generation timed out');
   };
 
+  const handleStyleRefFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      form.append('projectId', projectId);
+      const response = await fetch('/upload', { method: 'POST', body: form });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      const src = data.path || data.url || data.src;
+      if (!src) throw new Error(t('File tải lên không trả về đường dẫn'));
+      setStyleRef({ id: data.id || src, name: file.name, kind: 'image', src });
+    } catch (err) {
+      setError(t('Tải ảnh tham chiếu thất bại: {msg}', { msg: err instanceof Error ? err.message : String(err) }));
+    }
+  };
+
+  // Full 99-style video pipeline: topic + chosen style → LLM scene breakdown →
+  // per-scene TTS narration + WanGP video generation → server MP4 assembly →
+  // Media Pool + Timeline insertion via onGeneratedVideo.
+  const handleCreateStyleVideo = async () => {
+    if (!selectedStyle) { setError(t('Vui lòng chọn 1 phong cách trong 99 Video Styles')); return; }
+    if (!topic.trim()) { setError(t('Vui lòng nhập chủ đề video')); return; }
+    setStyleBusy(true);
+    setError(null);
+    setStyleResult(null);
+    try {
+      setStyleProgress(t('Bước 1/3: LLM chia kịch bản theo phong cách {name}…', { name: selectedStyle.name }));
+      const llmText = await generateAgentText({
+        system: `Bạn là đạo diễn video. Phong cách hình ảnh BẮT BUỘC: ${selectedStyle.name} — ${selectedStyle.look}. Chia chủ đề thành đúng 3 cảnh ngắn liên tục. Trả về DUY NHẤT một mảng JSON, không thêm chữ nào khác: [{"prompt":"mô tả hình ảnh và chuyển động của cảnh bằng tiếng Anh cho model video, tuân thủ đúng phong cách trên","narration":"lời dẫn tiếng Việt cho cảnh, tối đa 25 từ"}]`,
+        prompt: `Chủ đề video: ${topic.trim()}`,
+        maxOutputTokens: 2000,
+      });
+      let parsed: Array<{ prompt?: string; narration?: string }> = [];
+      try {
+        const match = llmText?.match(/\[[\s\S]*\]/);
+        if (match) parsed = JSON.parse(match[0]) as Array<{ prompt?: string; narration?: string }>;
+      } catch { parsed = []; }
+      const scenes = (Array.isArray(parsed) ? parsed : [])
+        .filter((scene) => scene && typeof scene.prompt === 'string' && scene.prompt.trim())
+        .slice(0, 3)
+        .map((scene) => ({
+          prompt: (scene.prompt as string).trim(),
+          narration: typeof scene.narration === 'string' && scene.narration.trim() ? scene.narration.trim() : undefined,
+        }));
+      if (!scenes.length) scenes.push({ prompt: topic.trim(), narration: topic.trim() });
+
+      const refSrc = styleRef?.src || styleMedia?.src;
+      const assembled: Array<{ video: string; audio?: string }> = [];
+      for (let i = 0; i < scenes.length; i++) {
+        const scene = scenes[i];
+        setStyleProgress(t('Bước 2/3: Tạo cảnh {n}/{total} (video + giọng đọc)…', { n: i + 1, total: scenes.length }));
+        let audio: string | undefined;
+        if (scene.narration) {
+          try {
+            const voiceResponse = await fetch('/generate/voice', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ provider: 'vieneu', text: scene.narration }),
+            });
+            if (voiceResponse.ok) {
+              const voiceData = await voiceResponse.json();
+              audio = voiceData.path || voiceData.url;
+            }
+          } catch { audio = undefined; }
+        }
+        const response = await fetch('/generate/video', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: 'bao-wan2gp',
+            prompt: `${scene.prompt}. Visual style: ${selectedStyle.name} — ${selectedStyle.look}`,
+            model_type: framesModel,
+            refImages: refSrc ? [refSrc] : [],
+            durationSeconds: 8,
+            resolution: '720p',
+            ratio: framesAspect,
+            name: `${selectedStyle.name} - ${topic.trim()} (cảnh ${i + 1})`,
+          }),
+        });
+        if (!response.ok) {
+          const errData = await response.json().catch(() => ({}));
+          throw new Error(errData.error || `HTTP ${response.status}`);
+        }
+        const result = await response.json();
+        const jobId = result.operationId || result.id;
+        if (!jobId) throw new Error(t('Video generation did not return a job id'));
+        const videoUrl = await pollVideoJob(jobId);
+        assembled.push({ video: videoUrl, audio });
+      }
+
+      setStyleProgress(t('Bước 3/3: Ghép MP4 hoàn chỉnh + lồng giọng đọc…'));
+      const assembleResponse = await fetch('/generate/style-assemble', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: `${selectedStyle.name} - ${topic.trim()}`, scenes: assembled }),
+      });
+      if (!assembleResponse.ok) {
+        const errData = await assembleResponse.json().catch(() => ({}));
+        throw new Error(errData.detail || errData.error || `HTTP ${assembleResponse.status}`);
+      }
+      const assembledData = await assembleResponse.json();
+      const finalName = `${selectedStyle.name} - ${topic.trim()}.mp4`;
+      setStyleResult({
+        url: assembledData.url,
+        name: finalName,
+        durationSeconds: typeof assembledData.durationSeconds === 'number' ? assembledData.durationSeconds : undefined,
+      });
+      try { window.localStorage.setItem(`bao.video-style.selection:${projectId}`, JSON.stringify({ styleCategory, visualStyleId })); } catch { /* ignore */ }
+      window.dispatchEvent(new Event('bao-video-style-changed'));
+      if (onGeneratedVideo) {
+        try { await onGeneratedVideo(assembledData.url, finalName); } catch { /* Result stays playable in this modal. */ }
+      }
+    } catch (err) {
+      setError(t('Tạo video từ phong cách thất bại: {msg}', { msg: err instanceof Error ? err.message : String(err) }));
+    } finally {
+      setStyleBusy(false);
+      setStyleProgress(null);
+    }
+  };
+
   const canGenerate = selectedAssets.filter((a): a is AssetRef => a !== null).length >= (config?.needsAssets ?? 0);
 
   const handleIngredientPick = (kind: FlowIngredientKind) => {
@@ -402,8 +532,35 @@ function QuickActionModal({ action, assets, projectId, onClose, t }: QuickAction
               </select>
             </label>
             {selectedStyle && <p style={{ margin: '10px 0 0', fontSize: 12, color: theme.textDim }}><strong style={{ color: theme.text }}>{selectedStyle.name}</strong>{' · '}{selectedStyle.look}</p>}
+            <label style={{ display: 'block', fontSize: 12, color: theme.textDim, marginTop: 12 }}>
+              {t('Chủ đề video')}
+              <input data-testid="qa-style-topic" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder={t('VD: Giới thiệu quán cà phê sân vườn, không gian xanh mát…')} style={{ display: 'block', width: '100%', marginTop: 6, padding: '8px 10px', borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.panel, color: theme.text, fontSize: 13, boxSizing: 'border-box' }} />
+            </label>
+            <div style={{ display: 'flex', gap: 12, marginTop: 10, flexWrap: 'wrap' }}>
+              <label style={{ fontSize: 12, color: theme.textDim }}>
+                {t('Khung hình')}{' '}
+                <select data-testid="qa-style-ratio" value={framesAspect} onChange={(e) => setFramesAspect(e.target.value as '16:9' | '9:16')} style={{ padding: '6px 8px', borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.panel, color: theme.text, fontSize: 12 }}>
+                  <option value="16:9">16:9 (ngang)</option>
+                  <option value="9:16">9:16 (dọc TikTok/Reels)</option>
+                </select>
+              </label>
+              <label style={{ fontSize: 12, color: theme.textDim }}>
+                {t('Ảnh tham chiếu (tuỳ chọn)')}{' '}
+                <input ref={styleRefInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleStyleRefFile} />
+                <button type="button" onClick={() => styleRefInputRef.current?.click()} style={{ padding: '6px 12px', background: theme.panel, border: `1px solid ${theme.border}`, borderRadius: 6, color: theme.text, cursor: 'pointer', fontSize: 12 }}>{styleRef ? `${t('Đã chọn')}: ${styleRef.name}` : t('Chọn ảnh nhân vật/sản phẩm')}</button>
+              </label>
+            </div>
+            {styleProgress && <p data-testid="qa-style-progress" style={{ margin: '10px 0 0', fontSize: 12, color: theme.accent }}>{styleProgress}</p>}
+            {styleResult && (
+              <div data-testid="qa-style-result" style={{ marginTop: 12, padding: 12, border: `1px solid ${theme.success}`, borderRadius: 8, background: 'rgba(0,200,0,0.05)' }}>
+                <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: theme.success }}>{t('✅ Video đã sẵn sàng!')}</p>
+                <video src={styleResult.url} controls style={{ width: '100%', maxHeight: 260, borderRadius: 6, background: '#000' }} />
+                <p style={{ margin: '8px 0 0', fontSize: 12, color: theme.textDim }}>{styleResult.name}{styleResult.durationSeconds ? ` · ${styleResult.durationSeconds}s` : ''} — {onGeneratedVideo ? t('Đã lưu vào Media Pool và chèn lên Timeline.') : t('Đã lưu vào Media Pool.')}</p>
+              </div>
+            )}
             {error && <p role="alert" style={{ color: theme.danger, fontSize: 12 }}>{error}</p>}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+              <button data-testid="qa-style-create" onClick={() => void handleCreateStyleVideo()} disabled={!visualStyleId || !topic.trim() || styleBusy} style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: visualStyleId && topic.trim() && !styleBusy ? theme.accent : theme.border, color: visualStyleId && topic.trim() && !styleBusy ? theme.onAccent : theme.textDim, cursor: visualStyleId && topic.trim() && !styleBusy ? 'pointer' : 'not-allowed', fontSize: 12, fontWeight: 700 }}>{styleBusy ? t('⏳ Đang tạo video…') : t('🚀 Tạo video ngay')}</button>
               <button onClick={() => saveStyle('')} style={{ padding: '8px 12px', border: `1px solid ${theme.border}`, borderRadius: 6, background: 'transparent', color: theme.text, cursor: 'pointer', fontSize: 12 }}>{t('Bỏ chọn style')}</button>
               <button onClick={() => saveStyle(visualStyleId)} disabled={!visualStyleId} style={{ padding: '8px 14px', border: 'none', borderRadius: 6, background: visualStyleId ? theme.accent : theme.border, color: visualStyleId ? theme.onAccent : theme.textDim, cursor: visualStyleId ? 'pointer' : 'not-allowed', fontSize: 12, fontWeight: 600 }}>{t('Lưu phong cách cho project')}</button>
             </div>
@@ -556,7 +713,20 @@ function QuickActionModal({ action, assets, projectId, onClose, t }: QuickAction
                 </select>
               </label>
               {selectedStyle && <p style={{ margin: '10px 0 0', fontSize: 12, color: theme.textDim }}><strong style={{ color: theme.text }}>{selectedStyle.name}</strong>{' · '}{selectedStyle.look}</p>}
-              <p style={{ margin: '14px 0 8px', fontSize: 12, color: theme.textDim }}>{t('Media có sẵn (chọn để gắn phong cách):')}</p>
+              <p style={{ margin: '14px 0 8px', fontSize: 12, color: theme.textDim, fontWeight: 600 }}>{t('Media có sẵn (ảnh/video trong chat)?')}</p>
+              <label style={{ display: 'block', fontSize: 12, color: theme.textDim, marginBottom: 10 }}>
+                {t('Chủ đề video')}
+                <input data-testid="qa-style-topic-tab" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder={t('Nhập chủ đề để tạo video ngay với phong cách đã chọn…')} style={{ display: 'block', width: '100%', marginTop: 6, padding: '8px 10px', borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.panel, color: theme.text, fontSize: 13, boxSizing: 'border-box' }} />
+              </label>
+              <button data-testid="qa-style-create-tab" onClick={() => void handleCreateStyleVideo()} disabled={!visualStyleId || !topic.trim() || styleBusy} style={{ padding: '9px 18px', border: 'none', borderRadius: 6, background: visualStyleId && topic.trim() && !styleBusy ? theme.accent : theme.border, color: visualStyleId && topic.trim() && !styleBusy ? theme.onAccent : theme.textDim, cursor: visualStyleId && topic.trim() && !styleBusy ? 'pointer' : 'not-allowed', fontSize: 13, fontWeight: 700 }}>{styleBusy ? t('⏳ Đang tạo video…') : t('🚀 Tạo video ngay')}</button>
+              {styleProgress && <p data-testid="qa-style-progress-tab" style={{ margin: '10px 0 0', fontSize: 12, color: theme.accent }}>{styleProgress}</p>}
+              {styleResult && (
+                <div data-testid="qa-style-result-tab" style={{ marginTop: 12, padding: 12, border: `1px solid ${theme.success}`, borderRadius: 8, background: 'rgba(0,200,0,0.05)' }}>
+                  <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: theme.success }}>{t('✅ Video đã sẵn sàng!')}</p>
+                  <video src={styleResult.url} controls style={{ width: '100%', maxHeight: 260, borderRadius: 6, background: '#000' }} />
+                  <p style={{ margin: '8px 0 0', fontSize: 12, color: theme.textDim }}>{styleResult.name}{styleResult.durationSeconds ? ` · ${styleResult.durationSeconds}s` : ''} — {onGeneratedVideo ? t('Đã lưu vào Media Pool và chèn lên Timeline.') : t('Đã lưu vào Media Pool.')}</p>
+                </div>
+              )}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(90px, 1fr))', gap: 8, maxHeight: 190, overflow: 'auto' }}>
                 {assets.filter((a) => a.kind === 'image' || a.kind === 'video').map((asset) => (
                   <button
