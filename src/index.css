@@ -220,9 +220,9 @@ button, input, select { font: inherit; }
 .cc-vendor-icon { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; line-height:0; overflow:hidden; }
 .cc-vendor-icon svg { display:block; width:100%; height:100%; fill:currentColor; }
 
-.cc-chat-panel { container:chat-panel / inline-size; }
+.cc-chat-panel { container:chat-panel / inline-size; position:relative; }
 .cc-chat-messages-shell { position:relative; flex:1; min-height:0; }
-.cc-chat-messages { height:100%; min-height:0; overflow-y:auto; padding:4px 14px; color:var(--cc-text); font-size:13.5px; }
+.cc-chat-messages { height:100%; min-height:0; overflow-y:auto; overflow-anchor:auto; overscroll-behavior:contain; padding:4px 14px; color:var(--cc-text); font-size:13.5px; }
 .cc-chat-scroll-navigation {
   position:absolute; left:50%; z-index:4; display:flex; align-items:center; padding:2px;
   border:0.5px solid var(--cc-border-light); border-radius:4px; background:var(--cc-panel-alt);
@@ -293,7 +293,7 @@ button, input, select { font: inherit; }
 .cc-chat-send-btn { flex:0 0 28px; }
 .cc-chat-messages.empty { display:flex; align-items:center; justify-content:center; overflow:hidden; }
 .cc-chat-header { min-height:48px; display:flex; align-items:center; gap:8px; padding:6px 12px; box-sizing:border-box; border-bottom:0.5px solid var(--cc-border); }
-.cc-chat-capability-banner { display:flex; align-items:center; gap:6px; padding:6px 12px; background:color-mix(in srgb, var(--cc-accent) 8%, var(--cc-panel)); border-bottom:0.5px solid var(--cc-border); font-size:11px; color:var(--cc-text-dim); line-height:1.45; }
+.cc-chat-capability-banner { display:flex; align-items:center; gap:6px; padding:6px 12px; background:color-mix(in srgb, var(--cc-accent) 8%, var(--cc-panel)); border-bottom:0.5px solid var(--cc-border); font-size:11px; color:var(--cc-text-dim); line-height:1.45; position:absolute; top:48px; left:0; right:0; z-index:5; box-shadow:0 1px 6px rgba(0,0,0,.35); }
 .cc-chat-capability-banner span { flex:1; min-width:0; }
 .cc-chat-capability-banner > button:not(.cc-chat-capability-banner-close) { flex:0 0 auto; border:0.5px solid var(--cc-border); background:var(--cc-panel-alt); color:var(--cc-text); border-radius:4px; padding:2px 8px; font-size:11px; cursor:pointer; }
 .cc-chat-capability-banner-close { flex:0 0 auto; border:none; background:transparent; color:var(--cc-text-dim); padding:2px 4px; font-size:13px; cursor:pointer; line-height:1; }
@@ -915,6 +915,12 @@ button, input, select { font: inherit; }
 .cc-track-fixed-action { width:20px; height:20px; flex:0 0 20px; display:grid; place-items:center; padding:0; border:0; border-radius:4px; background:transparent; color:var(--cc-text-muted); cursor:pointer; }
 .cc-track-fixed-action:hover:not(:disabled) { background:var(--cc-hover); color:var(--cc-text); }
 .cc-track-fixed-action:disabled { color:var(--cc-border-light); cursor:default; }
+@container timeline (max-width: 767px) {
+  .cc-track-head { padding:6px; }
+  .cc-track-head-controls { flex-wrap:wrap; gap:3px; }
+  .cc-track-name { flex:0 0 100%; max-width:100%; }
+  .cc-ruler-head span { font-size:12px; }
+}
 .cc-track-lane { background:var(--cc-tl-track); box-shadow:inset 0 1px 0 rgba(var(--cc-ink-rgb), 0.018); }
 .cc-timeline-clip {
   box-sizing:border-box;
@@ -2112,4 +2118,250 @@ button, input, select { font: inherit; }
 }
 .cc-preview-text-edit-draft textarea:focus {
   border-color:color-mix(in srgb, var(--cc-accent) 50%, var(--cc-border));
+}
+
+
+/* Mobile editor workspace: one immersive panel at a time; desktop rules remain untouched. */
+.cc-mobile-bottom-bar { display:none; }
+.cc-mobile-sheet-backdrop { display:none; }
+.cc-inspector-host {
+  position:relative; z-index:12; justify-self:end; align-self:stretch; width:320px; min-height:0;
+  overflow:hidden; pointer-events:none;
+}
+.cc-inspector-host > .cc-inspector { width:100%; height:100%; pointer-events:auto; }
+@media (max-width:767px) {
+  /* svh (not dvh): the height must stay stable while the mobile browser
+     toolbar collapses/expands during scroll, otherwise the chat pane resizes
+     mid-scroll and the scroll position jumps when reaching the bottom. */
+  .cc-editor-shell {
+    position:relative !important; display:grid !important; grid-template-columns:minmax(0,1fr) !important;
+    grid-template-rows:42px minmax(0,1fr) 62px !important; width:100%; height:100%; height:100svh !important;
+    min-height:0; overflow:hidden !important; padding-bottom:env(safe-area-inset-bottom, 0px); box-sizing:border-box;
+  }
+  /* Phone chat: wrap markdown tables to the pane width so cell text is never
+     clipped off the right edge; desktop keeps the wide scrollable table. */
+  .cc-md-table-scroll { overflow-x:hidden; }
+  .cc-md table { width:100%; min-width:0; }
+  .cc-md th, .cc-md td, .cc-md td:first-child { white-space:normal !important; overflow-wrap:anywhere; }
+  .cc-editor-shell > .cc-topbar { grid-column:1 !important; grid-row:1 !important; min-width:0; }
+  .cc-mobile-pane {
+    position:absolute !important; inset:42px 0 calc(62px + env(safe-area-inset-bottom, 0px)) !important;
+    grid-column:1 !important; grid-row:2 !important; display:none !important; min-width:0; min-height:0;
+    width:auto !important; height:auto !important; overflow:hidden !important;
+  }
+  .cc-editor-shell[data-active-mobile-pane="chat"] [data-mobile-pane="chat"],
+  .cc-editor-shell[data-active-mobile-pane="preview"] [data-mobile-pane="preview"],
+  .cc-editor-shell[data-active-mobile-pane="media"] [data-mobile-pane="media"],
+  .cc-editor-shell[data-active-mobile-pane="timeline"] [data-mobile-pane="timeline"],
+  .cc-editor-shell[data-active-mobile-pane="results"] [data-mobile-pane="results"] { display:flex !important; }
+  .cc-mobile-pane > .cc-chat-panel,
+  .cc-mobile-pane > .cc-library-panel,
+  .cc-mobile-pane > .cc-preview-workspace { width:100%; height:100%; min-width:0; min-height:0; flex:1 1 auto; }
+  .cc-mobile-pane > .cc-chat-panel { flex-direction:column; }
+  .cc-mobile-pane > .cc-library-panel { display:flex; }
+  .cc-desktop-divider { display:none !important; }
+  .cc-inspector-host:not(.cc-inspector-host-mobile) { display:none !important; }
+  .cc-mobile-bottom-bar {
+    position:relative; z-index:22; grid-column:1; grid-row:3; display:grid; grid-template-columns:repeat(5,minmax(0,1fr));
+    align-items:stretch; min-width:0; padding:4px 8px calc(4px + env(safe-area-inset-bottom, 0px));
+    border-top:1px solid var(--cc-border); background:var(--cc-panel);
+  }
+  .cc-mobile-bottom-bar button {
+    min-width:0; border:0; border-radius:8px; background:transparent; color:var(--cc-text-muted);
+    font:600 12px/1 system-ui,sans-serif; cursor:pointer; touch-action:manipulation;
+  }
+  .cc-mobile-bottom-bar button[data-active="true"] { color:var(--cc-accent); background:color-mix(in srgb, var(--cc-accent) 12%, transparent); }
+  .cc-mobile-bottom-bar button:focus-visible { outline:2px solid var(--cc-accent); outline-offset:-2px; }
+  .cc-mobile-sheet-backdrop {
+    display:block; position:fixed; z-index:29; inset:42px 0 calc(62px + env(safe-area-inset-bottom, 0px));
+    border:0; background:rgba(0,0,0,.32);
+  }
+  .cc-inspector-host-mobile {
+    display:flex !important; position:fixed; z-index:30; inset:auto 0 calc(62px + env(safe-area-inset-bottom, 0px));
+    width:100%; height:min(66dvh, calc(100dvh - 112px)); min-height:180px; justify-self:stretch;
+    border-top:1px solid var(--cc-border); border-radius:16px 16px 0 0; background:var(--cc-panel);
+    box-shadow:0 -16px 40px rgba(0,0,0,.28); pointer-events:auto; overflow:hidden;
+  }
+  .cc-inspector-host-mobile > .cc-inspector {
+    width:100%; height:100%; min-height:0; flex:1 1 auto; border-left:0; border-radius:16px 16px 0 0;
+  }
+}
+
+/* Small-screen dashboard and Settings dialog: keep each control reachable without horizontal clipping. */
+@media (max-width: 700px) {
+  .cc-dashboard-content { padding:16px 12px calc(24px + env(safe-area-inset-bottom, 0px)) !important; }
+  .cc-project-toolbar { align-items:flex-start !important; flex-wrap:wrap; gap:8px !important; margin-bottom:14px !important; }
+  .cc-project-toolbar > h1 { flex:0 0 auto; font-size:18px !important; }
+  .cc-project-toolbar-actions { flex:1 1 100%; width:100%; min-width:0; margin-left:0 !important; flex-wrap:wrap; gap:6px !important; }
+  .cc-project-toolbar-actions > label { flex:1 1 100%; width:100% !important; min-width:0; }
+  .cc-project-toolbar-actions > button { min-height:34px; padding:5px 8px !important; }
+  .cc-project-toolbar-actions > span { margin-left:auto; }
+  .cc-project-grid { grid-template-columns:repeat(auto-fill, minmax(min(100%, 232px), 1fr)) !important; gap:12px !important; }
+  .cc-project-grid .acts button { min-width:32px; min-height:32px; justify-content:center; }
+
+  .cc-settings-overlay { padding:0 !important; place-items:stretch !important; }
+  .cc-settings-panel { width:100% !important; height:100dvh !important; max-height:100dvh !important; border-radius:0 !important; }
+  .cc-settings-head { min-height:48px; box-sizing:border-box; padding:8px 12px !important; }
+  .cc-settings-body { min-height:0; overflow:hidden; flex-direction:column; }
+  .cc-settings-category { width:auto !important; max-height:24dvh; min-height:0; flex:0 1 auto !important; border-right:0 !important; border-bottom:0.5px solid var(--cc-border); }
+  .cc-settings-tree { min-height:0; overflow-y:auto; padding:6px !important; }
+  .cc-settings-sidebar-note { display:none; }
+  .cc-settings-vendors { box-sizing:border-box; width:100% !important; max-height:104px; min-height:48px; flex:0 0 auto !important; flex-direction:row !important; overflow-x:auto !important; overflow-y:hidden !important; padding:6px 8px !important; border-right:0 !important; border-bottom:0.5px solid var(--cc-border); }
+  .cc-settings-route { flex:0 0 190px; width:190px; margin:0 8px 0 0 !important; padding:0 8px 0 0 !important; border-bottom:0 !important; border-right:0.5px solid var(--cc-border); }
+  .cc-settings-vendors > button { flex:0 0 150px; width:150px !important; min-height:40px; }
+  .cc-settings-content { display:flex; flex:1 1 auto; min-width:0; min-height:0; overflow:hidden; }
+  .cc-settings-content > * { box-sizing:border-box; flex:1 1 auto; width:100%; height:100%; min-width:0; }
+  .cc-settings-content > * > * { min-width:0; }
+  .cc-settings-footer { min-height:52px; box-sizing:border-box; flex-wrap:wrap; gap:6px !important; padding:7px 10px !important; }
+  .cc-settings-foot-link { display:none; }
+  .cc-settings-foot-message { order:3; flex:1 1 100%; text-align:left !important; font-size:10px !important; }
+  .cc-settings-footer > button { min-height:34px; }
+}
+
+/* OpenMontage results: mobile pane (tab) + desktop right drawer (TopBar toggle). */
+@media (min-width:768px) {
+  .cc-results-mobile-pane { display:none !important; }
+}
+.cc-results-overlay {
+  position:fixed; top:0; right:0; height:100dvh; width:min(440px,94vw); z-index:60;
+  background:var(--cc-panel); border-left:1px solid var(--cc-border);
+  box-shadow:-16px 0 40px rgba(0,0,0,.5); display:flex; min-height:0;
+}
+@media (max-width:767px) {
+  .cc-results-overlay { display:none !important; }
+}
+
+/* Direct-entry mobile density: keep primary actions reachable, hide secondary chrome. */
+@media (max-width: 767px) {
+  .cc-topbar-optional { display: none !important; }
+  .cc-titlebar-actions .cc-header-btn { display: none !important; }
+  .cc-titlebar-actions .cc-header-btn.cc-titlebar-settings { display: inline-flex !important; }
+}
+
+/*
+ * iOS Safari auto-zooms the page when a focused input/textarea/select has a
+ * computed font-size < 16px (e.g. chat composer at 13px → ~1.23x zoom), which
+ * crops the right edge and does not reliably zoom back out after blur.
+ * On touch-sized viewports every editable field must render at >= 16px so
+ * tapping Chat (or any search/select field) never triggers the focus zoom.
+ * !important also overrides inline fontSize styles (ChatComposer textarea).
+ */
+@media (max-width: 767px) {
+  input, textarea, select, [contenteditable="true"] {
+    font-size: 16px !important;
+  }
+}
+@media (max-width: 700px) {
+  .cc-settings-head { flex-wrap: wrap; row-gap: 6px; }
+  .cc-settings-head b { white-space: nowrap; }
+  .cc-settings-vendors [data-configured="true"] { order: -1; }
+}
+@container (max-width: 430px) {
+  .cc-chat-context-label { display: none; }
+  .cc-chat-model-btn { max-width: none; }
+}
+
+
+/* Google-Flow task — mobile Timeline: fullscreen pane, compact clip action
+   bar (44px) instead of auto-opening Clip properties, clear sheet close,
+   and landscape layout for phones. Desktop rules untouched. */
+.cc-compact-action-bar { display: none; }
+.cc-timeline-exit-btn { display: none; }
+.cc-inspector-close-btn { display: none; }
+@media (max-width: 767px) {
+  /* Timeline pane goes (near) fullscreen: hide the top bar row, pane takes
+     the full height above the bottom bar. The ✕ float + bottom bar are the
+     way back to other panes. */
+  .cc-editor-shell[data-active-mobile-pane="timeline"] {
+    grid-template-rows: 0 minmax(0,1fr) calc(62px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .cc-editor-shell[data-active-mobile-pane="timeline"] > .cc-topbar { display: none !important; }
+  .cc-editor-shell[data-active-mobile-pane="timeline"] .cc-mobile-pane[data-mobile-pane="timeline"] {
+    inset: 0 0 calc(62px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .cc-timeline-exit-btn {
+    display: flex; position: fixed; z-index: 40;
+    top: calc(env(safe-area-inset-top, 0px) + 6px); right: 8px;
+    width: 36px; height: 36px; align-items: center; justify-content: center;
+    border-radius: 50%; border: 1px solid var(--cc-border);
+    background: var(--cc-panel); color: var(--cc-text); font-size: 15px;
+    cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.3); touch-action: manipulation;
+  }
+  .cc-compact-action-bar {
+    display: flex; position: fixed; z-index: 31; left: 0; right: 0;
+    bottom: calc(62px + env(safe-area-inset-bottom, 0px));
+    min-height: 44px; align-items: stretch; justify-content: space-around;
+    background: var(--cc-panel); border-top: 1px solid var(--cc-border);
+    padding: 2px 6px;
+  }
+  .cc-compact-action-bar button {
+    flex: 1 1 0; min-height: 44px; border: 0; border-radius: 8px; background: transparent;
+    color: var(--cc-text); font: 600 12px/1.2 system-ui, sans-serif; cursor: pointer;
+    touch-action: manipulation; padding: 4px 2px; white-space: nowrap; overflow: hidden;
+  }
+  .cc-compact-action-bar button:disabled { opacity: .35; cursor: not-allowed; }
+  .cc-compact-action-bar button:active { background: color-mix(in srgb, var(--cc-accent) 18%, transparent); }
+  .cc-inspector-close-btn {
+    display: flex; position: absolute; z-index: 6; top: 6px; right: 8px;
+    width: 36px; height: 36px; align-items: center; justify-content: center;
+    border-radius: 50%; border: 1px solid var(--cc-border);
+    background: var(--cc-panel-alt); color: var(--cc-text); font-size: 16px;
+    cursor: pointer; touch-action: manipulation;
+  }
+}
+/* Landscape phones (e.g. 852x393): single-pane layout like portrait mobile,
+   but the top bar collapses and the bottom bar slims down so Timeline and
+   Preview use the full width/height like CapCut. A short landscape window
+   (<=500px tall) is unusable with the desktop grid anyway, so the pane
+   layout takes over there too and resizing taller restores desktop. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .cc-editor-shell {
+    grid-template-columns: minmax(0,1fr) !important;
+    grid-template-rows: 0 minmax(0,1fr) calc(44px + env(safe-area-inset-bottom, 0px)) !important;
+    height: 100svh !important;
+  }
+  .cc-editor-shell > .cc-topbar { display: none !important; }
+  .cc-desktop-divider { display: none !important; }
+  .cc-mobile-pane {
+    position: absolute !important;
+    inset: 0 0 calc(44px + env(safe-area-inset-bottom, 0px)) !important;
+    grid-column: 1 !important; grid-row: 2 !important;
+    display: none !important; min-width: 0; min-height: 0; overflow: hidden !important;
+  }
+  .cc-editor-shell[data-active-mobile-pane="chat"] [data-mobile-pane="chat"],
+  .cc-editor-shell[data-active-mobile-pane="preview"] [data-mobile-pane="preview"],
+  .cc-editor-shell[data-active-mobile-pane="media"] [data-mobile-pane="media"],
+  .cc-editor-shell[data-active-mobile-pane="timeline"] [data-mobile-pane="timeline"],
+  .cc-editor-shell[data-active-mobile-pane="results"] [data-mobile-pane="results"] { display: flex !important; }
+  .cc-mobile-pane > .cc-chat-panel,
+  .cc-mobile-pane > .cc-library-panel,
+  .cc-mobile-pane > .cc-preview-workspace { width: 100%; height: 100%; min-width: 0; min-height: 0; flex: 1 1 auto; }
+  .cc-inspector-host:not(.cc-inspector-host-mobile) { display: none !important; }
+  .cc-mobile-bottom-bar {
+    display: grid !important; grid-template-columns: repeat(5, minmax(0,1fr));
+    position: relative; z-index: 22; grid-column: 1; grid-row: 3;
+    align-items: stretch; min-width: 0;
+    padding: 2px 8px calc(2px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--cc-border); background: var(--cc-panel);
+  }
+  .cc-mobile-bottom-bar button {
+    min-width: 0; min-height: 40px; border: 0; border-radius: 8px; background: transparent;
+    color: var(--cc-text-muted); font: 600 12px/1 system-ui, sans-serif;
+    cursor: pointer; touch-action: manipulation;
+  }
+  .cc-mobile-bottom-bar button[data-active="true"] { color: var(--cc-accent); background: color-mix(in srgb, var(--cc-accent) 12%, transparent); }
+  .cc-mobile-sheet-backdrop {
+    display: block; position: fixed; z-index: 29;
+    inset: 0 0 calc(44px + env(safe-area-inset-bottom, 0px));
+    border: 0; background: rgba(0,0,0,.32);
+  }
+  .cc-inspector-host-mobile {
+    display: flex !important; position: fixed; z-index: 30;
+    inset: auto 0 calc(44px + env(safe-area-inset-bottom, 0px));
+    width: min(560px, 92vw); height: calc(100svh - 44px);
+    border-top: 1px solid var(--cc-border); border-left: 1px solid var(--cc-border);
+    border-radius: 12px 0 0 0; background: var(--cc-panel);
+    box-shadow: -16px 0 40px rgba(0,0,0,.28); pointer-events: auto; overflow: hidden;
+  }
+  .cc-compact-action-bar { bottom: calc(44px + env(safe-area-inset-bottom, 0px)); }
 }
