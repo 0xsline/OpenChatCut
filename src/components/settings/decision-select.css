@@ -1,0 +1,30 @@
+.cc-decision-features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 192px), 1fr));
+  gap: 10px 16px;
+  padding-top: 5px;
+}
+
+/* The selected maker also has an inline icon on browsers with a native OS picker. */
+@supports (appearance: base-select) {
+  .cc-decision-select, .cc-decision-select::picker(select) { appearance: base-select; }
+  .cc-decision-select { min-width: 0; align-items: center; }
+  .cc-decision-select::picker(select) {
+    padding: 4px;
+    color: var(--cc-text);
+    background: var(--cc-panel);
+    border: 1px solid var(--cc-border-light);
+    border-radius: 8px;
+    max-height: min(340px, 48vh);
+    overflow-y: auto;
+  }
+  .cc-decision-select option {
+    background-repeat: no-repeat;
+    background-position: 8px center;
+    background-size: 17px 17px;
+    padding: 7px 9px 7px 34px;
+    border-radius: 4px;
+  }
+  .cc-decision-select option::checkmark { order: 1; margin-left: auto; color: var(--cc-accent); }
+  .cc-decision-select option:is(:hover, :focus-visible, :checked) { background-color: var(--cc-hover); }
+}

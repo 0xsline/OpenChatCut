@@ -42,6 +42,7 @@ import { subtitleExportPlugin } from "./subtitles.ts";
 import { generationProgressPlugin } from "./generation-jobs.ts";
 import { stockSearchPlugin } from "./stock.ts";
 import { firecrawlPlugin } from "./firecrawl.ts";
+import { jevPlugin } from "./jev.ts";
 import { settingsPlugin } from "./settings.ts";
 import { skillFilesPlugin } from "./skill-files.ts";
 import { skillInstallPlugin } from "./skill-install.ts";
@@ -69,6 +70,7 @@ export function serverPlugins(options: { projectStoreHttp?: boolean } = {}): Plu
     crossOriginIsolationPlugin(),
     storageLifecyclePlugin(),
     llmProxyPlugin(),
+    jevPlugin(),
     xaiOauthPlugin(),
     agentRunsPlugin(),
     localMediaPlugin(),

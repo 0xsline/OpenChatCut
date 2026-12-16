@@ -46,6 +46,7 @@ export function parseFirecrawlImages(
     .map(({ hit, platform }) => ({
       platform, kind: 'image', previewUrl: hit.imageUrl!, importUrl: hit.imageUrl!,
       width: hit.imageWidth, height: hit.imageHeight, author: hit.title,
+      ...(hit.title ? { description: hit.title } : {}),
     }));
 }
 

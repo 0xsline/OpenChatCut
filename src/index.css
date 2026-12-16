@@ -1437,6 +1437,11 @@ button, input, select { font: inherit; }
 
 /* ── Transcript panel ── */
 .cc-transcript-panel { display:flex; flex-direction:column; min-height:0; height:100%; }
+.cc-speech-review { display:flex; flex-direction:column; gap:7px; max-height:42%; min-height:0; padding:8px 12px; border-bottom:1px solid var(--cc-border); }
+.cc-speech-review-bar, .cc-speech-review-list label { display:flex; align-items:baseline; gap:8px; }
+.cc-speech-review-list { overflow:auto; min-height:0; font-size:12px; line-height:1.5; }
+.cc-speech-review-list label { padding:4px 0; cursor:pointer; overflow-wrap:anywhere; }
+.cc-speech-review-list input { accent-color:var(--cc-accent-deep); }
 .cc-transcript-toolbar {
   position:relative; display:flex; align-items:center; gap:8px;
   min-height:36px; padding:4px 12px; border-bottom:0.5px solid var(--cc-border); flex-wrap:wrap; flex-shrink:0;

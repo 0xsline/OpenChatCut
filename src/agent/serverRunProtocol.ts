@@ -195,7 +195,7 @@ function createServerRunIdentity(): Pick<ServerRunPayload, 'runId' | 'capability
     .replace(/=+$/, '');
   return { runId: crypto.randomUUID(), capability };
 }
-const MAX_SERVER_RUN_BODY_BYTES = 960 * 1024;
+export const MAX_SERVER_RUN_BODY_BYTES = 960 * 1024;
 const MAX_SERVER_RUN_HISTORY_MESSAGES = 63;
 const MAX_SERVER_RUN_HISTORY_MESSAGE_CHARS = 32_000;
 // Base64 budget for visual parts (user-pasted image attachments / rendered

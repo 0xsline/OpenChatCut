@@ -1,4 +1,6 @@
 export { LIBRARY_TOOL_SCHEMAS, LIBRARY_TOOL_NAMES } from './schemas/library-tools';
+import { rankAssets } from '../../decision/editor';
+import type { HarnessToolExecutionContext } from '../harness-context';
 import type { AgentContext } from '../context';
 import {
   buildLibraryItems,
@@ -29,7 +31,7 @@ function compact(it: LibraryItem) {
   };
 }
 
-export async function execLibraryTool(name: string, args: Args, ctx: AgentContext): Promise<unknown> {
+export async function execLibraryTool(name: string, args: Args, ctx: AgentContext, harness?: HarnessToolExecutionContext): Promise<unknown> {
   if (name !== 'browse_library') return { error: `unknown tool ${name}` };
 
   const all = buildLibraryItems(ctx.templates);
@@ -98,6 +100,7 @@ export async function execLibraryTool(name: string, args: Args, ctx: AgentContex
     limit,
     offset,
     total: list.length,
-    results: slice.map(compact),
+    results: (await rankAssets(query, slice, item =>
+      [item.name, item.category, item.group, item.description].filter(Boolean).join(' · '), harness?.signal)).map(compact),
   };
 }

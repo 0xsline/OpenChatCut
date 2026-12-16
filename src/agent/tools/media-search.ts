@@ -1,3 +1,4 @@
+import { semanticSpeech } from '../../decision/spoken';
 import type { AgentContext } from '../context';
 import { SemanticClient } from '../../media/semantic-search/semanticClient';
 import { loadWithFallback } from '../../media/semantic-search/semanticOperations';
@@ -18,7 +19,7 @@ interface SearchMediaArgs {
   limit?: unknown;
 }
 
-export async function execSearchMedia(args: SearchMediaArgs, ctx: AgentContext): Promise<unknown> {
+export async function execSearchMedia(args: SearchMediaArgs, ctx: AgentContext, signal?: AbortSignal): Promise<unknown> {
   const query = String(args.query ?? '').trim();
   if (!query) return { error: 'search_media requires query' };
   if (query.length > MAX_SEMANTIC_QUERY_LENGTH) {
@@ -59,9 +60,22 @@ export async function execSearchMedia(args: SearchMediaArgs, ctx: AgentContext):
     }
   }
 
-  const result = buildMediaSearchResult(query, visual.slice(0, limit), spoken.slice(0, limit), assets);
+  signal?.throwIfAborted();
+  const fallback = requested.has('spoken') && !spoken.length ? await semanticSpeech(query, assets, signal) : undefined;
+  signal?.throwIfAborted();
+  const current = ctx.getDoc().assets ?? [];
+  const live = new Map(current.map(asset => [asset.id, asset]));
+  const original = new Map(assets.map(asset => [asset.id, asset.transcript]));
+  const eligible = (fallback?.hits ?? spoken).filter(hit => {
+    const asset = live.get(hit.assetId);
+    return asset && asset.transcript === original.get(hit.assetId) && !asset.transcriptStale;
+  });
+  const result = buildMediaSearchResult(query, visual.slice(0, limit), eligible, current);
+  result.spoken = result.spoken.slice(0, limit);
+  result.hits = [...result.visual, ...result.spoken];
   return {
     ...result,
+    ...(fallback ? { speechSearch: { kind: 'semantic', evaluated: fallback.evaluated, pool: fallback.pool } } : {}),
     ...(visualWarning ? { visualWarning } : {}),
     ...(requested.has('visual') && visual.length === 0 && !visualWarning
       ? { visualNote: 'No fresh ChineseCLIP index is available; index visual media first.' }

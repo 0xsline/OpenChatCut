@@ -6,6 +6,7 @@ import { trackTitle, type TranscriptTrackOption } from '../transcript/trackOptio
 import { msToFrame } from '../transcript/types';
 import { CaptionsControls } from './CaptionsControls';
 import { newManualCaptions } from './manualCaptions';
+import { notifyTranslationReview } from './translation-review';
 import { buildTranslation } from './translate';
 import type { CaptionsData } from './types';
 
@@ -59,11 +60,12 @@ function useCaptionTranslation(captions: CaptionsData | null, items: TimelineIte
     setRunning(true);
     setError(null);
     try {
-      const { cues, fingerprint } = await buildTranslation(captions, items, fps, lang);
+      const { cues, fingerprint, sources } = await buildTranslation(captions, items, fps, lang);
       onUpdate({
         bilingual: true, translationLang: lang, translation: cues,
         translationFingerprint: fingerprint,
       });
+      void notifyTranslationReview(sources, cues.map(c => c.text), lang);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {

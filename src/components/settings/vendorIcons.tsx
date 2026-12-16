@@ -2,6 +2,7 @@
 // @lobehub/icons-static-svg v1.93.0 (MIT), simple-icons (CC0) and @primer/octicons (MIT). Static SVGs
 // render inline for consistent sizing; monochrome marks inherit the active skin.
 // Mureka/E2B/local disk remain monograms because they have no suitable provider mark here.
+import { decisionMark } from '../../../shared/decision-catalog';
 import type { CSSProperties } from 'react';
 import { theme } from '../../theme';
 import claudeSvg from '../../../assets/vendor-icons/claude-color.svg?raw';
@@ -44,7 +45,7 @@ export type VendorId =
   | 'freesound' | 'assemblyai' | 'deepgram' | 'groq' | 'cartesia' | 'e2b' | 'firecrawl' | 'r2'
   | 'localdisk' | 'localasr' | 'stepfun' | 'byteplus' | 'inworld' | 'fishaudio' | 'speechify' | 'wavespeed'
   | 'vision' | 'proxy' | 'atlas' | 'xai' | 'xai-oauth' | 'copilot' | 'ofox' | 'fal'
-  | 'uploadpost' | 'agnes' | 'keenable';
+  | 'uploadpost' | 'agnes' | 'keenable' | 'typesafe' | 'liquid' | 'cloudflare';
 
 interface SvgIcon {
   readonly svg: string;
@@ -123,6 +124,9 @@ interface VendorIconProps {
 }
 
 export function VendorIcon({ vendor, size = 18 }: VendorIconProps) {
+  if (vendor === 'typesafe' || vendor === 'liquid' || vendor === 'cloudflare') {
+    return <img src={decisionMark(vendor)} alt="" width={size} height={size} style={{ objectFit: 'contain', borderRadius: 3, background: vendor === 'liquid' ? '#fff' : undefined }} />;
+  }
   const icon = SVG_ICONS[vendor];
   if (icon) {
     const style: CSSProperties = {

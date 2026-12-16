@@ -26,6 +26,12 @@ export const falProbe: ProbeDef = {
   okText: () => 'FAL_KEY 已配置 · Fal 无只读鉴权端点，未发起生成请求（不会计费）',
 };
 
+export const jevProbe: ProbeDef = {
+  needs: [['TYPESAFE_API_KEY']],
+  run: async () => jsonResponse({ ok: true }),
+  okText: () => '本地凭据已填写，未验证鉴权或消耗额度。',
+};
+
 async function fileReady(path: string): Promise<boolean> {
   try {
     const info = await stat(path);

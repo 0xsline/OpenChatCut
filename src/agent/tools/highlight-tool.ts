@@ -1,4 +1,8 @@
 export { HIGHLIGHT_TOOL_SCHEMAS, HIGHLIGHT_TOOL_NAMES } from './schemas/highlight-tool';
+import { activeDecisionId } from '../capabilities';
+import { jevEnabled } from '../../decision/client';
+import { selectJevHighlights } from '../../decision/highlights';
+import type { HarnessToolExecutionContext } from '../harness-context';
 import type { AgentContext } from '../context';
 import { ASPECT_PRESETS, type AspectPreset, type TimelineItem } from '../../editor/types';
 import { sourceWindowForTimelineRange } from '../../editor/sourceLimit';
@@ -28,6 +32,8 @@ export interface Highlight {
   endWordIndex: number;
   title: string;
   reason?: string;
+  visibleStartMs?: number;
+  visibleEndMs?: number;
 }
 
 /** Compact entry sent to LLM (the index is aligned with the original transcribed subscript, and cannot be cropped otherwise it will be misaligned). */
@@ -258,8 +264,8 @@ export function assembleShorts(
   const fps = ctx.getState().fps;
   const shorts: Short[] = [];
   for (const hl of highlights) {
-    const spanStart = item.startFrame + msToFrame(words[hl.startWordIndex].start, fps);
-    const rawEnd = item.startFrame + msToFrame(words[hl.endWordIndex].end, fps);
+    const spanStart = item.startFrame + msToFrame(hl.visibleStartMs ?? words[hl.startWordIndex].start, fps);
+    const rawEnd = item.startFrame + msToFrame(hl.visibleEndMs ?? words[hl.endWordIndex].end, fps);
     const spanEnd = Math.max(rawEnd, spanStart + 1); // at least 1 frame
     const copyId = ctx.commands.duplicateTimeline(srcTimelineId, {
       name: hl.title,
@@ -288,9 +294,17 @@ function trimCopyToHighlight(
   //    The reserved words are played in order, and then the whole pan is moved to frame 0 so that the short video starts from the highlight.
   const outside: number[] = [];
   for (let i = 0; i < wordCount; i++) if (i < hl.startWordIndex || i > hl.endWordIndex) outside.push(i);
-  if (outside.length) ctx.commands.deleteWords(transcribedId, outside);
+  // A projected audio range already addresses the edited stream. Deleting words first
+  // would shift that stream underneath its trim window.
+  const projectedAudio = hl.visibleStartMs != null && snapshot.some(it => it.id === transcribedId && it.kind === 'audio');
+  if (outside.length && !projectedAudio) ctx.commands.deleteWords(transcribedId, outside);
   const transcribed = ctx.getState().items.find((it) => it.id === transcribedId);
-  if (transcribed && transcribed.kind === 'video' && hasOperationalTranscript(transcribed)) {
+  if (transcribed && projectedAudio) {
+    ctx.commands.setItemTiming(transcribedId, {
+      startFrame: 0, durationInFrames: spanEnd - spanStart,
+      srcInFrame: (transcribed.srcInFrame ?? 0) + spanStart - transcribed.startFrame,
+    });
+  } else if (transcribed && transcribed.kind === 'video' && hasOperationalTranscript(transcribed)) {
     // A video clip renders its SOURCE continuously — its word stream is transcript
     // bookkeeping, not its render (editor word ops stop re-timing such clips), so cut
     // the highlight window explicitly here: srcInFrame = first kept word's source
@@ -299,7 +313,7 @@ function trimCopyToHighlight(
     const localStart = Math.max(0, spanStart - transcribed.startFrame);
     const spanLen = Math.max(1, spanEnd - spanStart);
     const srcStart = sourceWindowForTimelineRange(
-      { ...transcribed, playbackRate: 1 },
+      hl.visibleStartMs != null ? transcribed : { ...transcribed, playbackRate: 1 },
       localStart,
       spanLen,
     ).startFrame;
@@ -339,9 +353,12 @@ function trimCopyToHighlight(
   }
 }
 
-export async function execHighlightTool(name: string, args: Args, ctx: AgentContext): Promise<unknown> {
+export async function execHighlightTool(name: string, args: Args, ctx: AgentContext, harness?: HarnessToolExecutionContext): Promise<unknown> {
   if (name !== 'find_highlights') return { error: `unknown tool ${name}` };
 
+  const signal = harness?.signal;
+  signal?.throwIfAborted();
+  const projectId = ctx.getProjectId?.();
   const doc = ctx.getDoc();
   const originalActiveId = doc.activeTimelineId;
   const srcTimelineId = originalActiveId;
@@ -370,6 +387,33 @@ export async function execHighlightTool(name: string, args: Args, ctx: AgentCont
 
   const words: WordRef[] = item.transcript.map((w: TranscriptWord, i) => ({ i, t: w.text, start: w.start, end: w.end }));
 
+  const topic = typeof args.topic === 'string' ? args.topic.trim() : '';
+  const instruction = typeof args.instruction === 'string' ? args.instruction : undefined;
+  const fps = ctx.getState().fps;
+  const stale = () => projectId !== ctx.getProjectId?.() || ctx.getDoc().activeTimelineId !== srcTimelineId ||
+    fps !== ctx.getState().fps || ctx.getState().items.find(it => it.id === item.id) !== item;
+  const changed = { error: '时间线已变化，请重新选择高光。' };
+  if (jevEnabled('highlights')) {
+    let selection;
+    try {
+      selection = await selectJevHighlights(item, fps, { count, topic, instruction, minMs, maxMs, signal });
+    } catch (error) {
+      signal?.throwIfAborted();
+      return { error: '决策模型高光筛选不可用，未生成短片。', code: error instanceof Error ? error.message : 'unavailable' };
+    }
+    signal?.throwIfAborted();
+    if (stale()) return changed;
+    const { highlights, ...report } = selection;
+    const info = { selector: activeDecisionId(), sourceItemId: item.id, ...report };
+    if (!highlights.length) return { ...info, ok: true, count: 0, shorts: [] };
+    try {
+      const shorts = assembleShorts(ctx, srcTimelineId, item, highlights, preset);
+      return { ...info, ok: true, count: shorts.length, shorts };
+    } finally {
+      ctx.commands.switchTimeline(originalActiveId);
+    }
+  }
+
   let raw: unknown;
   let source: 'llm' | 'heuristic' = 'llm';
   try {
@@ -379,8 +423,12 @@ export async function execHighlightTool(name: string, args: Args, ctx: AgentCont
       instruction: typeof args.instruction === 'string' ? args.instruction : undefined,
     });
   } catch {
+    signal?.throwIfAborted();
+    if (topic) return { error: '主题筛选失败，未生成短片。', code: 'unavailable' };
     raw = null;
   }
+  signal?.throwIfAborted();
+  if (stale()) return changed;
 
   let highlights = validateHighlights(raw, words.length, {
     max: count,
@@ -388,6 +436,11 @@ export async function execHighlightTool(name: string, args: Args, ctx: AgentCont
     minMs,
     maxMs,
   });
+  if (!highlights.length && topic) {
+    // Density cannot establish a topic match. Distinguish an explicit empty result from malformed output.
+    if (!Array.isArray(raw) || raw.length) return { error: '没有有效的高光范围，未生成短片。', code: 'invalid_response' };
+    return { ok: true, selector: 'llm', sourceItemId: item.id, status: 'no_match', count: 0, shorts: [] };
+  }
   if (!highlights.length) {
     source = 'heuristic';
     highlights = heuristicHighlights(

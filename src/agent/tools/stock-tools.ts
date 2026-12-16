@@ -1,4 +1,6 @@
 export { STOCK_TOOL_SCHEMAS, STOCK_TOOL_NAMES } from './schemas/stock-tools';
+import { rankAssets } from '../../decision/editor';
+import type { HarnessToolExecutionContext } from '../harness-context';
 import type { AgentContext } from '../context';
 import type { MediaAsset } from '../../editor/types';
 import { safeSourceFilename } from '../../media/sourceFilename';
@@ -317,7 +319,7 @@ interface StockSearchResponse {
   searchedPlatforms?: string[];
 }
 
-async function execSearchStockMedia(args: Args): Promise<unknown> {
+async function execSearchStockMedia(args: Args, signal?: AbortSignal): Promise<unknown> {
   const query = String(args.query ?? '').trim();
   if (!query) return { error: 'query is required', results: [] };
   const kind = args.kind === 'any' || args.kind === 'image' || args.kind === 'audio' || args.kind === 'music'
@@ -333,7 +335,7 @@ async function execSearchStockMedia(args: Args): Promise<unknown> {
   if (args.limitPerPlatform) params.set('limitPerPlatform', String(args.limitPerPlatform));
 
   try {
-    const res = await fetch(`/api/stock-search?${params.toString()}`);
+    const res = await fetch(`/api/stock-search?${params.toString()}`, { signal });
     if (!res.ok) return { error: `素材库搜索失败 (${res.status})`, results: [] };
     const body = await res.json() as StockSearchResponse;
     if (!body.configured) {
@@ -346,19 +348,24 @@ async function execSearchStockMedia(args: Args): Promise<unknown> {
       };
     }
     return {
-      results: body.results ?? [],
+      results: await rankAssets(query, body.results ?? [], row => {
+        const item = row as { description?: unknown; kind?: unknown } | null;
+        return typeof item?.description === 'string' && item.description.trim()
+          ? [item.kind, item.description].join(' ') : undefined;
+      }, signal),
       warnings: body.warnings ?? [],
       searchedPlatforms: body.searchedPlatforms ?? [],
     };
   } catch (error) {
+    signal?.throwIfAborted();
     return { error: error instanceof Error ? error.message : 'stock search request failed', results: [] };
   }
 }
 
-export async function execStockTool(name: string, args: Args, ctx: AgentContext): Promise<unknown> {
+export async function execStockTool(name: string, args: Args, ctx: AgentContext, harness?: HarnessToolExecutionContext): Promise<unknown> {
   if (name === 'download_media') return execDownloadMedia(args, ctx);
   if (name === 'push_asset') return execPushAsset(args, ctx);
   if (name === 'import_url_asset') return execImportUrlAsset(args, ctx);
-  if (name === 'search_stock_media') return execSearchStockMedia(args);
+  if (name === 'search_stock_media') return execSearchStockMedia(args, harness?.signal);
   return { error: `unknown tool ${name}` };
 }

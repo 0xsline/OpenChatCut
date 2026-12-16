@@ -182,7 +182,7 @@ function useHover(): [boolean, { onMouseEnter: () => void; onMouseLeave: () => v
 }
 
 /** The left tree capability is selected + the middle column provider is selected; when changing capabilities, the middle column is reset to the first provider with the capability. */
-function useTreeSelection(initialVendor?: string): {
+function useTreeSelection(initialVendor?: string, decision?: string): {
   group: SettingsGroup; page: SettingsVendorPage;
   selectGroup: (key: string) => void; selectVendor: (key: string) => void;
   openPage: (vendorKey: string) => void;
@@ -195,7 +195,7 @@ function useTreeSelection(initialVendor?: string): {
   const selectGroup = (key: string): void => {
     const nextGroup = findGroup(key);
     setGroupKey(key);
-    setVendorKey(nextGroup.vendors[0].key);
+    setVendorKey(key === 'jev' ? 'jev/' + (decision || 'typesafe') : nextGroup.vendors[0].key);
   };
   // Jump to a page in any group, resolved the same way as initialVendor.
   const openPage = (vendorKey: string): void => {
@@ -248,6 +248,7 @@ function useFieldContext(
   const claudeCode = useClaudeCodeSettings(modelValue(status, 'CLAUDE_CODE_MODEL'));
   const onStage = (field: SettingsField, raw: string): void => {
     const staged = stageFieldValue(values, field, raw, status, codex.models, autoClearedEffort);
+    if (field.name === 'DECISION_PROVIDER' && raw !== 'off') openPage('jev/' + (raw || 'typesafe'));
     setValues(staged.values);
     setAutoClearedEffort(staged.autoClearedEffort);
   };
@@ -283,7 +284,8 @@ export function SettingsDialog({ onClose, initialVendor }: { onClose: () => void
   );
   const { status, setStatus, loadError } = useKeyStatus();
   const [values, setValues] = useState<Values>({});
-  const { group, page, selectGroup, selectVendor, openPage } = useTreeSelection(initialVendor);
+  const { group, page, selectGroup, selectVendor, openPage } = useTreeSelection(initialVendor,
+    values.DECISION_PROVIDER ?? status?.models.DECISION_PROVIDER);
   const [reveal, setReveal] = useState(false);
   const refreshStatus = async (): Promise<void> => {
     try {
@@ -439,8 +441,6 @@ function GroupRow({ title, on, active, onSelect }: {
     </button>
   );
 }
-
-// ── Middle column (route select + provider list) ────────────────────────────────────────
 
 function VendorList({ group, activeVendor, onSelectVendor, ctx }: {
   group: SettingsGroup; activeVendor: string; onSelectVendor: (key: string) => void; ctx: FieldCtx;

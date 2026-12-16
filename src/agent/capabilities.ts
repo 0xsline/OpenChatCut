@@ -1,3 +1,4 @@
+import { DECISIONS, decisionModel, decisionService } from '../../shared/decision';
 import { FAL_MODELS } from '../../shared/fal-models';
 // Which key-gated capabilities are actually configured. The booleans are computed
 // SERVER-SIDE in config/vite.config.ts (from .env.local) and injected via `define` as
@@ -55,14 +56,33 @@ export function currentCaps(): Record<CapabilityKey, boolean> {
 let liveKeys: Record<string, { configured: boolean }> | null = null;
 export function applyLiveKeyStatus(keys: Record<string, { configured: boolean }>): void {
   liveKeys = keys;
+  decisionListeners.forEach(listener => listener());
 }
 
 // Non-secret model/routing values from the server (GET /api/keys → models): the
 // per-vendor model picks plus PREFERRED_*_VENDOR — the user's default vendor per
 // capability ('' = not chosen → agent must ASK in chat before first use).
+const decisionListeners = new Set<() => void>();
+export function subscribeDecisionSettings(listener: () => void) {
+  decisionListeners.add(listener);
+  return () => { decisionListeners.delete(listener); };
+}
+export function activeDecisionId() {
+  const service = decisionService(liveModels?.DECISION_PROVIDER);
+  return service && decisionModel(service, liveModels?.[DECISIONS[service].model]);
+}
+export function decisionEnabled(flag: string): boolean {
+  const service = decisionService(liveModels?.DECISION_PROVIDER);
+  if (!service || liveModels?.[flag] !== '1') return false;
+  const profile = DECISIONS[service];
+  return !!liveKeys?.[profile.key]?.configured && !!decisionModel(service, liveModels[profile.model]) &&
+    (service !== 'cloudflare' || !!liveKeys.CLOUDFLARE_DECISION_ACCOUNT_ID?.configured);
+}
+
 let liveModels: Record<string, string> | null = null;
 export function applyLiveModels(models: Record<string, string>): void {
   liveModels = models;
+  decisionListeners.forEach(listener => listener());
 }
 
 // Which vendors light up a capability: `arg` is the EXACT tool-arg value that selects

@@ -31,6 +31,7 @@ function createProviderFetch(calls: FetchCall[], failPexels = false): typeof fet
         return json({ videos: [{
           image: 'https://preview.example/pexels-video.jpg',
           user: { name: 'Pexels Video' },
+          url: 'https://www.pexels.com/video/city-at-night-1234/?tracking=ignored',
           video_files: [{
             link: 'https://cdn.example/pexels-video.mp4', quality: 'hd', width: 1920, height: 1080, file_type: 'video/mp4',
           }],
@@ -105,6 +106,7 @@ const allResponse = await searchStockMedia(allKeys, {
   query: 'tokyo', category: 'night', kind: 'any', orientation: 'square', limitPerPlatform: 2,
 }, createProviderFetch(allCalls));
 assert.equal(allResponse.configured, true);
+assert.equal(allResponse.results.find(r => r.kind === 'video' && r.platform === 'pexels')?.description, 'city at night');
 assert.deepEqual(allResponse.searchedPlatforms, ['pexels', 'pixabay', 'unsplash', 'freesound']);
 assert.equal(allResponse.results.length, 5, 'cross-provider duplicate URLs should be removed');
 assert(allResponse.results.some((result) => result.kind === 'video'));

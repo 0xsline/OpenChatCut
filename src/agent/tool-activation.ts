@@ -20,7 +20,7 @@ const READ_ONLY_TERMS = [
 ];
 
 /** A natural-language hint may narrow initial routing, but never becomes tool authority. */
-function isReadOnlyRoutingHint(request: string): boolean {
+export function isReadOnlyRoutingHint(request: string): boolean {
   let remainder = request.toLowerCase();
   let matched = false;
   for (const term of READ_ONLY_TERMS) {

@@ -1,6 +1,18 @@
 // EN dictionary (field fragmentation, key = Chinese original text). Data files are exempt from the upper limit of row count.
 // Source: src/transcript/*(TranscriptPanel / TranscriptViews / useTranscript).
 export default {
+  '请核对刚翻译的字幕，原文与译文可能有出入。': 'Please check the last subtitle translation for a possible change in meaning.',
+  '建议复查刚翻译的第 {lines} 条字幕，原意可能有变化。': 'Check translated subtitle lines {lines} for possible changes in meaning.',
+  '文字稿过长，请拆分后重试。': 'The transcript is too long. Split the clip and try again.',
+  '请检查决策服务凭据。': 'Check your decision provider credentials.',
+  '精剪检查未完成，没有修改时间线。': 'Speech review could not finish. The timeline is unchanged.',
+  '口播精剪': 'Review speech',
+  '无法安全剪掉所选内容，请检查片段、锁定和关联状态。': 'Cannot safely remove the selection. Check the clip, track locks and linked items.',
+  '正在检查重复和重说…': 'Checking for repeats and retakes…',
+  '只剪已勾选的片段，可一步撤销。': 'Only checked passages will be removed. Undo in one step.',
+  '未发现需要精剪的内容。': 'No repeats or retakes found.',
+  '将当前片段文字稿发送给所选决策服务': 'Sends this clip’s transcript to your decision provider',
+  '确认剪掉 {count} 段': 'Confirm cuts ({count})',
   '素材文件不可用，请在“我的素材”中重新链接后再转写': 'The media file is unavailable. Relink it in My Media before transcribing.',
   '无法连接转写服务，请检查网络和 AssemblyAI 配置后重试': 'Cannot reach the transcription service. Check the network and AssemblyAI settings, then try again.',
   '本地转写失败：模型未就绪或音频无法处理，请检查模型下载后重试': 'Local transcription failed: the model is unavailable or the audio cannot be processed. Check the model download and try again.',

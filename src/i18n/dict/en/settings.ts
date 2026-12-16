@@ -1,6 +1,20 @@
 // EN dictionary (field fragmentation, key = Chinese original text). Data files are exempt from the upper limit of row count.
 // Override: components/settings/* + shortcuts/ShortcutsDialog + media/MediaCleanupDialog.
 export default {
+  '决策模型': 'Decision models',
+  '决策服务': 'Decision providers',
+  '当前决策服务': 'Active decision provider',
+  '可选增强。只使用左侧指定的服务，功能开关全局生效。未配置时保留原有剪辑流程。': 'Optional. Only the selected provider receives requests. Feature switches apply to all providers. Editing works without setup.',
+  '仅检查本地配置，不调用付费接口。': 'Checks local settings without making a paid request.',
+  '本地凭据已填写，未验证鉴权或消耗额度。': 'Credentials are present. No authentication test or paid request was made.',
+  '素材与口播检索': 'Asset and speech search',
+  '字幕翻译复查': 'Subtitle translation review',
+  '发布文案复查': 'Publishing copy review',
+  '检查配置': 'Check configuration',
+  '高光会发送候选文字稿、主题和筛选要求，精剪会发送当前片段文字稿。工具补选会发送本次请求或工具查询、工具名和简短用途。检索会发送查询、候选说明或口播片段，复查会发送字幕原译文或发布标题与简介。不上传音视频。': 'Highlights sends candidate transcripts, the topic and selection criteria. Speech cleanup sends the selected clip’s transcript. Tool suggestions send the current request or tool query, tool names and short descriptions. Searches send the query and descriptions or spoken excerpts. Reviews send subtitle pairs or the draft title and description. No audio or video is uploaded.',
+  '智能高光筛选': 'Highlight selection',
+  '口播精剪建议': 'Speech cleanup suggestions',
+  'Agent 工具补选': 'Additional Agent tool suggestions',
   '当前版本号：{version}': 'Current version: {version}',
   '检查更新': 'Check for updates',
   '检查中…': 'Checking…',

@@ -35,7 +35,7 @@ import {
   type ProbeResult,
 } from './key-probe-result.ts';
 import { PROBE_TIMEOUT_MS, runDataDirProbe, runProxyProbe } from './key-probe-local.ts';
-import { falProbe, localAsrProbe } from './key-probe-media.ts';
+import { falProbe, jevProbe, localAsrProbe } from './key-probe-media.ts';
 export { classifyStatus, networkMessage, parseModelCatalog, type ProbeResult } from './key-probe-result.ts';
 export { doubaoPostCheck, minimaxPostCheck } from './key-probe-result.ts';
 export { runDataDirProbe, runProxyProbe } from './key-probe-local.ts';
@@ -256,6 +256,10 @@ const soniloProbe: ProbeDef = { needs: [['SONILO_API_KEY']],
 
 /** page key (same name as the vendor page key of settingsSchema) → detection definition.*/
 export const PROBES: Record<string, ProbeDef> = {
+  'jev/typesafe': jevProbe,
+  'jev/liquid': { ...jevProbe, needs: [['LIQUID_DECISION_API_KEY']] },
+  'jev/cloudflare': { ...jevProbe, needs: [['CLOUDFLARE_DECISION_TOKEN', 'CLOUDFLARE_DECISION_ACCOUNT_ID']] },
+  'jev/openrouter': { ...jevProbe, needs: [['OPENROUTER_DECISION_API_KEY']] },
   ...Object.fromEntries(LLM_PROVIDER_PRESETS.map((preset) => [
     `llm/${preset.id}`,
     llmProbe(preset.id),

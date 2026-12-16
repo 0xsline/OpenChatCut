@@ -1,3 +1,4 @@
+import { suggestTools } from '../../decision/routing';
 import type { AgentContext } from '../context';
 import type { AgentToolSchema } from '../tool-schema';
 import { defaultTrackId, resolveTrackId, trackAlias } from '../../editor/types';
@@ -10,7 +11,7 @@ import { execJianyingExport } from './jianying-export-tool';
 
 type Args = Record<string, unknown>;
 
-function searchTools(args: Args, schemas: readonly AgentToolSchema[]): unknown {
+async function searchTools(args: Args, schemas: readonly AgentToolSchema[], signal?: AbortSignal) {
   const query = String(args.query ?? '').trim().toLowerCase();
   if (!query) return { error: 'query is required', results: [] };
   const limit = Math.min(12, Math.max(1, Math.round(Number(args.limit) || 8)));
@@ -30,7 +31,9 @@ function searchTools(args: Args, schemas: readonly AgentToolSchema[]): unknown {
     .filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score || a.tool.name.localeCompare(b.tool.name))
     .slice(0, limit);
-  const results = scored.map(({ tool }) => ({
+  const matches = scored.length ? scored.map(entry => entry.tool)
+    : (await suggestTools(query, schemas.filter(tool => tool.name !== 'ToolSearch'), signal)).slice(0, limit);
+  const results = matches.map(tool => ({
     name: tool.name,
     description: (tool.description ?? '').slice(0, 280),
   }));
@@ -143,8 +146,9 @@ export async function execCoreTool(
   args: Args,
   ctx: AgentContext,
   schemas: readonly AgentToolSchema[],
+  signal?: AbortSignal,
 ): Promise<unknown> {
-  if (name === 'ToolSearch') return searchTools(args, schemas);
+  if (name === 'ToolSearch') return searchTools(args, schemas, signal);
   const dataResult = execCoreDataTool(name, args, ctx);
   if (dataResult !== undefined) return dataResult;
   const jianyingResult = await execJianyingExport(name, args, ctx);

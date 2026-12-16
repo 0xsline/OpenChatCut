@@ -43,6 +43,7 @@ export function isTranslationStale(
 
 export interface BuiltTranslation {
   readonly cues: TranslatedCue[];
+  readonly sources?: string[];
   readonly fingerprint: string;
 }
 
@@ -61,12 +62,15 @@ export async function buildTranslation(
     CAPTION_MAX_CHARS_PER_LINE,
     CAPTION_MAX_VISUAL_LINES,
   );
-  const phrases = pages.map((p) => p.words.map((w) => w.text).join(' ').trim()).filter(Boolean);
+  const paired = pages.map(page => ({ page, text: page.words.map(w => w.text).join(' ').trim() }))
+    .filter(row => row.text);
+  const phrases = paired.map(row => row.text);
   const fingerprint = captionTimingFingerprint(captions, items, fps);
   if (!phrases.length) return { cues: [], fingerprint };
   const translated = await translateLines(phrases, lang);
   return {
-    cues: pages.map((p, i) => ({ start: p.start, end: p.end, text: translated[i] ?? '' })),
+    sources: phrases,
+    cues: paired.map(({ page: p }, i) => ({ start: p.start, end: p.end, text: translated[i] ?? '' })),
     fingerprint,
   };
 }

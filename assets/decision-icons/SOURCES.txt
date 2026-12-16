@@ -1,0 +1,22 @@
+Decision model provider marks • 2026-12-16
+Official site icons, stored locally. Nace.AI uses the favicon served for nace.ai by the same cache as the OpenRouter model page.
+antdigital.ico  https://gw.alipayobjects.com/zos/bmw-prod/d7490aea-bbd4-4031-97c4-497ee4d19be3.ico
+baseten.png  https://www.datocms-assets.com/104802/1792619555-favicon.png
+cloudflare.png  https://www.cloudflare.com/favicon.ico
+google.png  https://www.gstatic.com/lamda/images/gemini_sparkle_4g_512_lt_f94943af3be039176192d.png
+heygen.ico  https://www.heygen.com/favicon.ico?favicon.2m321y0geyyfh.ico
+jaredpalmer.ico  https://jaredpalmer.com/favicon.ico
+liquid.ico  https://www.liquid.ai/favicon.ico?favicon.43wnstbsw1juf.ico
+microsoft.ico  https://www.microsoft.com/favicon.ico?v2
+morph.ico  https://www.morphllm.com/favicon.ico
+nace-ai.png  https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://nace.ai&size=256
+nvidia.ico  https://www.nvidia.com/favicon.ico
+openai.ico  https://openai.com/favicon.ico?favicon.1ui9v3a-0dgo4.ico
+openrouter.png  https://openrouter.ai/favicon/glyph.png
+parallel.ico  https://parallel.ai/favicon.ico?favicon.a0d6d5e9.ico
+perplexity.ico  https://www.perplexity.ai/favicon.ico
+respan.png  https://respan.ai/favicon-48x48.png
+scaledown.png  https://scaledown.ai/logo_actual.png
+togethercomputer.png  https://cdn.prod.website-files.com/69654e88dce9154b5f1206dd/699e382b218f39bfa0a115d9_favicon.png
+typesafe.png  https://framerusercontent.com/images/aNFzSFxM4fjICmnibw7npfZjcQ.png
+upstage.png  https://cdn.prod.website-files.com/6743d5190bb2b52f38e99e37/6761994342af9b1ae6a14b36_upstage%20symbol_social%20profiel(256px).png

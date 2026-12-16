@@ -4,6 +4,7 @@
 // Exception for the error line: it is also written by the "Turn on captions" button outside the menu (there is no text script for this track), so it is passed in by Timeline.
 import { useEffect, useState } from 'react';
 import { CAPTION_STYLES } from './styles';
+import { notifyTranslationReview } from './translation-review';
 import { buildTranslation } from './translate';
 import type { CaptionsData, CaptionTemplate } from './types';
 import { deleteCaptionPreset, listCaptionPresets, saveCaptionPreset, type CaptionPreset } from './presetStore';
@@ -97,13 +98,14 @@ export function CaptionStyleMenu({ state, commands, trackId, pos, error, onError
     setBusy(true);
     onError(null);
     try {
-      const { cues, fingerprint } = await buildTranslation(captions, state.items, state.fps, lang);
+      const { cues, fingerprint, sources } = await buildTranslation(captions, state.items, state.fps, lang);
       const patch = {
         enabled: true, bilingual: true, translationLang: lang,
         translation: cues, translationFingerprint: fingerprint,
       };
       if (current) commands.updateCaptions(patch, trackId);
       else commands.setCaptions({ ...captions, ...patch }, trackId);
+      void notifyTranslationReview(sources, cues.map(c => c.text), lang);
       onClose();
     } catch (err) {
       onError(err instanceof Error ? err.message : t('字幕翻译失败'));

@@ -327,5 +327,5 @@ export async function executeTool(
   const loadExecutor = EXECUTOR_BY_NAME.get(name);
   if (loadExecutor) return (await loadExecutor())(name, args, ctx, harness);
   const { execCoreTool } = await import('./tools/core-tools');
-  return execCoreTool(name, args, ctx, searchCatalog);
+  return execCoreTool(name, args, ctx, searchCatalog, harness?.signal);
 }

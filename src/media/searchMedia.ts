@@ -90,6 +90,25 @@ function transcriptMatches(words: readonly TranscriptWord[], query: string, limi
   const normalizedQuery = normalizeText(query);
   if (!normalizedQuery) return [];
   const results: Array<{ start: number; end: number; text: string }> = [];
+  // Chinese ASR tokens can cover whole sentences. Search across and inside tokens locally;
+  // timestamps still come from the enclosing words, never guessed character offsets.
+  if (/[\u3400-\u9fff]/u.test(normalizedQuery)) {
+    const parts = words.map(word => normalizeText(word.text));
+    const text = parts.join('');
+    let first = 0, offset = 0;
+    while (first < words.length && results.length < limit) {
+      const found = text.indexOf(normalizedQuery, offset);
+      if (found < 0) break;
+      while (offset + parts[first].length <= found) offset += parts[first++].length;
+      let last = first;
+      while (offset < found + normalizedQuery.length) offset += parts[last++].length;
+      const start = Math.max(0, words[first].start);
+      results.push({ start, end: Math.max(start + 1, words[last - 1].end),
+        text: words.slice(first, last).map(w => w.text).join('') });
+      first = last;
+    }
+    return results;
+  }
   for (let start = 0; start < words.length && results.length < limit; start += 1) {
     let normalized = '';
     for (let end = start; end < words.length; end += 1) {

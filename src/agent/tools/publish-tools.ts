@@ -1,5 +1,8 @@
 export { PUBLISH_TOOL_SCHEMAS, PUBLISH_TOOL_NAMES } from './schemas/publish-tools';
 
+import type { HarnessToolExecutionContext } from '../harness-context';
+import { reviewPublishCopy } from '../../decision/editor';
+
 // Social publishing through the local server's /api/upload-post routes
 // (server/plugins/upload-post.ts). The server holds the API key; the browser
 // only sends the render path and the publish fields.
@@ -33,7 +36,7 @@ function isAbort(error: unknown): boolean {
   return error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError');
 }
 
-async function publishToSocial(args: Args): Promise<unknown> {
+async function publishToSocial(args: Args, signal?: AbortSignal): Promise<unknown> {
   const confirm = args.confirm === true;
   const body: Record<string, unknown> = {
     source: args.source,
@@ -77,7 +80,10 @@ async function publishToSocial(args: Args): Promise<unknown> {
     };
   }
   if (data.phase === 'preview') {
+    const advisory = confirm || data.previouslySubmitted ? undefined
+      : await reviewPublishCopy(args.title, args.description, signal);
     return {
+      ...(advisory ? { copyReview: advisory } : {}),
       ok: true,
       ...data,
       next: data.previouslySubmitted
@@ -155,10 +161,10 @@ export async function trackSocialPublish(args: Args, deps: TrackDeps = REAL_DEPS
   }
 }
 
-export async function execPublishTool(name: string, args: Args): Promise<unknown> {
+export async function execPublishTool(name: string, args: Args, _ctx?: unknown, harness?: HarnessToolExecutionContext): Promise<unknown> {
   switch (name) {
     case 'publish_to_social':
-      return publishToSocial(args);
+      return publishToSocial(args, harness?.signal);
     case 'track_social_publish':
       return trackSocialPublish(args);
     default:

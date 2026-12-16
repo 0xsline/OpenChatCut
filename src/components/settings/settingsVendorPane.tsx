@@ -1,4 +1,7 @@
 // Provider configuration page, field rendering, and connection tests.
+import './decision-select.css';
+import { DECISIONS, decisionServices, defaultDecisionModel } from '../../../shared/decision';
+import { decisionMark } from '../../../shared/decision-catalog';
 import { useState } from 'react';
 import { theme, themeAlpha } from '../../theme';
 import { t, useT } from '../../i18n/locale';
@@ -89,7 +92,13 @@ export function VendorPane({ page, hint, ctx }: {
         {page.note && <div style={pageNote}>{t(page.note)}</div>}
         {page.noteAction && <SettingsNoteAction config={page.noteAction} onOpenPage={ctx.openPage} />}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: page.note ? 9 : 0 }}>
-          {page.fields.map((f) => <FieldRow key={f.name} field={f} ctx={ctx} />)}
+          {page.fields.filter(f => !page.key.startsWith('jev/') || f.kind !== 'toggle')
+            .map(f => <FieldRow key={f.name} field={f} ctx={ctx} />)}
+          {page.key.startsWith('jev/') && (
+            <div className="cc-decision-features">
+              {page.fields.filter(f => f.kind === 'toggle').map(f => <FieldRow key={f.name} field={f} ctx={ctx} />)}
+            </div>
+          )}
         </div>
         <FalModelNote page={page} status={ctx.status} values={ctx.values} />
         {page.key.startsWith('llm/') && (
@@ -218,7 +227,10 @@ export function TestConnectionRow({ page, ctx }: { page: SettingsVendorPage; ctx
     try {
       const { body, staged } = await requestProbe(page, ctx, t);
       const suffix = staged && body.ok ? t('（按当前输入测试，记得保存）') : '';
-      setResult({ page: page.key, ok: body.ok, message: t(body.message) + suffix });
+      // The server appends measured latency after the translatable status.
+      const latency = body.message.match(/ · \d+ms$/)?.[0] ?? '';
+      const message = t(body.message.slice(0, body.message.length - latency.length)) + latency;
+      setResult({ page: page.key, ok: body.ok, message: message + suffix });
       const modelField = page.fields.find((field) => field.discoverableModel);
       if (body.ok && modelField && Array.isArray(body.models)) {
         ctx.onModelsDiscovered(modelField.name, body.models);
@@ -232,11 +244,12 @@ export function TestConnectionRow({ page, ctx }: { page: SettingsVendorPage; ctx
 
   const discoversModels = page.fields.some((field) => field.discoverableModel);
   const isProxy = page.key === 'agent/proxy';
+  const localCheck = page.key.startsWith('jev/');
   return (
     <div style={testRow}>
       <button type="button" onClick={() => { void test(); }} disabled={busy}
         style={{ ...testBtn, opacity: busy ? 0.6 : 1, cursor: busy ? 'default' : 'pointer' }}>
-        {busy ? t('测试中…') : discoversModels ? t('测试并读取模型') : isProxy ? t('测试代理连接') : t('测试连接')}
+        {busy ? t('测试中…') : localCheck ? t('检查配置') : discoversModels ? t('测试并读取模型') : isProxy ? t('测试代理连接') : t('测试连接')}
       </button>
       {shown && (
         <span style={{ ...testMsg, color: shown.ok ? ON : WARN }} title={shown.message}>
@@ -245,7 +258,7 @@ export function TestConnectionRow({ page, ctx }: { page: SettingsVendorPage; ctx
       )}
       {!shown && !busy && (
         <span style={{ ...testMsg, color: theme.textDim }}>
-          {discoversModels
+          {localCheck ? t('仅检查本地配置，不调用付费接口。') : discoversModels
             ? t('验证地址与密钥，并读取该接口可用的模型')
             : isProxy ? t('使用当前代理地址访问外网探测端点') : t('发一条最小请求验证 Key 与地址可用')}
         </span>
@@ -346,11 +359,13 @@ function ToggleSwitch({ field, shown, onStage }: {
   onStage: (field: SettingsField, raw: string) => void;
 }) {
   const t = useT();
-  const on = shown !== '0';
+  const optIn = field.defaultValue === '0';
+  const on = optIn ? shown === '1' : shown !== '0';
+  const next = optIn ? (on ? '' : '1') : (on ? '0' : '');
   return (
     <button
-      type="button" role="switch" aria-checked={on}
-      onClick={(e) => { e.preventDefault(); onStage(field, on ? '0' : ''); }}
+      type="button" role="switch" aria-checked={on} aria-label={t(field.label)}
+      onClick={(e) => { e.preventDefault(); onStage(field, next); }}
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 8, alignSelf: 'flex-start',
         font: 'inherit', fontSize: 11.5, color: on ? ON : theme.textDim,
@@ -418,12 +433,21 @@ function SelectInput({ field, status, shown, options, onStage }: {
 }) {
   const opts = options ?? selectOptions(field);
   const unknown = shown !== '' && !opts.some((o) => o.value === shown);  // Manually changing the value of.env.local is also displayed faithfully
-  return (
-    <select value={shown} onChange={(e) => onStage(field, e.target.value)} style={select}>
+  const service = decisionServices.find(id => DECISIONS[id].model === field.name);
+  const picker = (
+    <select value={shown} className={service ? 'cc-decision-select' : undefined} aria-label={t(field.label)} onChange={(e) => onStage(field, e.target.value)} style={select}>
       {unknown && <option value={shown}>{shown}</option>}
       {opts.map((o) => (
-        <option key={o.value} value={o.value}>{selectOptionLabel(status, field, o)}</option>
+        <option key={o.value} value={o.value} style={service ? {
+          backgroundImage: 'url(' + decisionMark(service, o.value || defaultDecisionModel(service)) + ')',
+        } : undefined}>{selectOptionLabel(status, field, o)}</option>
       ))}
     </select>
   );
+  if (!service) return picker;
+  const model = shown || defaultDecisionModel(service);
+  return <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+    <img alt="" width={20} height={20} src={decisionMark(service, model)} style={{ objectFit: 'contain', borderRadius: 4, background: '#f5f5f5' }} />
+    {picker}
+  </div>;
 }

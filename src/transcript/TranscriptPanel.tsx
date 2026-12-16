@@ -7,6 +7,8 @@ import { wordTimelineFrame } from './edit';
 import { preferredTranscriptionProvider } from './provider';
 import { hasOperationalTranscript, type TranscriptWord } from './types';
 import { analyzeSilences } from './segment';
+import { SpeechReview } from './SpeechReview';
+import type { ApplyCleanup } from '../decision/cleanup';
 import { ScriptView } from './TranscriptViews';
 import { theme } from '../theme';
 import { Icon } from '../components/icons';
@@ -23,6 +25,7 @@ interface TranscriptPanelProps {
   trackOptions: TranscriptTrackOption[];
   onSetItemTranscript: (id: string, words: TranscriptWord[]) => void;
   onToggleWord: (id: string, idx: number) => void;
+  onSpeechCleanup?: ApplyCleanup;
   onCleanScript: (id: string, opts: { silenceFrames?: number; removeFillers: boolean }) => void;
   onSetGapCap: (id: string, afterWordIndex: number, maxMs: number | null) => void;
   onSetTranscriptPlayOrder: (id: string, playOrder: number[] | null) => void;
@@ -36,7 +39,7 @@ const MANY_CLIPS = 10;
 
 export function TranscriptPanel({
   playerRef, fps, items, trackOptions,
-  onSetItemTranscript, onToggleWord, onCleanScript, onSetGapCap, onSetTranscriptPlayOrder, onReorderTrackItems, onClearEdits,
+  onSetItemTranscript, onToggleWord, onSpeechCleanup, onCleanScript, onSetGapCap, onSetTranscriptPlayOrder, onReorderTrackItems, onClearEdits,
   onImportSrt, onOpenCaptionStyles,
 }: TranscriptPanelProps) {
   const t = useT();
@@ -207,6 +210,10 @@ export function TranscriptPanel({
           </div>
         )}
       </div>
+
+      {editable && focusItem && onSpeechCleanup && (
+        <SpeechReview key={focusItem.id} item={focusItem} fps={fps} apply={onSpeechCleanup} />
+      )}
 
       {/* Track chips — alias · name, never bare UUID */}
       <div className="cc-tx-tracks" role="tablist" aria-label={t('转写轨道')}>

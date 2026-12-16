@@ -4,12 +4,14 @@ import { defaultTrackId, resolveTrackId, trackAlias, type TimelineItem, type Tra
 import { transcribePath, TranscriptionError } from '../../transcript/provider';
 import { hasOperationalTranscript, isTranscriptionProviderId } from '../../transcript/types';
 import { fillerIndices } from '../../transcript/edit';
+import { reviewVariant } from '../../decision/editor';
 import { translateLines } from '../../captions/translate';
 import { createVariant, findVariantByLang, upsertVariant } from '../../transcript/variants';
 import { buildSilenceGapCaps, parseCleanOnly, parseSilenceRule, type SilenceRule } from '../../transcript/clean';
 import type { Action } from '../../editor/reduce';
 import { execFindTranscript, findPhrase, normalize } from './transcript-find';
 import { execReadTranscript } from './transcript-read';
+import type { HarnessToolExecutionContext } from '../harness-context';
 import { execSearchMedia } from './media-search';
 
 type Args = Record<string, unknown>;
@@ -104,7 +106,7 @@ function resolveAfterWordIndex(
 // fix and translation_* keep word timing and clip length; clear_edits restores
 // the full transcript duration; only word .text / .speaker or a VARIANT change
 // for the non-retimes paths.
-async function manageTranscript(args: Args, ctx: AgentContext, track: TrackId, alias: string): Promise<unknown> {
+async function manageTranscript(args: Args, ctx: AgentContext, track: TrackId, alias: string, signal?: AbortSignal): Promise<unknown> {
   const action = String(args.action ?? '');
   const it = resolveClip(ctx, track, args.itemId, action !== 'retry_transcription');
   if (!it) {
@@ -251,11 +253,19 @@ async function manageTranscript(args: Args, ctx: AgentContext, track: TrackId, a
     try {
       // Each variant word is keyed by source index i; timing always comes from resolveVariantText.
       const texts = await translateLines(it.transcript.map((w) => w.text), lang);
+      const review = await reviewVariant(it.transcript, texts, lang, signal);
+      signal?.throwIfAborted();
+      const current = ctx.getState().items.find(item => item.id === it.id);
+      if (!current || current.transcript !== it.transcript || current.variants !== it.variants || current.transcriptStale) {
+        return { error: 'The source transcript or translation changed. Retry with the current clip.' };
+      }
       const words = texts.map((text, i) => ({ i, text }));
       const variant = createVariant({ lang, kind: 'translation', words, id: existing?.id }); // reuse id → overwrite
       ctx.commands.setItemVariants(it.id, upsertVariant(it.variants, variant));
-      return { ok: true, action, itemId: it.id, variantId: variant.id, lang: variant.lang, words: variant.words.length, reused: false };
+      return { ok: true, action, itemId: it.id, variantId: variant.id, lang: variant.lang, words: variant.words.length, reused: false,
+        ...(review?.length ? { review, reviewNote: 'Check these source ranges for translation differences. Word ranges are zero-based and half-open.' } : {}) };
     } catch (e) {
+      signal?.throwIfAborted();
       return { error: `translation failed: ${e instanceof Error ? e.message : String(e)}` };
     }
   }
@@ -264,9 +274,9 @@ async function manageTranscript(args: Args, ctx: AgentContext, track: TrackId, a
 }
 
 // Execute a transcript/caption tool. Returns undefined if `name` isn't one of ours.
-export async function execTranscriptTool(name: string, args: Args, ctx: AgentContext): Promise<unknown | undefined> {
+export async function execTranscriptTool(name: string, args: Args, ctx: AgentContext, harness?: HarnessToolExecutionContext): Promise<unknown | undefined> {
   if (name === 'read_transcript') return execReadTranscript(args, ctx);
-  if (name === 'search_media') return execSearchMedia(args, ctx);
+  if (name === 'search_media') return execSearchMedia(args, ctx, harness?.signal);
   const state = ctx.getState();
   const track = resolveTrackId(state, args.track ?? 'A1') ?? defaultTrackId(state, 'audio');
   if (!track) return { error: 'no track available; create one with edit_track first' };
@@ -466,7 +476,7 @@ export async function execTranscriptTool(name: string, args: Args, ctx: AgentCon
       return { ok: true, itemId: it.id, deletedWords: m.count, text };
     }
     case 'manage_transcript':
-      return manageTranscript(args, ctx, track, alias);
+      return manageTranscript(args, ctx, track, alias, harness?.signal);
     default:
       return undefined;
   }

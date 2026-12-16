@@ -366,6 +366,30 @@ Confirmed operations remain in the task history. When a tool's effects are uncer
 
 Keep both the server data and the browser's local run records. Recovery and attempt records live in the profile's `run-recovery-v1.sqlite3`, outside project exports. Completing or ending a task clears its replay input; deleting the project or clearing the chat session removes its recovery records. Earlier runs whose checkpoints were already cleared cannot be resumed.
 
+### Optional decision models
+
+In **Settings → Decision models → Decision providers**, choose the active service, enter its credentials, select a model and enable the features you want. All six feature switches default to off. Without a configured service, normal editing remains available. Switching providers retains their separate credentials and selections. No other provider is called as a fallback. **Check configuration** only checks local settings. Requests may incur usage charges and send the relevant text, never audio or video.
+
+For environment configuration, set `DECISION_PROVIDER` in `.env.local`, set each desired switch below to `1` and restart. Leave the provider blank to retain existing Jev settings or set it to `off` to disable decision requests.
+
+| Service | Provider | Credentials |
+| --- | --- | --- |
+| TypeSafe Jev | `typesafe` | `TYPESAFE_API_KEY` |
+| Liquid AI | `liquid` | `LIQUID_DECISION_API_KEY` |
+| Cloudflare Workers AI | `cloudflare` | `CLOUDFLARE_DECISION_ACCOUNT_ID` and `CLOUDFLARE_DECISION_TOKEN` |
+| OpenRouter | `openrouter` | `OPENROUTER_DECISION_API_KEY` |
+
+See [the example environment](.env.example) for per-service model overrides. The bundled [OpenRouter catalog](https://openrouter.ai/api/v1/models?output_modalities=decisions) includes decision endpoints only. Free tiers and aliases may change, and access depends on your account.
+
+- **Highlight selection** (`JEV_HIGHLIGHTS`) sends candidate transcript excerpts, the topic and selection criteria for `find_highlights`. Transcribe the clip first, then try “Find three highlights about pricing in this podcast.” The tool samples up to 240 candidates and reports the pool and sample sizes. No shorts are created on a topic miss, uncertain selection or provider failure.
+- **Speech cleanup suggestions** (`JEV_CLEANUP`) sends the visible transcript of the selected clip when you click **Review speech** in the transcript panel. Split clips longer than 240 passages first. Check the repetitions or retakes you want removed, then confirm. One undo restores the entire change.
+- **Additional Agent tool suggestions** (`JEV_ROUTING`) sends the current request or tool query, tool names and short hints for ambiguous routing or empty tool searches. Suggestions add up to four tools within the allowed catalog. Local results remain available on failure.
+- **Asset and speech search** (`DECISION_SEARCH`) ranks up to 24 descriptions on the current `browse_library` or `search_stock_media` page. If `search_media` finds no exact speech match, it can check up to 24 transcript excerpts, reporting the number evaluated and the pool size. These are semantic matches with original source times. Exact lookups, visual indexing and asset downloads do not require a decision service.
+- **Subtitle translation review** (`DECISION_TRANSLATION`) compares original and translated subtitles or transcript phrases. Warnings point to subtitle lines or source ranges. No text is changed. Oversized batches (over 240 pairs), unavailable services and partial responses leave the translation as delivered.
+- **Publishing copy review** (`DECISION_PUBLISH`) checks the title and description for leftover notes or contradictions when previewing a new post. Review cannot authorize a post. Confirmation and status checks do not repeat it.
+
+Run `npm run verify:jev` for offline checks with synthetic inputs and no key.
+
 ### Agent local-path access (advanced)
 
 Desktop agents can browse any local directory allowed by the operating system by default, including mounted media drives. `browse_local_media` lists folders and supported media, searches by filename or relative path and media type, and returns paginated results without importing. The agent can then use `import_assets` for up to 100 selected paths, `import_asset` for one path, or `import_folder` for a whole folder. Imports reuse media probing and reference registration, preserve source files, and skip duplicate content, including duplicates within one batch. Document files such as TXT, Markdown, DOCX, and PDF should be attached to chat instead. In the desktop app these tools are enabled by default; in a browser session they also work, but only for directories listed in `AGENT_IMPORT_ROOTS` and while the editor is served from the same machine that runs OpenChatCut.

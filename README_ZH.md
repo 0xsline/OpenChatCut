@@ -365,6 +365,30 @@ API 或 Codex 任务异常停止后，可以直接发送下一条消息，继续
 
 接续需要保留服务端数据及浏览器中的本地任务记录。恢复和执行记录保存在 profile 下的 `run-recovery-v1.sqlite3`，不包含在工程导出中。任务完成或结束后清除重放输入，删除工程或清空聊天会话时清理对应恢复记录。此前已经清除断点的旧任务无法恢复。
 
+### 可选的决策模型
+
+打开 **设置 → 决策模型 → 决策服务**，在「当前决策服务」中指定一家，填写凭据并选择模型，再按需启用下面的功能。六项开关默认关闭，切换服务时共用。未配置时仍可正常剪辑。各家分别保存凭据和模型，调用失败不会自动换到另一家。「检查配置」只检查本地设置。服务可能按用量计费，仅发送相关文字，不上传音视频。
+
+也可以在 `.env.local` 中填写 `DECISION_PROVIDER`，把需要的开关设为 `1` 后重启。服务留空兼容原有 Jev 设置，填 `off` 可停用所有决策请求。
+
+| 服务 | DECISION_PROVIDER | 凭据 |
+| --- | --- | --- |
+| TypeSafe Jev | `typesafe` | `TYPESAFE_API_KEY` |
+| Liquid AI | `liquid` | `LIQUID_DECISION_API_KEY` |
+| Cloudflare Workers AI | `cloudflare` | `CLOUDFLARE_DECISION_ACCOUNT_ID` 和 `CLOUDFLARE_DECISION_TOKEN` |
+| OpenRouter | `openrouter` | `OPENROUTER_DECISION_API_KEY` |
+
+各服务的模型变量见 [.env.example](.env.example)。应用内置的 [OpenRouter 目录](https://openrouter.ai/api/v1/models?output_modalities=decisions) 仅收录支持决策接口的条目。免费档和别名可能调整，实际可用性以账号权限为准。
+
+- **智能高光筛选**（`JEV_HIGHLIGHTS`）在 `find_highlights` 中发送候选文字稿、主题和筛选要求。先转写，再试试“从这期播客里挑三段关于定价的内容”。最多抽取 240 个候选，结果包含候选总数和实际评估数。主题不匹配、置信度不足或服务异常时不会强行生成短片。
+- **口播精剪建议**（`JEV_CLEANUP`）在文字稿面板选一个片段，点「口播精剪」发送该片段的可见文字稿。超过 240 段请先拆分。逐条勾选要剪掉的重复或重说内容，确认后可一步撤销。
+- **Agent 工具补选**（`JEV_ROUTING`）在本地路由不明确或工具搜索无结果时，发送本次请求或工具查询、候选工具名和简短用途。最多补选四个工具，不扩大问答模式权限。服务不可用时保留本地结果。
+- **素材与口播检索**（`DECISION_SEARCH`）按查询对 `browse_library` 和 `search_stock_media` 当页最多 24 条有效说明排序。只发送查询与说明，保留素材 ID 和下载地址。仅当 `search_media` 未找到口播原话时，抽取最多 24 段原始文字稿做语义匹配，并注明抽样数量。命中结果使用源素材时间，语义命中不能当作逐字引用。
+- **字幕翻译复查**（`DECISION_TRANSLATION`）对照字幕原译文，提示需要核对的行号。文字稿翻译变体按短句检查，返回原始时间范围和词范围。不会替换译文。超过 240 对、返回不全或服务异常时保留翻译结果。
+- **发布文案复查**（`DECISION_PUBLISH`）只在新发布预览中检查标题和简介是否残留占位符、内部备注或明显矛盾。不会向决策服务发送视频、文件路径或发布账号，也不替用户确认发布。确认和查状态时不再次检查。
+
+`npm run verify:jev` 使用合成数据离线验证，不需要 Key。
+
 ### Agent 本地路径访问（高级）
 
 桌面端 Agent 默认可以访问操作系统允许读取的任意本地目录，包括外接素材盘。`browse_local_media` 可浏览文件夹，按文件名、相对路径和媒体类型搜索，并分页返回结果，不会自动导入。Agent 选好素材后，可用 `import_assets` 批量导入最多 100 个路径，也可用 `import_asset` 导入单个路径、`import_folder` 导入整个文件夹。导入复用媒体探测和源文件引用流程，保留原文件，并跳过媒体池及同一批次中的重复内容。TXT、Markdown、DOCX、PDF 等文稿请作为对话附件添加。桌面端默认启用这些工具；在浏览器中使用时，只有 `AGENT_IMPORT_ROOTS` 中列出的目录可用，且浏览器需与运行 OpenChatCut 的机器相同（本机访问）。

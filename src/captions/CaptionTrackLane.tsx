@@ -1,4 +1,5 @@
 import { useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { notifyTranslationReview } from './translation-review';
 import { captionPages } from './exportCaptions';
 import { timelineTrackIds, trackKind, type TimelineState, type TrackId } from '../editor/types';
 import type { CaptionPage, CaptionsData } from './types';
@@ -267,6 +268,7 @@ export function CaptionTrackLane({
       const text = translated?.trim();
       if (!text) throw new Error(t('字幕翻译没有返回文字'));
       onTranslateCue(text, cue.start, cue.end);
+      void notifyTranslationReview([captionCueText(target)], [text], language, true);
       closeMenu();
     } catch (cause) {
       setMenuBusy(false);

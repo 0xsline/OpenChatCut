@@ -1,3 +1,4 @@
+import { jevSettings } from './jevSettings';
 import { FAL_MODELS } from '../../../shared/fal-models';
 // Set the information architecture of the panel (first-level classification → second-level capability group → third-level provider page → fields) and pure display logic.
 // Three columns: Left tree = Category → Capability; Middle column = Vendor list under this capability; Right column = Configuration page of the selected vendor.
@@ -115,6 +116,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
         vendors: AGENT_VENDOR_PAGES_WITH_VISION },
     ],
   },
+  { key: 'decision', title: '决策模型', icon: 'sliders', groups: [jevSettings] },
   {
     key: 'proxy', title: '网络代理', icon: 'plug',
     groups: [
@@ -435,7 +437,7 @@ export function groupConfigured(
   copilotStatus?: CopilotAgentStatus | null,
   claudeCodeStatus?: ClaudeCodeAgentStatus | null,
 ): boolean {
-  if (group.key === 'llm' || group.key === 'proxy') {
+  if (group.key === 'llm' || group.key === 'proxy' || group.key === 'jev') {
     return group.vendors.some((page) =>
       vendorConfigured(status, page, codexStatus, copilotStatus, claudeCodeStatus));
   }

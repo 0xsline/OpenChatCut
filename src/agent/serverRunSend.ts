@@ -3,6 +3,8 @@ import type { AgentContext } from './context';
 import { TOOL_SCHEMAS } from './tools';
 import { ASK_MODE_TOOL_SCHEMAS } from './ask-mode-tools';
 import { ToolActivation } from './tool-activation';
+import { jevEnabled } from '../decision/client';
+import { supplementTools } from './serverRunToolRouting';
 import type { AgentSettings } from './settings/agentSettings';
 import { getActiveAgentModelChoice } from './model-selection';
 import { buildPreparedServerRun, type PreparedServerRun } from './serverRunPayload';
@@ -421,7 +423,8 @@ async function settleServerRunFailure(
   error: unknown,
   admission: ActiveServerRun['admission'],
 ): Promise<void> {
-  const ownsRun = ownsServerRun(environment, active);
+  const ownsRun = ownsServerRun(environment, active) ||
+    (admission === 'not-attempted' && environment.refs.abort.current === active.abort);
   if (!active.abort.signal.aborted && admission !== 'uncertain') {
     const message = error instanceof Error ? error.message : String(error);
     if (admission === 'accepted') environment.appendMessage({ role: 'error', text: message });
@@ -462,8 +465,17 @@ export async function sendServerRun(
     releaseServerRunOwnership(environment.projectId, prepared.payload.runId);
     return;
   }
-  const active = setupLocalServerRun(environment, prepared);
+  let active = setupLocalServerRun(environment, prepared);
   try {
+    if (jevEnabled('routing')) {
+      const payload = await supplementTools(active.payload, active.trimmed, active.abort.signal);
+      if (environment.refs.abort.current !== active.abort) active.abort.abort();
+      if (payload !== active.payload) {
+        const activeToolNames = payload.tools.map(t => t.name);
+        active = { ...active, payload, storedCreation: { ...active.storedCreation, activeToolNames } };
+      }
+    }
+    throwIfAborted(active.abort.signal);
     persistLocalServerRun(environment, active);
     await submitServerRun(active);
     await admitServerRun(environment, active);

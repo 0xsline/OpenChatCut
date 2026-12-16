@@ -2,6 +2,7 @@ import type { AgentContext } from '../context';
 import type { CaptionsData, CaptionSourceEntry } from '../../captions/types';
 import { resolveCaptionWords } from '../../captions/resolve';
 import { ensureEntries, matchEntries } from './captions-lanes';
+import { reviewTranslations } from '../../decision/editor';
 import { buildTranslation } from '../../captions/translate';
 import { findVariantByLang } from '../../transcript/variants';
 import { resolveTrackId, trackAlias, type TimelineItem, type TimelineState } from '../../editor/types';
@@ -234,13 +235,15 @@ export async function bilingual(json: Record<string, unknown>, c: CaptionsData, 
   const lang = langArg ?? (str(json.languageCode) || str(json.lang));
   if (!lang) return { error: 'bilingual needs languageCode (the language to translate INTO)' };
   try {
-    const { cues, fingerprint } = await buildTranslation(c, s.items, s.fps, lang);
+    const { cues, fingerprint, sources } = await buildTranslation(c, s.items, s.fps, lang);
     ctx.commands.updateCaptions({
       translation: cues, translationLang: lang, bilingual: true,
       translationFingerprint: fingerprint,
     });
     const primary = str(json.primary) || 'original';
+    const reviewLines = sources && await reviewTranslations(sources, cues.map(cue => cue.text), lang);
     return {
+      ...(reviewLines?.length ? { reviewLines, reviewNote: 'Check these 1-based subtitle lines for translation differences.' } : {}),
       ok: true, mode: 'bilingual', languageCode: lang, lines: cues.length,
       ...(primary === 'translation' ? { note: 'this build always stacks the original on top; primary:"translation" ordering not modeled.' } : {}),
     };
