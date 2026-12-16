@@ -675,6 +675,12 @@ selected provider. Anonymous access has per-IP quotas; provider errors are retur
 without switching providers. An optional `KEENABLE_API_KEY` only lifts Keenable's
 anonymous rate limits; Keenable works without it.
 
+With Keenable, the app also sends a random per-chat id (`X-Keenable-Session-Id`)
+and the model it is running (`X-Keenable-Client-Model`) so one chat's calls can be
+grouped, and the agent may add an optional `objective` (public task context, at
+most 1,000 characters) to a search. Nothing else is added, and no other provider
+receives these. Set `OPENCHATCUT_KEENABLE_CONTEXT=off` to send none of the three.
+
 Leaving `WEB_SEARCH_PROVIDER` empty or setting `firecrawl` keeps Firecrawl, and
 `disabled` turns basic search and page reading off. A tool call can pick
 `provider: "firecrawl"`, and `"parallel"`/`"keenable"` only once that provider is

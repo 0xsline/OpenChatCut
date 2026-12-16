@@ -64,6 +64,7 @@ export const WEB_TOOL_SCHEMAS: AgentToolSchema[] = [
       properties: {
         provider: { type: 'string', enum: ['parallel', 'keenable', 'firecrawl'], description: 'Optional. "parallel"/"keenable" work only when the user enabled that WEB_SEARCH_PROVIDER; "firecrawl" requires a configured key.' },
         query: { type: 'string', description: 'Search query (supports operators like site:example.com).' },
+        objective: { type: 'string', description: 'Optional, used only by the keenable provider (ignored otherwise). Two or three sentences of public task context the query leaves out: what a useful page would state, which sources count, what is already known. No personal or confidential details; do not paste the conversation. At most 1,000 characters.' },
         limit: { type: 'number', description: 'Max results 1–20 (default 5).' },
         country: { type: 'string', description: "ISO country e.g. 'US' (default US on Firecrawl)." },
         lang: { type: 'string', description: 'Language code if supported by provider.' },

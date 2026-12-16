@@ -2,6 +2,7 @@ export { WEB_TOOL_SCHEMAS, WEB_TOOL_NAMES } from './schemas/web-tools';
 import type { AgentContext } from '../context';
 import type { HarnessToolExecutionContext } from '../harness-context';
 import { webSearchSessionId } from './web-search-session';
+import { getActiveAgentModelChoice } from '../model-selection';
 import type { MediaAsset } from '../../editor/types';
 
 // Web tools: keyless Keenable or Parallel search/page reads when the user opts in;
@@ -26,6 +27,13 @@ function isHttpUrl(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+// The model the agent is running, as the app knows it. Only the Keenable
+// provider uses it (the server drops it for every other provider).
+function activeModelId(): string | undefined {
+  const choice = getActiveAgentModelChoice();
+  return choice?.requestModel || choice?.model || undefined;
 }
 
 function uid(prefix: string): string {
@@ -107,6 +115,7 @@ async function execScrape(args: Args, ctx: AgentContext, signal?: AbortSignal): 
 
   if (typeof args.provider === 'string') body.provider = args.provider;
   body.sessionId = await webSearchSessionId(ctx.getProjectId?.());
+  body.clientModel = activeModelId();
   const data = await postApi('/api/web-browser', body, signal);
   const err = configError(data);
   if (err) return err;
@@ -161,7 +170,9 @@ async function execSearch(args: Args, ctx: AgentContext, signal?: AbortSignal): 
   if (typeof args.tbs === 'string') body.tbs = args.tbs;
 
   if (typeof args.provider === 'string') body.provider = args.provider;
+  if (typeof args.objective === 'string' && args.objective.trim()) body.objective = args.objective;
   body.sessionId = await webSearchSessionId(ctx.getProjectId?.());
+  body.clientModel = activeModelId();
   const data = await postApi('/api/firecrawl/search', body, signal);
   const err = configError(data);
   if (err) return err;

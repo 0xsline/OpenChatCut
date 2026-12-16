@@ -21,6 +21,7 @@ console.log('web-tools.check: OK', names.join(', '));
 // model itself is scripted here; every owned request and consumed result is real.
 const { createServer } = await import('node:http');
 const { firecrawlPlugin } = await import('../../../server/plugins/firecrawl');
+const { keenableWebRequest } = await import('../../../server/plugins/keenable-search');
 const { executeOpenChatCutTool } = await import('../codex/runtime');
 const { DEFAULT_AGENT_SETTINGS } = await import('../settings/agentSettings');
 const { INITIAL } = await import('../../editor/initial');
@@ -220,6 +221,37 @@ try {
   assert.equal(keenableSearchCall.headers.get('X-API-Key'), null, 'keyless Keenable sends no credential');
   assert.match(keenableSearchCall.headers.get('X-Keenable-Session-Id') ?? '', /^[a-f0-9-]{36}$/);
   assert.deepEqual(keenableSearchCall.body, { query: 'keenable keyless research', max_results: 2 });
+  // Optional objective: sent only when given, trimmed and capped; blank is omitted.
+  await invoke('web_search', { query: 'keenable objective', max_results: 5, objective: '  Public docs on the codec.  ' });
+  assert.deepEqual(keenableCalls.at(-1)!.body, { query: 'keenable objective', max_results: 5, objective: 'Public docs on the codec.' });
+  await invoke('web_search', { query: 'keenable blank objective', objective: '   ' });
+  assert.deepEqual(keenableCalls.at(-1)!.body, { query: 'keenable blank objective', max_results: 5 });
+  await invoke('web_search', { query: 'keenable long objective', objective: 'x'.repeat(1500) });
+  assert.equal((keenableCalls.at(-1)!.body.objective as string).length, 1000);
+  // With a selected model, the tool call carries its id as the client model header.
+  const { applyAgentModelStatus } = await import('../model-selection');
+  applyAgentModelStatus({}, { LLM_OLLAMA_MODEL: 'llama3.2' });
+  await invoke('web_search', { query: 'keenable with model' });
+  assert.equal(keenableCalls.at(-1)!.headers.get('X-Keenable-Client-Model'), 'llama3.2');
+  applyAgentModelStatus({}, {});
+  await invoke('web_search', { query: 'keenable without model' });
+  assert.equal(keenableCalls.at(-1)!.headers.get('X-Keenable-Client-Model'), null, 'no model selected: header omitted');
+  // Client model id: valid ids become a header, malformed ones are dropped, and the
+  // objective and model are dropped by OPENCHATCUT_KEENABLE_CONTEXT=off. The session
+  // id comes from the tool call above; here the plugin is called directly.
+  const direct = (body: Record<string, unknown>) => keenableWebRequest('search', { query: 'direct', ...body }, new AbortController().signal);
+  await direct({ clientModel: 'claude-sonnet-4-5', sessionId: '3f2b8c1e-9d4a-4e6b-8a57-0c1d2e3f4a5b', objective: 'Public docs.' });
+  assert.equal(keenableCalls.at(-1)!.headers.get('X-Keenable-Client-Model'), 'claude-sonnet-4-5');
+  assert.equal(keenableCalls.at(-1)!.body.objective, 'Public docs.');
+  await direct({ clientModel: 'my model; drop', sessionId: 'user@example.com' });
+  assert.equal(keenableCalls.at(-1)!.headers.get('X-Keenable-Client-Model'), null);
+  assert.equal(keenableCalls.at(-1)!.headers.get('X-Keenable-Session-Id'), null);
+  process.env.OPENCHATCUT_KEENABLE_CONTEXT = 'off';
+  await direct({ clientModel: 'claude-sonnet-4-5', sessionId: '3f2b8c1e-9d4a-4e6b-8a57-0c1d2e3f4a5b', objective: 'Public docs.' });
+  delete process.env.OPENCHATCUT_KEENABLE_CONTEXT;
+  assert.equal(keenableCalls.at(-1)!.headers.get('X-Keenable-Client-Model'), null);
+  assert.equal(keenableCalls.at(-1)!.headers.get('X-Keenable-Session-Id'), null);
+  assert.deepEqual(keenableCalls.at(-1)!.body, { query: 'direct', max_results: 5 });
   const keenablePage = await invoke('web_browser', { url: 'https://example.com/keenable' });
   assert.equal(keenablePage.success, true);
   assert.match(JSON.stringify(keenablePage.result), /Markdown body from Keenable/);

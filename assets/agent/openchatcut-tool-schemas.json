@@ -3831,6 +3831,10 @@
             "type": "string",
             "description": "Search query (supports operators like site:example.com)."
           },
+          "objective": {
+            "type": "string",
+            "description": "Optional, used only by the keenable provider (ignored otherwise). Two or three sentences of public task context the query leaves out: what a useful page would state, which sources count, what is already known. No personal or confidential details; do not paste the conversation. At most 1,000 characters."
+          },
           "limit": {
             "type": "number",
             "description": "Max results 1–20 (default 5)."

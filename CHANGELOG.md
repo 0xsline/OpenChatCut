@@ -8,6 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased] / 未发布
 
+### Added / 新增
+
+- With the Keenable search provider, `web_search` accepts an optional `objective`, and requests carry the model id in `X-Keenable-Client-Model`. `OPENCHATCUT_KEENABLE_CONTEXT=off` turns these and the chat id off.
+  使用 Keenable 搜索时，`web_search` 支持可选的 `objective`，请求会带上当前模型 ID；设置 `OPENCHATCUT_KEENABLE_CONTEXT=off` 可关闭。
+
 ## [0.2.18] - 2026-12-14
 
 ### Added / 新增

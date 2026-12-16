@@ -9,6 +9,14 @@ const USER_AGENT = 'OpenChatCut (+https://github.com/0xsline/OpenChatCut)';
 
 type Body = Record<string, unknown>;
 
+// Optional context for Keenable only. Each field is sent when given and valid;
+// OPENCHATCUT_KEENABLE_CONTEXT=off drops the objective and the model id (the
+// conversation id the app already sends is dropped too).
+const MAX_OBJECTIVE_CHARS = 1000;
+const CLIENT_MODEL = /^[A-Za-z0-9._:/@+-]{1,100}$/;
+const contextEnabled = (): boolean => !['off', '0', 'false', 'no']
+  .includes((process.env.OPENCHATCUT_KEENABLE_CONTEXT ?? '').trim().toLowerCase());
+
 // Keenable returns ranked results with markdown snippets, or a page as markdown.
 // Firecrawl keeps locale/time filters, screenshots, actions, structured
 // extraction and complete-page formats.
@@ -34,8 +42,12 @@ export async function keenableWebRequest(
 
   const headers = new Headers({ 'X-Keenable-Title': APP_TITLE, 'User-Agent': USER_AGENT });
   if (apiKey) headers.set('X-API-Key', apiKey);
-  if (typeof body.sessionId === 'string' && /^[a-f0-9-]{36}$/.test(body.sessionId)) {
+  const context = contextEnabled();
+  if (context && typeof body.sessionId === 'string' && /^[a-f0-9-]{36}$/.test(body.sessionId)) {
     headers.set('X-Keenable-Session-Id', body.sessionId);
+  }
+  if (context && typeof body.clientModel === 'string' && CLIENT_MODEL.test(body.clientModel)) {
+    headers.set('X-Keenable-Client-Model', body.clientModel);
   }
 
   let response: Response;
@@ -44,6 +56,9 @@ export async function keenableWebRequest(
     const limit = typeof body.limit === 'number' && Number.isFinite(body.limit)
       ? Math.max(1, Math.min(50, Math.round(body.limit))) : 5;
     if (limit !== 10) payload.max_results = limit; // 10 is Keenable's default
+    const objective = context && typeof body.objective === 'string'
+      ? body.objective.trim().slice(0, MAX_OBJECTIVE_CHARS) : '';
+    if (objective) payload.objective = objective;
     response = await fetchWithProxy(`${BASE}/v1/search${apiKey ? '' : '/public'}`, {
       method: 'POST',
       headers: { ...Object.fromEntries(headers), 'Content-Type': 'application/json' },
