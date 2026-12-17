@@ -47,7 +47,8 @@ export async function generateBaoWan2gpVideo(
   if (!jobId) {
     // WanGP LTX-2 uses 24 fps and valid frame counts 8n+1 (frames_minimum=17, frames_steps=8).
     const frames = Math.max(17, Math.round((input.durationSeconds * 24 - 1) / 8) * 8 + 1);
-    const resolution = input.resolution === '1080p' ? '1920x1088' : '1280x704';
+    const resolution = String(input.resolution || '1280x704');
+    if (!/^(1280x704|1920x1088)$/.test(resolution)) throw new Error('LTX-2.5 supports 1280×704 or up to 1920×1088 (1080p); 2K/4K are not in this model schema.');
     const clientRequestId = `openchatcut-${operationId.replace(/[^a-zA-Z0-9._:-]/g, '-')}`;
     const requestedModelType = String(input.settings?.model_type || input.model_type || input.modelType || '').trim();
     const modelType = requestedModelType || options.baoWan2gpModelType || 'ltx2_25_22B_distilled';

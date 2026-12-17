@@ -422,8 +422,9 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
           if (base.protocol !== 'https:' || base.hostname !== 'taovideoai-api.bao-trangia012.workers.dev') throw new Error('WanGP API base must use the official Bao API host over HTTPS');
           const modelType = String(input.settings?.model_type || input.model_type || input.modelType || options.baoWan2gpModelType || 'ltx2_25_22B_distilled');
           const videoLength = Math.max(17, Math.round((input.durationSeconds * 24 - 1) / 8) * 8 + 1);
-          const resolution = input.resolution === '1080p' ? '1920x1088' : '1280x704';
-          const settings: Record<string, unknown> = { ...(input.settings ?? {}), resolution, video_length: videoLength };
+          const resolution = String(input.resolution || '1280x704');
+          if (!/^(1280x704|1920x1088)$/.test(resolution)) throw new Error('LTX-2.5 supports up to 1920×1088 (1080p), not 2K/4K.');
+          const settings: Record<string, unknown> = { ...(input.settings ?? {}), resolution: workerResolution, video_length: videoLength };
           if (modelType.endsWith('_msr') && input.refImagePaths.length) {
             settings.image_refs = await Promise.all(input.refImagePaths.map(mediaDataUrl));
             settings.video_prompt_type = input.settings?.video_prompt_type === 'KI' ? 'KI' : 'I';

@@ -248,7 +248,7 @@ export function validateVideoRequest(input: VideoRequest): ValidVideoRequest {
     const normalized = common(input, 'bao-wan2gp');
     if (!normalized.prompt || normalized.prompt.length > 12000) throw new Error('Bao Wan2GP prompt is required and must be at most 12,000 characters');
     if (normalized.durationSeconds < 1 || normalized.durationSeconds > 30) throw new Error('Bao Wan2GP durationSeconds must be between 1 and 30');
-    if (normalized.resolution && !['720p', '1080p'].includes(normalized.resolution)) throw new Error('Bao Wan2GP supports 720p or 1080p only');
+    if (normalized.resolution && !['720p', '1080p', '1280x704', '1920x1088'].includes(normalized.resolution)) throw new Error('WanGP LTX-2.5 supports up to 1920×1088 (1080p); 2K/4K are not in this model schema.');
     if (normalized.ratio !== '16:9') throw new Error('Bao Wan2GP API currently supports 16:9 only');
     // Upstream WanGP LTX-2.5 separates frame anchors from MSR reference ingredients:
     // MSR accepts 1–4 subjects/objects, or 2–5 images with a background first; it rejects S/E frame flags.

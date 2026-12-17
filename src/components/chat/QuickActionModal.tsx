@@ -126,7 +126,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   const [framesModel, setFramesModel] = useState('ltx2_25_22B_distilled');
   const [ingredientsModel, setIngredientsModel] = useState('ltx2_25_22B_msr');
   const [videoDuration, setVideoDuration] = useState(8);
-  const [videoResolution, setVideoResolution] = useState<'720p' | '1080p'>('720p');
+  const [videoResolution, setVideoResolution] = useState('1280x704');
   const [framesQuantity, setFramesQuantity] = useState<number>(1);
   type FlowIngredientKind = 'style' | 'character' | 'image' | 'background' | 'voice' | 'video' | 'file';
   interface FlowIngredient { id: string; kind: FlowIngredientKind; label: string; asset?: AssetRef }
@@ -655,8 +655,8 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
               </label>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                 <span style={{ fontSize: 12, color: theme.textDim, fontWeight: 500 }}>{t('Độ phân giải')}</span>
-                <select data-testid="qa-video-resolution" value={videoResolution} onChange={(e) => setVideoResolution(e.target.value as '720p' | '1080p')} style={{ padding: 8, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13 }}>
-                  <option value="720p">720p · 1280×704</option><option value="1080p">1080p · 1920×1088</option>
+                <select data-testid="qa-video-resolution" value={videoResolution} onChange={(e) => setVideoResolution(e.target.value)} style={{ padding: 8, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13 }}>
+                  <option value="1280x704">720p · 1280×704</option><option value="1920x1088">1080p · 1920×1088 · cao nhất LTX-2.5</option>
                 </select>
               </div>
               <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, color: theme.textDim, fontWeight: 500 }}>{t('Thời lượng')}
@@ -678,7 +678,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                   <select data-testid="qa-video-duration-ingredients" value={videoDuration} onChange={(e) => setVideoDuration(Number(e.target.value))} style={{ padding: 8, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13 }}>{[4, 6, 8, 10, 15, 20, 30].map((s) => <option key={s} value={s}>{s} giây</option>)}</select>
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, color: theme.textDim }}>{t('Độ phân giải')}
-                  <select data-testid="qa-video-resolution-ingredients" value={videoResolution} onChange={(e) => setVideoResolution(e.target.value as '720p' | '1080p')} style={{ padding: 8, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13 }}><option value="720p">720p · 1280×704</option><option value="1080p">1080p · 1920×1088</option></select>
+                  <select data-testid="qa-video-resolution-ingredients" value={videoResolution} onChange={(e) => setVideoResolution(e.target.value)} style={{ padding: 8, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13 }}><option value="1280x704">720p · 1280×704</option><option value="1920x1088">1080p · 1920×1088 · cao nhất LTX-2.5</option></select>
                 </label>
               </div>
               <p style={{ margin: '0 0 12px', fontSize: 11, color: theme.textDim }}>LTX-2.5 MSR: tối đa 4 ảnh nhân vật/đồ vật; ảnh bối cảnh đặt trước, tối đa 5 ảnh tổng.</p>
