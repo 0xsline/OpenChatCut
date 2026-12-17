@@ -422,8 +422,9 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
           if (base.protocol !== 'https:' || base.hostname !== 'taovideoai-api.bao-trangia012.workers.dev') throw new Error('WanGP API base must use the official Bao API host over HTTPS');
           const modelType = String(input.settings?.model_type || input.model_type || input.modelType || options.baoWan2gpModelType || 'ltx2_25_22B_distilled');
           const videoLength = Math.max(17, Math.round((input.durationSeconds * 24 - 1) / 8) * 8 + 1);
-          const resolution = String(input.resolution || '1280x704');
-          if (!/^(1280x704|1920x1088)$/.test(resolution)) throw new Error('LTX-2.5 supports up to 1920×1088 (1080p), not 2K/4K.');
+          const resolutionValue = String(input.resolution || '1280x704');
+          if (!['720p', '1080p', '1280x704', '1920x1088'].includes(resolutionValue)) throw new Error('LTX-2.5 supports up to 1920×1088 (1080p), not 2K/4K.');
+          const workerResolution = resolutionValue === '1080p' ? '1920x1088' : resolutionValue === '720p' ? '1280x704' : resolutionValue;
           const settings: Record<string, unknown> = { ...(input.settings ?? {}), resolution: workerResolution, video_length: videoLength };
           if (modelType.endsWith('_msr') && input.refImagePaths.length) {
             settings.image_refs = await Promise.all(input.refImagePaths.map(mediaDataUrl));
@@ -441,7 +442,7 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
           if (!response.ok) throw new Error(await providerError(response));
           const quote = await response.json() as Record<string, unknown>;
           if (typeof quote.price_usd !== 'number' || !Number.isFinite(quote.price_usd)) throw new Error('WanGP estimate did not return price_usd');
-          sendJson(res, 200, { ok: true, model_type: modelType, resolution, video_length: videoLength, duration_seconds: input.durationSeconds, price_usd: quote.price_usd, pricing_version: quote.pricing_version });
+          sendJson(res, 200, { ok: true, model_type: modelType, resolution: workerResolution, video_length: videoLength, duration_seconds: input.durationSeconds, price_usd: quote.price_usd, pricing_version: quote.pricing_version });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           server.config.logger.error(`[generate:video-estimate] ${message}`);

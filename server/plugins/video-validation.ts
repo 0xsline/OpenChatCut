@@ -1,6 +1,6 @@
 import { buildFalCatalogVideoRequest } from './fal-catalog-input.ts';
 export interface MultiPrompt { prompt: string; duration: number | string; index: number }
-export type VideoResolution = '360p' | '480p' | '512p' | '540p' | '720p' | '768p' | '1080p' | '480P' | '768P' | '1080P' | '4k';
+export type VideoResolution = '1280x704' | '1920x1088' | '360p' | '480p' | '512p' | '540p' | '720p' | '768p' | '1080p' | '480P' | '768P' | '1080P' | '4k';
 export type KlingVideoReferType = 'feature' | 'base';
 
 export interface VideoRequest {
@@ -247,7 +247,8 @@ export function validateVideoRequest(input: VideoRequest): ValidVideoRequest {
   if (input.model === 'bao-wan2gp') {
     const normalized = common(input, 'bao-wan2gp');
     if (!normalized.prompt || normalized.prompt.length > 12000) throw new Error('Bao Wan2GP prompt is required and must be at most 12,000 characters');
-    if (normalized.durationSeconds < 1 || normalized.durationSeconds > 30) throw new Error('Bao Wan2GP durationSeconds must be between 1 and 30');
+    const maximumDuration = normalized.generationMode === 'frames' ? 40 : 30;
+    if (normalized.durationSeconds < 1 || normalized.durationSeconds > maximumDuration) throw new Error(`Bao WanGP durationSeconds must be between 1 and ${maximumDuration} seconds for this mode`);
     if (normalized.resolution && !['720p', '1080p', '1280x704', '1920x1088'].includes(normalized.resolution)) throw new Error('WanGP LTX-2.5 supports up to 1920×1088 (1080p); 2K/4K are not in this model schema.');
     if (normalized.ratio !== '16:9') throw new Error('Bao Wan2GP API currently supports 16:9 only');
     // Upstream WanGP LTX-2.5 separates frame anchors from MSR reference ingredients:

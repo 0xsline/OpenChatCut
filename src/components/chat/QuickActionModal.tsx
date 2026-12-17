@@ -661,10 +661,10 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
               </div>
               <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, color: theme.textDim, fontWeight: 500 }}>{t('Thời lượng')}
                 <select data-testid="qa-video-duration" value={videoDuration} onChange={(e) => setVideoDuration(Number(e.target.value))} style={{ padding: 8, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13 }}>
-                  {[4, 6, 8, 10, 15, 20, 30].map((s) => <option key={s} value={s}>{s} giây</option>)}
+                  {[4, 6, 8, 10, 15, 20, 30, 40].map((s) => <option key={s} value={s}>{s} giây</option>)}
                 </select>
               </label>
-              <p style={{ gridColumn: '1 / -1', margin: 0, fontSize: 11, color: theme.textDim }}>WanGP LTX-2: 24 fps, frame count tự căn theo chuẩn 8n+1; ảnh kết thúc không bắt buộc.</p>
+              <p style={{ gridColumn: '1 / -1', margin: 0, fontSize: 11, color: theme.textDim }}>WanGP LTX-2.5: 24 fps, frame count theo chuẩn 8n+1. Model hỗ trợ sliding window tối đa 961 frame (40 giây).</p>
             </div>
           )}
 
@@ -675,13 +675,13 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                   <select data-testid="qa-ingredients-model" value={ingredientsModel} onChange={(e) => setIngredientsModel(e.target.value)} style={{ padding: 8, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13 }}><option value="ltx2_25_22B_msr">LTX-2.5 MSR · Ingredients</option></select>
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, color: theme.textDim }}>{t('Thời lượng')}
-                  <select data-testid="qa-video-duration-ingredients" value={videoDuration} onChange={(e) => setVideoDuration(Number(e.target.value))} style={{ padding: 8, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13 }}>{[4, 6, 8, 10, 15, 20, 30].map((s) => <option key={s} value={s}>{s} giây</option>)}</select>
+                  <select data-testid="qa-video-duration-ingredients" value={videoDuration} onChange={(e) => setVideoDuration(Number(e.target.value))} style={{ padding: 8, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13 }}>{(mode === 'frames' ? [4, 6, 8, 10, 15, 20, 30, 40] : [4, 6, 8, 10, 15, 20, 30]).map((s) => <option key={s} value={s}>{s} giây</option>)}</select>
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, color: theme.textDim }}>{t('Độ phân giải')}
                   <select data-testid="qa-video-resolution-ingredients" value={videoResolution} onChange={(e) => setVideoResolution(e.target.value)} style={{ padding: 8, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13 }}><option value="1280x704">720p · 1280×704</option><option value="1920x1088">1080p · 1920×1088 · cao nhất LTX-2.5</option></select>
                 </label>
               </div>
-              <p style={{ margin: '0 0 12px', fontSize: 11, color: theme.textDim }}>LTX-2.5 MSR: tối đa 4 ảnh nhân vật/đồ vật; ảnh bối cảnh đặt trước, tối đa 5 ảnh tổng.</p>
+              <p style={{ margin: '0 0 12px', fontSize: 11, color: theme.textDim }}>LTX-2.5 MSR: tối đa 4 ảnh nhân vật/đồ vật; ảnh bối cảnh đặt trước (tối đa 5 ảnh tổng). Schema tác giả không khai báo giới hạn cứng độ dài MSR; ứng dụng đang cho chọn đến 30 giây.</p>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
                 <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: theme.textDim }}>{t('🧩 Thành phần')}</h4>
                 <button data-testid="qa-ingredients-add" onClick={() => setShowIngredientPanel((v) => !v)} style={{ padding: '6px 12px', background: theme.panel, border: `1px solid ${theme.border}`, borderRadius: 6, color: theme.text, cursor: 'pointer', fontSize: 12, fontWeight: 500 }}>
