@@ -101,14 +101,18 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   const hasBackgroundIngredient = ingredients.some((i) => i.kind === 'background' && i.asset);
   const hasImageIngredients = ingredients.some((i) => ['background', 'image', 'character'].includes(i.kind) && i.asset);
 
-  // Auto-quote when ingredients or prompt change (debounced)
+
   useEffect(() => {
-    if (!prompt.trim() || !hasImageIngredients) return;
-    const timer = setTimeout(() => {
-      handleGetIngredientQuote();
-    }, 800);
-    return () => clearTimeout(timer);
-  }, [prompt, ingredients, hasImageIngredients]);
+    if (mode !== 'frames' || !framePrompt || isRendering) return;
+    const timer = window.setTimeout(() => { void handleGetFrameQuote(); }, 450);
+    return () => window.clearTimeout(timer);
+  }, [mode, frameQuoteRequestKey]);
+
+  useEffect(() => {
+    if (mode !== 'ingredients' || !ingredientPrompt.trim() || !hasImageIngredients || isRendering) return;
+    const timer = window.setTimeout(() => { void handleGetIngredientQuote(); }, 450);
+    return () => window.clearTimeout(timer);
+  }, [mode, ingredientQuoteRequestKey, hasImageIngredients]);
 
   const assetLabel = (index: number) => config?.assetLabels?.[index] ?? `Ảnh ${index + 1}`;
 
@@ -163,7 +167,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   };
 
   const handleGetFrameQuote = async () => {
-    if (!framePrompt.trim()) { setError(t('Hãy nhập prompt trước khi lấy báo giá.')); return; }
+    if (!framePrompt.trim()) return;
     setIsQuoting(true);
     setError(null);
     try {
@@ -191,7 +195,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   };
 
   const handleGetIngredientQuote = async () => {
-    if (!ingredientPrompt.trim()) { setError(t('Hãy nhập prompt trước khi lấy báo giá.')); return; }
+    if (!ingredientPrompt.trim()) return;
     setIsQuoting(true);
     setError(null);
     try {
@@ -726,7 +730,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                 <div data-testid="qa-frames-estimate" style={{ padding: '8px 10px', border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13, fontWeight: 600 }}>
                   {hasCurrentFrameQuote && framesQuote
                     ? `$${(framesQuote.priceUsd * framesQuantity).toFixed(4)} USD${framesQuote.pricingVersion ? ` · ${framesQuote.pricingVersion}` : ''}`
-                    : t('Chưa có báo giá')}
+                    : t('Đang tính báo giá…')}
                 </div>
               </div>
               <p style={{ gridColumn: '1 / -1', margin: 0, fontSize: 11, color: theme.textDim }}>
@@ -795,28 +799,14 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                     <div style={{ padding: '8px 10px', border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13, fontWeight: 600 }}>
                       {hasCurrentIngredientQuote && ingredientQuote
                         ? `$${ingredientQuote.priceUsd.toFixed(4)} USD${ingredientQuote.pricingVersion ? ` · ${ingredientQuote.pricingVersion}` : ''}`
-                        : t('Chưa có báo giá')}
+                        : t('Đang tính báo giá…')}
                     </div>
                   </div>
-                  {!hasCurrentIngredientQuote && prompt.trim() && (
-                    <button
-                      data-testid="qa-ingredients-quote"
-                      onClick={() => void handleGetIngredientQuote()}
-                      disabled={isRendering || isQuoting || !prompt.trim() || !hasImageIngredients}
-                      style={{
-                        padding: '8px 16px', background: theme.panelAlt, border: `1px solid ${theme.border}`, borderRadius: 6,
-                        color: theme.text, cursor: (isRendering || isQuoting || !prompt.trim() || !hasImageIngredients) ? 'not-allowed' : 'pointer',
-                        fontSize: 12, fontWeight: 500,
-                      }}
-                    >
-                      {isQuoting ? t('⏳ Đang lấy báo giá…') : t('Lấy báo giá thật từ WanGP')}
-                    </button>
-                  )}
                   {hasCurrentIngredientQuote && prompt.trim() && (
                     <button
                       data-testid="qa-ingredients-submit"
                       onClick={() => handleRenderVideo()}
-                      disabled={isRendering || !prompt.trim()}
+                      disabled={isRendering || !prompt.trim() || !hasCurrentIngredientQuote}
                       style={{
                         padding: '8px 16px', background: theme.accent, border: 'none', borderRadius: 6,
                         color: theme.onAccent, cursor: (isRendering || !prompt.trim()) ? 'not-allowed' : 'pointer',
@@ -825,14 +815,8 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                     >
                       {isRendering
                         ? t('⏳ Đang chờ job WanGP…')
-                        : t('✅ Xác nhận $ {amount} USD · gửi job', { amount: ingredientQuote?.priceUsd?.toFixed(4) ?? '0.0000' })}
+                        : t('✅ Xác nhận $ {amount} USD · gửi job', { amount: (ingredientQuote ? ingredientQuote.priceUsd * framesQuantity : 0).toFixed(4) })}
                     </button>
-                  )}
-                  {!prompt.trim() && (
-                    <p style={{ margin: 0, fontSize: 12, color: theme.textDim }}>{t('Hãy nhập prompt trước khi lấy báo giá.')}</p>
-                  )}
-                  {!hasImageIngredients && (
-                    <p style={{ margin: 0, fontSize: 12, color: theme.textDim }}>{t('Thêm ít nhất một ảnh Bối cảnh, Nhân vật hoặc Sản phẩm để gửi job WanGP.')}</p>
                   )}
                 </div>
               </div>
@@ -903,13 +887,13 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                           <Icon name="upload" size={28} color={theme.textDim} />
                         </span>
                         <p style={{ margin: 0, fontSize: 13, color: theme.textDim, textAlign: 'center' }}>
-                          {t('{label} (click hoặc kéo thả)', { label: i === 0 ? 'Ảnh đầu · bắt buộc' : 'Ảnh cuối · tuỳ chọn' })}
+                          {t('{label}', { label: i === 0 ? 'Ảnh đầu · bắt buộc' : 'Ảnh cuối · tuỳ chọn' })}
                         </p>
                         <button onClick={() => fileInputsRef.current[i]?.click()} style={{ marginTop: 8, padding: '6px 12px', background: theme.panelAlt, border: `1px solid ${theme.border}`, borderRadius: 4, color: theme.text, cursor: 'pointer', fontSize: 12 }}>
                           {t('Chọn từ máy')}
                         </button>
                         <p style={{ margin: '8px 0 0', fontSize: 11, color: theme.textDim, textAlign: 'center' }}>
-                          {t('Hoặc chọn từ Media Pool bên dưới')}
+                          
                         </p>
                       </>
                     )}
@@ -920,7 +904,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
 
             {/* Media Pool picker */}
             <details style={{ marginTop: 16 }}>
-              <summary style={{ cursor: 'pointer', color: theme.accent, fontSize: 13, fontWeight: 500 }}>{t('📁 Mở Media Pool để chọn tài sản có sẵn')}</summary>
+              <summary style={{ cursor: 'pointer', color: theme.accent, fontSize: 13, fontWeight: 500 }}>{t('Chọn từ Media Pool')}</summary>
               <div style={{ marginTop: 12, maxHeight: 200, overflow: 'auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))', gap: 8 }}>
                 {assets.filter((a) => a.kind === 'image').map((asset) => (
                   <button
@@ -953,9 +937,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
               <p style={{ margin: '10px 0 0', fontSize: 12, color: theme.textDim }}>{t(' bên dưới, yêu cầu mới được gửi vào hàng đợi WanGP và có thể phát sinh phí theo giá API.')}</p>
               <p style={{ margin: '10px 0 0', fontSize: 12, color: theme.textDim }}>{t(' · ảnh đầu bắt buộc, ảnh cuối tuỳ chọn. Độ dài được chuẩn hoá theo schema 8n+1 khung hình; tối đa 30 giây, tỷ lệ 16:9.')}</p>
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
-                {!hasCurrentFrameQuote && <button data-testid="qa-frame-quote" onClick={() => void handleGetFrameQuote()} disabled={isRendering || isQuoting || !prompt.trim()} style={{
-                  padding: '8px 16px', background: theme.panelAlt, border: `1px solid ${theme.border}`, borderRadius: 6, color: theme.text, cursor: (isRendering || isQuoting || !prompt.trim()) ? 'not-allowed' : 'pointer', fontSize: 12, fontWeight: 500,
-                }}>{isQuoting ? t('⏳ Đang lấy báo giá…') : t('Lấy báo giá thật từ WanGP')}</button>}
+                
                 <button data-testid="qa-frame-submit" onClick={() => handleRenderVideo()} disabled={isRendering || !prompt.trim() || !canGenerate || !hasCurrentFrameQuote} style={{
                   padding: '8px 16px', background: theme.accent, border: 'none', borderRadius: 6, color: theme.onAccent, cursor: (isRendering || !prompt.trim() || !canGenerate || !hasCurrentFrameQuote) ? 'not-allowed' : 'pointer', fontSize: 12, fontWeight: 500,
                 }}>{isRendering ? t('⏳ Đang chờ job WanGP…') : hasCurrentFrameQuote && framesQuote ? t('✅ Xác nhận $ {amount} USD · gửi x{n} job', { amount: (framesQuote.priceUsd * framesQuantity).toFixed(4), n: framesQuantity }) : t('🚀 Gửi job WanGP vào hàng đợi · x{n}', { n: framesQuantity })}</button>
