@@ -17,6 +17,9 @@ import {
   serverRunRecoveryDelay,
   shouldRetryPendingServerRunAdmission,
   storedServerRunPreservesHydration,
+  uncertainAdmissionExhausted,
+  SERVER_RUN_UNCERTAIN_ADMISSION_MAX_ATTEMPTS,
+  SERVER_RUN_UNCERTAIN_ADMISSION_MAX_MS,
   appendStreamingThinking,
   restoredRunMessages,
 } from './serverRunRecovery.ts';
@@ -214,6 +217,26 @@ assert.equal(
 assert.equal(serverRunRecoveryDelay(0), 500);
 assert.equal(serverRunRecoveryDelay(20), 30_000,
   'detached transport recovery remains long-lived with a bounded delay');
+assert.equal(
+  uncertainAdmissionExhausted(0, 1_000_000, 1_000_000 + 1_000),
+  false,
+  'a fresh uncertain admission still has recovery budget',
+);
+assert.equal(
+  uncertainAdmissionExhausted(SERVER_RUN_UNCERTAIN_ADMISSION_MAX_ATTEMPTS, 1_000_000, 1_001_000),
+  true,
+  'uncertain admission recovery stops after the attempt budget so the turn surfaces a failure instead of hanging',
+);
+assert.equal(
+  uncertainAdmissionExhausted(0, 1_000_000, 1_000_000 + SERVER_RUN_UNCERTAIN_ADMISSION_MAX_MS),
+  true,
+  'uncertain admission recovery stops after the elapsed budget even if attempts remain',
+);
+assert.equal(
+  uncertainAdmissionExhausted(0, Number.NaN, 1_000_000),
+  false,
+  'an unknown creation time never exhausts the budget on elapsed time alone',
+);
 assert.equal(
   isPermanentServerRunRecoveryError(new Error('server run metadata failed: HTTP 404')),
   true,

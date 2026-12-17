@@ -2,6 +2,7 @@ import type {
   ProjectStoreRequest,
   ProjectStoreResponse,
 } from '../../shared/project-store-transport';
+import { baoAuthHeaders } from '../baoStudioSession';
 
 const API_PATH = '/api/project-store';
 const browserOwnerships = new Map<string, BrowserProjectOwnership>();
@@ -120,7 +121,7 @@ function postJson(
 }
 
 async function requestHttp(request: ProjectStoreRequest): Promise<ProjectStoreResponse> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = Object.fromEntries(baoAuthHeaders());
   let path = '';
   let init: RequestInit = { cache: 'no-store', headers };
   switch (request.operation) {
@@ -183,7 +184,7 @@ async function requestHttp(request: ProjectStoreRequest): Promise<ProjectStoreRe
       init = postJson(init, headers, request);
       break;
   }
-  const response = await fetch(`${API_PATH}${path}`, init);
+  const response = await fetch(`${API_PATH}${path}`, { ...init, headers });
   if (!response.ok) {
     let details: { error?: string; code?: string; run?: unknown } = {};
     try {
@@ -218,7 +219,10 @@ export function fetchWithEditorSession(
   input: RequestInfo | URL,
   init?: RequestInit,
 ): Promise<Response> {
-  return fetch(input, { ...init, cache: 'no-store' });
+  const request = input instanceof Request ? input : undefined;
+  const headers = baoAuthHeaders(request?.headers);
+  new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
+  return fetch(input, { ...init, headers, cache: 'no-store' });
 }
 
 export function resetProjectStoreTransport(): void {

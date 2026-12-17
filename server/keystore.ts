@@ -4,9 +4,12 @@
 // browser sees booleans only (keyStatus / caps). NON_SECRET_NAMES allows model ids
 // and vendor routing in keyStatus().models so the settings UI can edit them.
 import { readFile } from "node:fs/promises";
+import { readFileSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 import { atomicWriteFile } from "./plugins/project-store-durable.ts";
 import { AI_SDK_BASE_URL_FORMAT, resolveLlmBaseUrl } from "./llm-config.ts";
-import { decodePersistedEnvValue, mergeEnvText } from "./env-text.ts";
+import { decodePersistedEnvValue, mergeEnvText, parseEnvText } from "./env-text.ts";
+import { currentTenant } from "./bao-tenant-context.ts";
 export { mergeEnvText } from "./env-text.ts";
 import { isIsolatedDevProfile, runtimeProfile } from "./runtime-profile.ts";
 import {
@@ -32,6 +35,33 @@ const SETTABLE = new Set<string>(KEY_NAMES);
 
 const store = new Map<string, string>(); // current value per key (seed + runtime overrides)
 const envSeeded = new Set<string>(); // which keys came from .env.local / process.env at startup
+
+// Per-tenant key overlay: a customer's own saved keys live in
+// tenants/<userId>/settings.env and win over the system seed for their
+// requests only. Keys they never set fall back to the shared system
+// configuration the operator seeded at startup.
+const tenantStores = new Map<number, Map<string, string>>();
+const tenantStoresLoaded = new Set<number>();
+
+function loadTenantStore(userId: number): Map<string, string> {
+  let tenantStore = tenantStores.get(userId);
+  if (tenantStore) return tenantStore;
+  tenantStore = new Map<string, string>();
+  tenantStores.set(userId, tenantStore);
+  if (tenantStoresLoaded.has(userId)) return tenantStore;
+  tenantStoresLoaded.add(userId);
+  try {
+    const parsed = parseEnvText(readFileSync(runtimeProfile().keystorePath, "utf8"));
+    for (const [name, value] of Object.entries(parsed)) {
+      if (!SETTABLE.has(name)) continue;
+      try {
+        const normalized = normalizeStoredValue(name, value, true);
+        if (normalized) tenantStore.set(name, normalized);
+      } catch { /* skip malformed persisted value */ }
+    }
+  } catch { /* no tenant settings file yet — system defaults apply */ }
+  return tenantStore;
+}
 
 function normalizeStoredValue(name: string, raw: unknown, loading = false): string {
   const value = String(raw ?? "").trim();
@@ -124,8 +154,15 @@ export function planLegacyLlmMigration(
   return plan;
 }
 
-/** Live value for a key (runtime override wins over the .env.local seed). '' if unset. */
+/** Live value for a key (runtime override wins over the .env.local seed). '' if unset.
+ *  Inside a customer tenant request, that customer's own saved key wins over
+ *  the shared system seed; unset keys fall back to the system value. */
 export function getKey(name: KeyName): string {
+  const tenant = currentTenant();
+  if (tenant && tenant.userId !== 0) {
+    const own = loadTenantStore(tenant.userId).get(name);
+    if (own) return own;
+  }
   return store.get(name) ?? "";
 }
 
@@ -243,7 +280,10 @@ export async function setKeys(patch: Record<string, unknown>): Promise<void> {
       clean.get("LLM_BASE_URL") ? AI_SDK_BASE_URL_FORMAT : "",
     );
   }
-  const existing = await readFile(ENV_PATH, "utf8").catch(
+  const tenant = currentTenant();
+  const tenantStore = tenant && tenant.userId !== 0 ? loadTenantStore(tenant.userId) : undefined;
+  const targetPath = tenantStore ? runtimeProfile().keystorePath : ENV_PATH;
+  const existing = await readFile(targetPath, "utf8").catch(
     (err: NodeJS.ErrnoException) => {
       if (err.code === "ENOENT") return "";
       throw err;
@@ -251,9 +291,13 @@ export async function setKeys(patch: Record<string, unknown>): Promise<void> {
   );
   const isolated = isIsolatedDevProfile(ACTIVE_PROFILE);
   const merged = mergeEnvText(existing, clean, isolated);
-  await atomicWriteFile(ENV_PATH, merged, { mode: 0o600 });
+  mkdirSync(dirname(targetPath), { recursive: true });
+  await atomicWriteFile(targetPath, merged, { mode: 0o600 });
   for (const [name, v] of clean) {
-    if (v) {
+    if (tenantStore) {
+      if (v) tenantStore.set(name, v);
+      else tenantStore.delete(name);
+    } else if (v) {
       store.set(name, v);
       envSeeded.delete(name);
     } // now a runtime value

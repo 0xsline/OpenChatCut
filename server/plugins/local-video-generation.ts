@@ -1,0 +1,184 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Plugin } from 'vite';
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { uploadDir } from '../media-dir.ts';
+import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
+import { spawnMediaProcess } from '../media-process.ts';
+
+/** POST /generate/video-local
+ * Tạo video cục bộ trên VPS bằng FFmpeg/Remotion, không cần WanGP GPU.
+ * Input: { prompt, narration?, durationSeconds?, styleName?, styleLook?, width?, height? }
+ * Output: { url: "/media/uploads/...", durationSeconds }
+ */
+function send(res: ServerResponse, status: number, body: Record<string, unknown>): void {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(body));
+}
+
+async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > 64_384) throw new Error('request body too large');
+    chunks.push(buf);
+  }
+  if (chunks.length === 0) return {};
+  const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid JSON body');
+  return parsed as Record<string, unknown>;
+}
+
+function runBin(bin: string, args: string[]): Promise<void> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const child = spawnMediaProcess(bin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    let stderr = '';
+    child.stderr?.on('data', (chunk: Buffer) => {
+      stderr = (stderr + chunk.toString()).slice(-4000);
+    });
+    child.on('error', rejectPromise);
+    child.on('close', (code: number | null) => {
+      if (code === 0) resolvePromise();
+      else rejectPromise(new Error(`${bin} exited with code ${code}: ${stderr.slice(-500)}`));
+    });
+  });
+}
+
+function probeDurationSeconds(file: string): Promise<number> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    execFile(ffprobeBin(), ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], { timeout: 30_000 }, (error, stdout) => {
+      if (error) { rejectPromise(error); return; }
+      const value = Number.parseFloat(String(stdout).trim());
+      if (!Number.isFinite(value) || value <= 0) rejectPromise(new Error('ffprobe returned no duration'));
+      else resolvePromise(value);
+    });
+  });
+}
+
+/** Map 99 style category → FFmpeg filter parameters for visual style */
+function getStyleFilters(category: string): { bgColor: string; textColor: string; accentColor: string } {
+  // Simple mapping based on category
+  const maps: Record<string, { bgColor: string; textColor: string; accentColor: string }> = {
+    'Illustration': { bgColor: '#faf8f0', textColor: '#2d2d2d', accentColor: '#c45a1a' },
+    'Print & Surface': { bgColor: '#1a1a1a', textColor: '#e8e8e8', accentColor: '#ff6b35' },
+    'Shapes & Typography': { bgColor: '#ffffff', textColor: '#000000', accentColor: '#0066cc' },
+    'Film & Motion': { bgColor: '#0a0a0a', textColor: '#f5f5f5', accentColor: '#ffd700' },
+    '3D Worlds': { bgColor: '#1e1e2e', textColor: '#cdd6f4', accentColor: '#89b4fa' },
+    'Data & Places': { bgColor: '#f5f5f5', textColor: '#212121', accentColor: '#4caf50' },
+    'Screens & Interfaces': { bgColor: '#0d1117', textColor: '#e6edf3', accentColor: '#58a6ff' },
+    'Light & Signal': { bgColor: '#000000', textColor: '#ffffff', accentColor: '#ff00ff' },
+    'Documentary': { bgColor: '#2c2c2c', textColor: '#f0f0f0', accentColor: '#ffa500' },
+    'Characters & Panels': { bgColor: '#fffef7', textColor: '#2d2d2d', accentColor: '#e85d04' },
+    'Handmade Materials': { bgColor: '#fdf6e3', textColor: '#586e75', accentColor: '#b58900' },
+    'Science & Instruments': { bgColor: '#001f3f', textColor: '#7fdbff', accentColor: '#00ffff' },
+    'Retro Play': { bgColor: '#1a1a2e', textColor: '#eaeaea', accentColor: '#ff6b6b' },
+    'Product & Space': { bgColor: '#fafafa', textColor: '#1a1a1a', accentColor: '#2196f3' },
+    'Abstract Motion': { bgColor: '#0a0a0a', textColor: '#ffffff', accentColor: '#ff1493' },
+  };
+  return maps[category] || maps['Illustration'];
+}
+
+/** Generate a simple styled video using FFmpeg from text prompt */
+async function generateLocalVideo(params: {
+  prompt: string;
+  narration?: string;
+  durationSeconds?: number;
+  styleName?: string;
+  styleLook?: string;
+  styleCategory?: string;
+  width?: number;
+  height?: number;
+}): Promise<{ url: string; durationSeconds: number }> {
+  const duration = Math.max(1, Math.min(60, Math.floor(params.durationSeconds ?? 8)));
+  const width = params.width ?? 1280;
+  const height = params.height ?? 720;
+  const category = params.styleCategory ?? 'Illustration';
+  const styleName = params.styleName ?? 'Local Style';
+
+  const { bgColor, textColor, accentColor } = getStyleFilters(category);
+
+  const workDir = await mkdtemp(join(tmpdir(), 'occ-local-video-'));
+  try {
+    // Create video with styled background and prompt text
+    const outputFile = join(workDir, 'local-video.mp4');
+    
+    // Build FFmpeg filter: background color + animated text + accent bar
+    const promptText = params.prompt.replace(/'/g, "\\'").replace(/:/g, '\\:').slice(0, 200);
+    const narrationText = params.narration ? params.narration.replace(/'/g, "\\'").replace(/:/g, '\\:').slice(0, 300) : '';
+    
+    const filter = [
+      `color=c=${bgColor}:size=${width}x${height}:rate=30`,
+      `drawtext=text='${styleName}':fontsize=36:fontcolor=${accentColor}:x=(w-tw)/2:y=50`,
+      `drawtext=text='${promptText}':fontsize=28:fontcolor=${textColor}:x=(w-tw)/2:y=(h-th)/2-50`,
+      narrationText ? `drawtext=text='${narrationText}':fontsize=22:fontcolor=${textColor}@0.8:x=(w-tw)/2:y=(h-th)/2+50` : '',
+      `drawbox=w=iw:h=6:color=${accentColor}:t=fill:y=h-6`,
+      `format=yuv420p`
+    ].filter(Boolean).join(',');
+
+    await runBin(ffmpegBin(), [
+      '-nostdin', '-hide_banner', '-y',
+      '-f', 'lavfi', '-i', filter.split(',')[0], // color source
+      '-vf', filter.slice(filter.indexOf(',') + 1), // rest of filters
+      '-t', String(duration),
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
+      '-r', '30',
+      outputFile
+    ]);
+
+    // If narration provided, generate TTS and mix (optional - skip for now to keep simple)
+    // Could integrate with /generate/voice endpoint if needed
+
+    const durationSeconds = await probeDurationSeconds(outputFile);
+
+    // Copy to uploads directory
+    const dir = uploadDir();
+    await mkdir(dir, { recursive: true });
+    const filename = `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.mp4`;
+    const dest = join(dir, filename);
+    await writeFile(dest, await readFile(outputFile), { flag: 'wx' });
+
+    return { url: `/media/uploads/${filename}`, durationSeconds: Math.round(durationSeconds * 10) / 10 };
+  } finally {
+    await rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+export function localVideoGenerationPlugin(): Plugin {
+  return {
+    name: 'openchatcut-local-video-generation',
+    configureServer(server) {
+      server.middlewares.use('/generate/video-local', async (req: IncomingMessage, res: ServerResponse) => {
+        if (req.method !== 'POST') { send(res, 405, { error: 'method not allowed — use POST' }); return; }
+        try {
+          const body = await readJsonBody(req);
+          const prompt = String(body.prompt ?? '').trim();
+          if (!prompt) { send(res, 400, { error: 'prompt is required' }); return; }
+          if (prompt.length > 12000) { send(res, 400, { error: 'prompt too long (max 12000 chars)' }); return; }
+
+          const result = await generateLocalVideo({
+            prompt,
+            narration: typeof body.narration === 'string' ? body.narration : undefined,
+            durationSeconds: typeof body.durationSeconds === 'number' ? body.durationSeconds : undefined,
+            styleName: typeof body.styleName === 'string' ? body.styleName : undefined,
+            styleLook: typeof body.styleLook === 'string' ? body.styleLook : undefined,
+            styleCategory: typeof body.styleCategory === 'string' ? body.styleCategory : undefined,
+            width: typeof body.width === 'number' ? body.width : undefined,
+            height: typeof body.height === 'number' ? body.height : undefined,
+          });
+
+          send(res, 200, { ok: true, ...result });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          server.config.logger.error(`[generate:video-local] ${message}`);
+          send(res, 500, { error: message });
+        }
+      });
+    },
+  };
+}

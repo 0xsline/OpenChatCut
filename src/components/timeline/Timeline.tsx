@@ -18,7 +18,7 @@ import { TrackContextMenu } from './TrackContextMenu';
 import { TransitionContextMenu } from './TransitionContextMenu';
 import { closeCaptionTrackGaps, trackClearPlan } from './trackContextOperations';
 import { isTimelineDragOverChat } from './timelineChatDrop';
-import { HEADER_W, RULER_H } from './timelineUtil';
+import { RULER_H } from './timelineUtil';
 import {
   CAPTION_SELECTION_OWNER_SELECTOR,
   CAPTION_SELECTION_TIMELINE_CLIP_SELECTOR,
@@ -36,7 +36,7 @@ export function Timeline(props: TimelineProps) {
     t, locale, total, empty, trackIds, indexes, innerRef, scrollRef,
     relinkInputRef, trackInsertInputRef, seekGestureRef,
     hoverPreviewFrame, captionSelectionMovePreview, setCaptionSelectionMovePreview,
-    commitTimelineSelectionMove, zoom, setZoom, px, metaOf,
+    commitTimelineSelectionMove, zoom, setZoom, px, headerWidth, metaOf,
     playheadRef, playheadLineRef, toolbarTimecodeRef, rulerTimecodeRef,
     playing, editMode, placeMode, setPlaceMode, snapping,
     captionsVisible, captionMenu, setCaptionMenu, trackMenu, setTrackMenu, transitionMenu, setTransitionMenu,
@@ -102,7 +102,7 @@ export function Timeline(props: TimelineProps) {
 
       {/* scrollable ruler + tracks (playhead spans both). Ctrl/⌘+wheel = time
           zoom at cursor, Alt+wheel = track-height zoom (native listener above). */}
-      <div ref={scrollRef} style={{ overflow: 'auto', flex: 1, minHeight: 0 }}
+      <div ref={scrollRef} style={{ overflow: 'auto', flex: 1, minHeight: 0, touchAction: 'pan-x pan-y' }}
         onPointerDownCapture={startSeekGesture}
         onPointerMoveCapture={(event) => { updateSeekGesture(event); updateHoverPreview(event); }}
         onPointerUpCapture={finishSeekGesture}
@@ -117,7 +117,7 @@ export function Timeline(props: TimelineProps) {
           {/* ruler (click to seek, hold to scrub; selection mode: click = timepoint, drag = timerange).
 The playhead line/triangle is pointerEvents:none, click it to click the ruler - scrub the same path to take effect.*/}
           <TimelineRuler
-            state={state} empty={empty} px={px}
+            state={state} empty={empty} px={px} headerWidth={headerWidth}
             majorFrames={majorFrames} minorFrames={minorFrames} minorTicksPerMajor={minorTicksPerMajor}
             rulerEndFrame={rulerSpanFrames} visibleWindow={visibleWindow}
             pickMode={pickMode} startPick={startPick} seekTo={seekTo}
@@ -154,7 +154,7 @@ The playhead line/triangle is pointerEvents:none, click it to click the ruler - 
                     if (deletePlan.actions.length) commands.batch(deletePlan.actions, t('删除轨道'));
                   }}
                   menuElevated={captionMenu?.id === trackId || duckMenu?.id === trackId}
-                  width={HEADER_W} commands={commands}
+                  width={headerWidth} commands={commands}
                   onToggleCaptions={() => toggleCaptions(trackId)}
                   // Both menus are attached with trigger buttons, top clamping margin = maximum menu height + margin (captions 420, dodge ≈ 300);
                   // When the caption menu is clipped to the left, space should be reserved for the translation submenu that pops to the right (212+4+128)
@@ -246,14 +246,14 @@ The playhead line/triangle is pointerEvents:none, click it to click the ruler - 
 
           {/* snap guide — appears while a drag edge is locked onto a target */}
           {drag && drag.snapAt !== null && (
-            <div className="cc-snap-guide" style={{ position: 'absolute', top: 0, left: HEADER_W + drag.snapAt * px, height: RULER_H + tracksHeight }} />
+            <div className="cc-snap-guide" style={{ position: 'absolute', top: 0, left: headerWidth + drag.snapAt * px, height: RULER_H + tracksHeight }} />
           )}
 
           {hoverPreviewFrame !== null && (
             <div
               aria-hidden
               className="cc-timeline-hover-guide"
-              style={{ left: HEADER_W + hoverPreviewFrame * px, height: RULER_H + tracksHeight }}
+              style={{ left: headerWidth + hoverPreviewFrame * px, height: RULER_H + tracksHeight }}
             />
           )}
 
@@ -261,7 +261,7 @@ The playhead line/triangle is pointerEvents:none, click it to click the ruler - 
           {pickDrag && Math.abs(pickDrag.endFrame - pickDrag.startFrame) > 0 && (
             <div style={{
               position: 'absolute', top: 0,
-              left: HEADER_W + Math.min(pickDrag.startFrame, pickDrag.endFrame) * px,
+              left: headerWidth + Math.min(pickDrag.startFrame, pickDrag.endFrame) * px,
               width: Math.abs(pickDrag.endFrame - pickDrag.startFrame) * px,
               height: RULER_H + tracksHeight,
               background: 'rgba(88,166,255,0.14)', borderLeft: '0.5px solid #58a6ff', borderRight: '0.5px solid #58a6ff',
@@ -275,7 +275,7 @@ The playhead line/triangle is pointerEvents:none, click it to click the ruler - 
             className="cc-playhead"
             style={{
               position: 'absolute', top: 0, left: 0,
-              transform: `translate3d(${HEADER_W + playheadRef.current * px}px,0,0)`,
+              transform: `translate3d(${headerWidth + playheadRef.current * px}px,0,0)`,
               height: RULER_H + tracksHeight,
               pointerEvents: 'none',
               willChange: 'transform',

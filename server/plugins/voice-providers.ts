@@ -206,11 +206,12 @@ export async function fishAudioVoice(options: VoiceOptions, input: ValidVoiceReq
 }
 
 export async function vieneuVoice(options: VoiceOptions, input: ValidVoiceRequest): Promise<Buffer> {
-  if (!input.apiKey) throw new Error('VieNeu cần API key riêng của người dùng trong Cài đặt → Giọng đọc / TTS.');
+  const apiKey = options.vieneuApiKey;
+  if (!apiKey) throw new Error('VieNeu chưa cấu hình. Hãy nhập key trong Cài đặt → Giọng đọc / TTS → VieNeu TTS.');
   const baseUrl = 'https://taovideoai-api.bao-trangia012.workers.dev/api/vieneu/v1';
   const response = await fetchWithProxy(`${baseUrl}/audio/speech`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + input.apiKey, Accept: 'audio/wav' },
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey, Accept: 'audio/wav' },
     body: JSON.stringify({
       model: input.modelId || options.vieneuModel || 'vieneu-v3-turbo',
       voice: input.voiceId || options.vieneuVoice || 'Hải Đăng',

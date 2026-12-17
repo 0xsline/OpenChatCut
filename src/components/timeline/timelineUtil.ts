@@ -10,6 +10,12 @@ import {
 
 /** sticky track-head: pad 16 + compact label + track actions + 4px gaps */
 export const HEADER_W = 212;
+/** Narrow timeline panels (phones) use a two-row compact head so the
+ * horizontal editing lane keeps most of the screen width. */
+export const MOBILE_HEADER_W = 128;
+export function timelineHeaderWidthForClientWidth(clientWidth: number): number {
+  return clientWidth > 0 && clientWidth <= 767 ? MOBILE_HEADER_W : HEADER_W;
+}
 export const MIN_ROW = 34;
 export const RULER_H = TIMELINE_RULER_HEIGHT;
 /** Equal-height tracks without per-row duck controls. */
@@ -57,10 +63,11 @@ export function timelineFrameWindow(
   clientWidth: number,
   pxPerFrame: number,
   overscanPx = TIMELINE_OVERSCAN_PX,
+  headerWidth = HEADER_W,
 ): TimelineFrameWindow {
   const px = Math.max(0.001, pxPerFrame);
-  const startFrame = Math.max(0, Math.floor((scrollLeft - HEADER_W - overscanPx) / px));
-  const endFrame = Math.max(startFrame + 1, Math.ceil((scrollLeft + clientWidth - HEADER_W + overscanPx) / px));
+  const startFrame = Math.max(0, Math.floor((scrollLeft - headerWidth - overscanPx) / px));
+  const endFrame = Math.max(startFrame + 1, Math.ceil((scrollLeft + clientWidth - headerWidth + overscanPx) / px));
   return { startFrame, endFrame };
 }
 

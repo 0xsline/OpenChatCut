@@ -89,7 +89,8 @@
     "verify:sqlite-migration": "tsx server/storage/sqlite-store.verify.ts && tsx server/storage/sqlite-migration-http.verify.ts && tsx server/plugins/project-store-export-recovery-sqlite.verify.ts && tsx src/export/serverExportRecovery.verify.ts",
     "verify:extract-audio": "tsx server/plugins/extract-audio.verify.ts",
     "verify:fal": "node --import tsx server/plugins/fal-catalog-input.verify.ts && node --import tsx server/plugins/fal-provider.verify.ts && node --import tsx server/plugins/fal-client.verify.ts && node --import tsx server/plugins/fal-routing.verify.ts",
-    "verify:system-fonts": "tsx server/plugins/system-fonts.verify.ts && tsx --tsconfig tsconfig.app.json src/fonts/systemFonts.verify.ts && tsx --tsconfig tsconfig.app.json src/editor/TimelineGraphicLayers.verify.ts"
+    "verify:system-fonts": "tsx server/plugins/system-fonts.verify.ts && tsx --tsconfig tsconfig.app.json src/fonts/systemFonts.verify.ts && tsx --tsconfig tsconfig.app.json src/editor/TimelineGraphicLayers.verify.ts",
+    "verify:bao-tenant": "tsx scripts/verify-bao-tenant-isolation.ts"
   },
   "dependencies": {
     "@ai-sdk/alibaba": "^2.0.16",
@@ -128,6 +129,9 @@
     "ajv-formats": "^3.0.1",
     "electron-updater": "^6.8.9",
     "ffmpeg-static": "^5.3.0",
+    "firebase": "^11.10.0",
+    "firebase-admin": "^14.6.0",
+    "googleapis": "^191.0.0",
     "heic-to": "^1.5.2",
     "https-proxy-agent": "^9.1.0",
     "jieba-wasm": "^2.4.0",

@@ -44,6 +44,7 @@ export function registerRenderStillRoute(server: ViteDevServer): void {
         state?: unknown;
         project?: unknown;
         timelineId?: unknown;
+        purpose?: unknown;
         frames?: unknown;
         grid?: boolean;
         fps?: number;
@@ -65,8 +66,14 @@ export function registerRenderStillRoute(server: ViteDevServer): void {
         cleanupRenderMedia = accepted.cleanup;
       } catch (error) {
         if (requestAbort.controller.signal.aborted) throw error;
+        const failure = exportFailureFrom(error);
+        if (body?.purpose === 'project-thumbnail' && failure?.stage === 'preflight') {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ frames: [], renderedBy: 'remotion', skipped: 'preflight' }));
+          return;
+        }
         if (!sendSequenceGraphFailure(res, error)) {
-          const failure = exportFailureFrom(error);
           if (failure) sendExportFailure(res, failure.stage === 'preflight' ? 422 : 500, failure);
           else sendError(res, 400, error instanceof Error ? error.message : String(error));
         }

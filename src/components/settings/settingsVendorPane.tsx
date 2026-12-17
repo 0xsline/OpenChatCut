@@ -24,7 +24,7 @@ import { LocalModelPackPane } from './LocalModelPackPane';
 import { SemanticModelPackPane } from './SemanticModelPackPane';
 import { SettingsNoteAction } from './SettingsNoteAction.tsx';
 import {
-  fieldPlaceholder, isModelField, modelValue, readLocalSecret, selectOptionLabel, selectOptions, vendorConfigured,
+  fieldPlaceholder, isModelField, localSecretConfigured, modelValue, readLocalSecret, selectOptionLabel, selectOptions, vendorConfigured,
   type KeyStatusResponse, type SelectOption, type SettingsField, type SettingsVendorPage,
   type StagedValues as Values,
 } from './settingsSchema';
@@ -295,7 +295,7 @@ export function FieldRow({ field, ctx }: { field: SettingsField; ctx: FieldCtx }
   // value: undefined = no temporary changes; '' = temporary cache clear / return to default; the rest = temporary new values.
   const value = ctx.values[field.name];
   const st = status?.keys[field.name];
-  const configured = field.kind === 'local-secret' ? Boolean(readLocalSecret(field.name)) : Boolean(st?.configured);
+  const configured = field.kind === 'local-secret' ? localSecretConfigured(status, field.name) : Boolean(st?.configured);
   const stagedClear = value === '' && field.kind !== 'toggle';
   // Model / routing field echoes the current value of the server; secret / base url will never be backfilled.
   const shown = value ?? (isModelField(field) ? modelValue(status, field.name) : '');
@@ -320,7 +320,7 @@ export function FieldRow({ field, ctx }: { field: SettingsField; ctx: FieldCtx }
       <span style={fieldHead}>
         <span style={{ display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 }}>
           {t(field.label)}
-          {configured && <span style={sourceTag}>{field.kind === 'local-secret' ? t('本浏览器') : st?.source === 'env' ? '.env.local' : t('本次设置')}</span>}
+          {configured && <span style={sourceTag}>{field.kind === 'local-secret' ? (readLocalSecret(field.name) ? t('本浏览器') : '.env.local') : st?.source === 'env' ? '.env.local' : t('本次设置')}</span>}
         </span>
         {clearable && (
           <button type="button" onClick={(e) => { e.preventDefault(); onToggleClear(field); }}

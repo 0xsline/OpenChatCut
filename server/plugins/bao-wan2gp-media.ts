@@ -155,6 +155,7 @@ export function baoWan2gpMediaPlugin(): Plugin {
     name: 'openchatcut-bao-wan2gp-media',
     configureServer(server) {
       server.middlewares.use('/generate/bao-wan2gp/image', async (req, res) => {
+        // WanGP spends the user's Bao Studio WanGP key through Bao's own estimate/queue API; no edit-balance charge here.
         if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
         try {
           const chunks: Buffer[] = []; let size = 0;

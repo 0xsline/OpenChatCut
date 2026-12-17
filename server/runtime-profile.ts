@@ -1,6 +1,7 @@
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { readDataDirPointer } from './data-dir.ts';
+import { currentTenant } from './bao-tenant-context.ts';
 
 export const DEV_PROFILE_ID_ENV = 'OPENCHATCUT_DEV_PROFILE_ID';
 export const DATA_DIR_ENV = 'OPENCHATCUT_DATA_DIR';
@@ -163,8 +164,14 @@ export function resolveRuntimeProfile(
 const activeProfile = resolveRuntimeProfile();
 
 export function runtimeProfile(): RuntimeProfile {
-  return activeProfile;
+  const tenant = currentTenant();
+  if (!tenant) return activeProfile;
+  const rootDir = join(activeProfile.rootDir, 'tenants', encodeURIComponent(String(tenant.userId)).replace(/%/g, '_'));
+  return Object.freeze({ ...profileBase(rootDir, join(rootDir, 'media', 'uploads'), join(rootDir, 'generation-operations-v1.json'), join(rootDir, 'settings.env')), mode: activeProfile.mode, id: activeProfile.id } as RuntimeProfile);
 }
+
+/** Active profile independent of tenant request context. */
+export function baseRuntimeProfile(): RuntimeProfile { return activeProfile; }
 
 export function isIsolatedDevProfile(
   profile: RuntimeProfile = activeProfile,

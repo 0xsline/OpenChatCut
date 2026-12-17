@@ -56,16 +56,17 @@ export function VideoWorkflowsPanel({token,activeModel,projectId}:{token:string;
   {label:'Model agent · OpenRouter',ready:isOpenRouterModel,required:true,detail:isOpenRouterModel?activeModel!.model:'Chọn model OpenRouter ở thanh chat'},
   {label:'Kết nối OpenRouter với Backlot',ready:saved,required:true,detail:saved?'Đã kết nối':agentKeyConfigured?'Key đã lưu, cần kết nối':'Chưa cấu hình key',route:'llm/openrouter'},
   ...connections.map(item=>{
-   const configured=!!(localStorage.getItem('cc.local-secret.'+item.key)||'').trim();
-   const selectedForApi=processingMode==='api'&&(item.kind!=='voice'||voice==='vieneu');
-   const required=selectedForApi;
-   const runtimeChoice=item.kind==='voice'&&voice==='vieneu'&&processingMode==='vps';
+   const configured = settingsKeys[item.key] === true;
+   const selectedForApi = processingMode === 'api' && (item.kind !== 'voice' || voice === 'vieneu');
+   const required = selectedForApi;
+   const runtimeChoice = item.kind === 'voice' && voice === 'vieneu' && processingMode === 'vps';
    return {label:item.label,ready:configured||runtimeChoice,required,detail:configured?'Key đã lưu, sẽ đính kèm job':runtimeChoice?'Đang chọn runtime VieNeu VPS; API key không bắt buộc':required?'Thiếu API key cho chế độ API':'Không bắt buộc ở chế độ VPS/local',route:item.route};
   }),
  ];
  useEffect(()=>{if(!token)return;fetch(API+'/api/agent/provider-key?provider=openrouter',{headers:{Authorization:'Bearer '+token}}).then(r=>r.json()).then(d=>setSaved(!!d.saved)).catch(()=>{})},[token]);
- useEffect(()=>{let live=true;fetch('/api/keys').then(r=>r.json()).then(d=>{if(!live)return;const keys=Object.fromEntries(Object.entries(d.keys||{}).map(([k,v]:[string,any])=>[k,!!v?.configured]));for(const key of ['BAO_WANGP_MEDIA_API_KEY','VIENEU_TTS_API_KEY'])keys[key]=!!localStorage.getItem('cc.local-secret.'+key)?.trim();setSettingsKeys(keys)}).catch(()=>{});return()=>{live=false}},[]);
+ useEffect(()=>{let live=true;fetch('/api/keys').then(r=>r.json()).then(d=>{if(!live)return;const keys=Object.fromEntries(Object.entries(d.keys||{}).map(([k,v]:[string,any])=>[k,!!v?.configured]));setSettingsKeys(keys)}).catch(()=>{});return()=>{live=false}},[]);
  useEffect(()=>{const receive=(e:Event)=>{const text=(e as CustomEvent).detail?.text;if(typeof text==='string'&&text.trim())setPrompt(text.trim())};window.addEventListener('bao-openmontage-chat-idea',receive);return()=>window.removeEventListener('bao-openmontage-chat-idea',receive)},[]);
+ useEffect(()=>{const sync=()=>{try{const savedStyle=JSON.parse(localStorage.getItem(`bao.video-style.selection:${projectId}`)||'null');setVisualStyleId(VIDEO_STYLES.some(item=>item.id===savedStyle?.visualStyleId)?savedStyle.visualStyleId:'');setStyleCategory(VIDEO_STYLE_CATEGORIES.includes(savedStyle?.styleCategory)?savedStyle.styleCategory:VIDEO_STYLE_CATEGORIES[0])}catch{setVisualStyleId('')}};window.addEventListener('bao-video-style-changed',sync);return()=>window.removeEventListener('bao-video-style-changed',sync)},[projectId]);
  useEffect(()=>{
   try{
    const savedStyle=JSON.parse(localStorage.getItem(`bao.video-style.selection:${projectId}`)||'null');
@@ -81,6 +82,7 @@ export function VideoWorkflowsPanel({token,activeModel,projectId}:{token:string;
  },[projectId]);
  useEffect(()=>{
   localStorage.setItem(`bao.video-style.selection:${projectId}`,JSON.stringify({visualStyleId,styleCategory}));
+  window.dispatchEvent(new Event('bao-video-style-changed'));
   localStorage.setItem(`bao.openmontage.selection:${projectId}`,JSON.stringify({mode:view,pipeline:pid,style}));
  },[projectId,view,pid,style,visualStyleId,styleCategory]);
  useEffect(()=>{if(!token||!job?.id||['completed','failed','cancelled'].includes(job.status))return;const t=setInterval(()=>fetch(API+'/api/jobs/'+job.id,{headers:{Authorization:'Bearer '+token}}).then(r=>r.json()).then(d=>setJob({...d,id:d.id||job.id})).catch(()=>{}),5000);return()=>clearInterval(t)},[token,job?.id,job?.status]);
@@ -93,15 +95,15 @@ export function VideoWorkflowsPanel({token,activeModel,projectId}:{token:string;
   if(!token||!chatIdea||!activeModel||activeModel.backend!=='api'||activeModel.provider!=='openrouter'||!saved||(sourceRequired&&!files.length)){setStatus(!token?'Mở Edit từ Bao Studio đã đăng nhập.':!chatIdea?'Gửi ý tưởng trong chat sau khi chọn pipeline/style.':!activeModel||activeModel.provider!=='openrouter'?'Chọn model OpenRouter ở thanh chat.':!saved?'Kết nối OpenRouter trong Settings trước.':sourceRequired&&!files.length?'Tải tư liệu nguồn của pipeline lên trước.':'');return}
   setBusy(true);try{
    const jobMediaKeys:Record<string,string>={};
-   for(const item of connections){const value=(localStorage.getItem('cc.local-secret.'+item.key)||'').trim();if(value)jobMediaKeys[item.key]=value;}
+   for(const item of connections){if(settingsKeys[item.key]===true)jobMediaKeys[item.key]='server-managed';}
    const providerRules:string[]=[];
    if(jobMediaKeys.BAO_WANGP_MEDIA_API_KEY&&connections.some(item=>item.kind==='image'))providerRules.push('Khi stage manifest cần tạo ảnh, dùng trực tiếp tool bao_wan2gp_image (Bao-only); không đổi provider.');
    if(jobMediaKeys.BAO_WANGP_MEDIA_API_KEY&&!musicOptOut&&connections.some(item=>item.kind==='music'))providerRules.push('Nhạc nền chỉ đến từ file khách tải lên với vai trò music; không gọi provider nhạc bên thứ ba.');
    if(jobMediaKeys.VIENEU_TTS_API_KEY&&voice==='vieneu')providerRules.push('Dùng VieNeu tool vieneu_tts cho narration khi pipeline yêu cầu; không tự đổi nhà cung cấp.');
-   const styleInstruction=selectedVisualStyle?`\n\nVisual style preset: ${selectedVisualStyle.name} (${selectedVisualStyle.category}).\nVisual direction: ${selectedVisualStyle.look}\nApply this visual direction consistently to every scene, image prompt, color choice, composition, and motion. Preserve the subject and factual content; do not treat the style name as a request to imitate a specific living artist.`:'';
+   const styleInstruction=selectedVisualStyle?.name?`\n\n${selectedVisualStyle.name}`:'';
    const styledIdea=chatIdea+styleInstruction;
    const providerPrompt=providerRules.length?styledIdea+'\n\nProvider đã kết nối (chỉ dùng khi manifest cần):\n- '+providerRules.join('\n- '):styledIdea;
-   const draft:any={prompt:providerPrompt,pipeline:pid,provider:'openrouter',processing_mode:processingMode,media_keys:jobMediaKeys,media_key_names:Object.keys(jobMediaKeys),agent_key_present:true,options:{visual_style:style,openrouter_model:activeModel.model,duration_seconds:duration,aspect_ratio:ratio,resolution:'1080p',max_output_tokens:maxTokens,workflow_mode:'ai_all',stage_modes:{},stage_inputs:{},voice,language,subtitles,music_opt_out:musicOptOut,documentary_tone:tone,files}};
+   const draft:any={prompt:providerPrompt,pipeline:pid,provider:'openrouter',processing_mode:processingMode,media_keys:jobMediaKeys,media_key_names:Object.keys(jobMediaKeys),agent_key_present:true,options:{editor_project_id:projectId,visual_style:style,openrouter_model:activeModel.model,duration_seconds:duration,aspect_ratio:ratio,resolution:'1080p',max_output_tokens:maxTokens,workflow_mode:'ai_all',stage_modes:{},stage_inputs:{},voice,language,subtitles,music_opt_out:musicOptOut,documentary_tone:tone,files}};
    const r=await fetch(API+'/api/estimate',{method:'POST',headers:{...auth(),'Content-Type':'application/json'},body:JSON.stringify(draft)}),d=await r.json();if(!r.ok)throw Error(d.detail||'Estimate failed');
    setPlanned({confirmation_id:d.confirmation_id,draft,plan:d.plan,estimate:d.estimate});
    setStatus('Kế hoạch đã được kiểm tra theo manifest. Xem chặng và lưu ý chi phí bên dưới rồi xác nhận tạo job.');
@@ -124,7 +126,7 @@ export function VideoWorkflowsPanel({token,activeModel,projectId}:{token:string;
   <button type="button" onClick={()=>setView('pipeline')}>Mở quy trình OpenMontage (tùy chọn)</button>
  </div>;
  return <div style={{padding:12,overflowY:'auto',display:'grid',gap:9,color:'#dbeafe',fontSize:12}}>
-  <button type="button" onClick={()=>setView('style')}>← Quay lại chọn Video Style</button>
+  <button type="button" onClick={()=>setView('style')}></button>
   <b>OpenMontage · 14 pipeline thật</b><span>Manifest, director skills, tool registry và checkpoint chạy trên Backlot. Job có thể chờ duyệt theo quy trình.</span>
   {!token&&<span>Đang chờ phiên Bao Studio đã đăng nhập…</span>}
   <label>Pipeline<select value={pid} onChange={e=>{const v=e.target.value;setPid(v);setStyle(pipelines.find(p=>p[0]===v)![2].split(',')[0])}} style={{display:'block',width:'100%',padding:8}}>{pipelines.map(p=><option value={p[0]} key={p[0]}>{p[1]}</option>)}</select></label>
@@ -182,7 +184,7 @@ export function VideoWorkflowsPanel({token,activeModel,projectId}:{token:string;
   </section>
   <label>Tư liệu nguồn<input type="file" multiple accept="video/*,image/*,audio/*,.srt,.vtt,.txt" onChange={e=>{void upload(e.target.files);e.currentTarget.value=''}}/></label>
   {files.map((f,i)=><div key={f.path}>{f.name} <select value={f.role} onChange={e=>setFiles(v=>v.map((x,j)=>j===i?{...x,role:e.target.value}:x))}>{['footage','music','narration','reference','avatar','logo','transcript','source'].map(x=><option key={x}>{x}</option>)}</select><button onClick={()=>setFiles(v=>v.filter((_,j)=>i!==j))}>Bỏ</button></div>)}
-  {!planned?<button disabled={busy||!token||readiness.some(item=>item.required&&!item.ready)} onClick={()=>void start()}>{busy?'Đang lập kế hoạch…':'Lập kế hoạch từ manifest'}</button>:<section style={{padding:10,border:'1px solid #475569',display:'grid',gap:6}}><b>Estimate · {planned.plan.stages.length} chặng · {planned.plan.checkpoint_policy}</b><span>{planned.plan.stages.map((s:any)=>s.name).join(' → ')}</span><span>{planned.estimate.note}</span><span>Media mode: {planned.draft.processing_mode==='api'?'API media (key chỉ dùng cho job này)':'VPS/local; cần file nguồn hoặc công cụ local khả dụng'}.</span><span>Phí API model có thể phát sinh theo mức OpenRouter; Backlot không báo trước được số tiền chính xác cho pipeline này.</span><div><button disabled={busy} onClick={()=>void confirmAndCreate()}>{busy?'Đang gửi…':'Xác nhận và tạo job'}</button> <button disabled={busy} onClick={()=>setPlanned(null)}>Sửa cấu hình</button></div></section>}
+  {!planned?<button disabled={busy||!token||readiness.some(item=>item.required&&!item.ready)} onClick={()=>void start()}>{busy?'Đang lập kế hoạch…':'Lập kế hoạch từ manifest'}</button>:<section style={{padding:10,border:'1px solid #475569',display:'grid',gap:6}}><b>Estimate · {planned.plan.stages.length} chặng · {planned.plan.checkpoint_policy}</b><span>{planned.plan.stages.map((s:any)=>s.name).join(' → ')}</span><span>{planned.estimate.note}</span><span>Media mode: {planned.draft.processing_mode==='api'?'API media (key chỉ dùng cho job này)':'VPS/local; cần file nguồn hoặc công cụ local khả dụng'}.</span><span>Phí API model có thể phát sinh theo mức OpenRouter; Backlot không báo trước được số tiền chính xác cho pipeline này.</span><div><button disabled={busy} onClick={()=>void confirmAndCreate()}>{busy?'Đang gửi…':'🚀 Tạo video ngay'}</button> <button disabled={busy} onClick={()=>setPlanned(null)}>Sửa cấu hình</button></div></section>}
   {status&&<div role="status">{status}</div>}
   {job&&<section style={{padding:10,border:'1px solid #475569',display:'grid',gap:6}}><b>Job {job.status}</b><span>{job.stage} · {job.progress||0}%</span><progress max={100} value={job.progress||0}/><span>{job.message||job.error}</span>{job.result_project&&<a href={API+'/p/'+encodeURIComponent(job.result_project)} target="_blank" rel="noreferrer">Mở project để duyệt/tiếp tục trong Backlot</a>}{job.status==='completed'&&outputUrl&&<><video controls src={outputUrl} style={{width:'100%',maxHeight:280,background:'#000'}}/><a href={outputUrl} download={(job.result_project||'openmontage')+'.mp4'}>Tải MP4</a></>}</section>}
  </div>

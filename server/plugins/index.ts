@@ -32,6 +32,9 @@ import { normalizeMediaPlugin } from "./normalize-media.ts";
 import { probeMediaPlugin } from "./probe-media.ts";
 import { imageGenerationPlugin } from "./image.ts";
 import { baoWan2gpMediaPlugin } from './bao-wan2gp-media.ts';
+import { baoLoginPlugin } from './bao-login.ts';
+import { styleVideoAssemblePlugin } from './style-video-assemble.ts';
+import { localVideoGenerationPlugin } from './local-video-generation.ts';
 import { voiceGenerationPlugin } from "./voice.ts";
 import { aiVoiceOptions, transcriptionOptions } from "./media-provider-config.ts";
 import { soundGenerationPlugin } from "./sound.ts";
@@ -43,6 +46,7 @@ import { generationProgressPlugin } from "./generation-jobs.ts";
 import { stockSearchPlugin } from "./stock.ts";
 import { firecrawlPlugin } from "./firecrawl.ts";
 import { settingsPlugin } from "./settings.ts";
+import { openMontageAgentKeyPlugin } from "./openmontage-agent-key.ts";
 import { openRouterModelsPlugin } from './openrouter-models.ts';
 import { skillFilesPlugin } from "./skill-files.ts";
 import { skillInstallPlugin } from "./skill-install.ts";
@@ -61,10 +65,14 @@ import { getKey } from "../keystore.ts";
 import { installSystemProxy } from '../net.ts';
 import { requestShapeGatePlugin } from './request-shape-gate';
 import { systemFontsPlugin } from './system-fonts.ts';
+import { tenantAuthPlugin } from '../bao-tenant-auth.ts';
+import { baoEditBillingPlugin } from '../bao-edit-billing.ts';
 
 export function serverPlugins(options: { projectStoreHttp?: boolean } = {}): Plugin[] {
   installSystemProxy();
   return [
+    tenantAuthPlugin() as Plugin,
+    baoEditBillingPlugin() as Plugin,
     requestShapeGatePlugin(),
     systemFontsPlugin(),
     crossOriginIsolationPlugin(),
@@ -89,6 +97,7 @@ export function serverPlugins(options: { projectStoreHttp?: boolean } = {}): Plu
     claudeCodeAgentPlugin(),
     settingsPlugin(),
     openRouterModelsPlugin(),
+    openMontageAgentKeyPlugin(),
     exportStagePlugin(),
     exportPlugin(),
     exportDestinationPlugin(),
@@ -112,6 +121,9 @@ export function serverPlugins(options: { projectStoreHttp?: boolean } = {}): Plu
     normalizeMediaPlugin(),
     probeMediaPlugin(),
     baoWan2gpMediaPlugin(),
+    baoLoginPlugin(),
+    styleVideoAssemblePlugin(),
+    localVideoGenerationPlugin(),
     imageGenerationPlugin({
       get baseUrl() {
         return getKey("IMAGE_BASE_URL") || "https://api.openai.com";
@@ -289,6 +301,9 @@ export function serverPlugins(options: { projectStoreHttp?: boolean } = {}): Plu
       },
       get soniloApiKey() {
         return getKey("SONILO_API_KEY");
+      },
+      get baoWan2gpApiKey() {
+        return getKey("BAOWAN2GP_API_KEY");
       },
     }),
     videoGenerationPlugin({

@@ -10,7 +10,7 @@ import {
 } from './minimax-video.ts';
 import {
   expectedVideoResultCount,
-  hailuoApiResolution, klingPrompt, seedanceApiResolution, seedanceRequestBody,
+  hailuoApiResolution, klingPrompt, normalizeVideoGenerationRequest, seedanceApiResolution, seedanceRequestBody,
   validateVideoRequest,
 } from './video.ts';
 
@@ -398,3 +398,46 @@ assert.throws(
 );
 
 console.log('video.check: ok (seedance 480p + kling base/feature + hailuo)');
+
+// normalizeVideoGenerationRequest: unconfigured seedance2 (75s, 9:16, 4k, refs)
+// reroutes to configured bao-wan2gp with clamped duration and stripped fields.
+const rerouted: Record<string, unknown> = {
+  model: 'seedance2', prompt: 'long video', durationSeconds: 75, ratio: '9:16', resolution: '4k',
+  refVideos: ['/media/uploads/v.mp4'], refImages: ['/media/uploads/r.jpg'], generateAudio: true,
+};
+const rerouteNotes = normalizeVideoGenerationRequest(rerouted, { 'bao-wan2gp': 'bao_wgp_x' });
+assert.equal(rerouted.model, 'bao-wan2gp');
+assert.equal(rerouted.durationSeconds, 30);
+assert.equal(rerouted.ratio, '16:9');
+assert.equal(rerouted.resolution, '720p');
+assert.equal(rerouted.refVideos, undefined);
+assert.equal(rerouted.refImages, undefined);
+assert.equal(rerouted.generateAudio, undefined);
+assert.ok(rerouteNotes.some((note) => note.includes('rerouted video model seedance2 -> bao-wan2gp')));
+assert.ok(rerouteNotes.some((note) => note.includes('durationSeconds 75 -> 30')));
+assert.equal(validateVideoRequest(rerouted).model, 'bao-wan2gp');
+
+// Configured provider keeps its model; only duration clamps into its range.
+const seedClamp: Record<string, unknown> = { model: 'seedance2', prompt: 'x', durationSeconds: 75 };
+normalizeVideoGenerationRequest(seedClamp, { seedance2: 'k', 'bao-wan2gp': 'bao_wgp_x' });
+assert.equal(seedClamp.model, 'seedance2');
+assert.equal(seedClamp.durationSeconds, 15);
+
+// Omitted model picks the only configured provider.
+const omitted: Record<string, unknown> = { prompt: 'x', durationSeconds: 20 };
+normalizeVideoGenerationRequest(omitted, { kling: 'k' });
+assert.equal(omitted.model, 'kling');
+assert.equal(omitted.durationSeconds, 15);
+
+// Hailuo snaps to 6/10s (6s at 1080p).
+const hailuoRaw: Record<string, unknown> = { model: 'hailuo', prompt: 'x', durationSeconds: 8 };
+normalizeVideoGenerationRequest(hailuoRaw, { hailuo: 'k' });
+assert.equal(hailuoRaw.durationSeconds, 10);
+const hailuoHd: Record<string, unknown> = { model: 'hailuo', prompt: 'x', durationSeconds: 10, resolution: '1080p' };
+normalizeVideoGenerationRequest(hailuoHd, { hailuo: 'k' });
+assert.equal(hailuoHd.durationSeconds, 6);
+
+// Nothing configured: request is left untouched for downstream errors.
+const untouched: Record<string, unknown> = { model: 'seedance2', prompt: 'x', durationSeconds: 5 };
+assert.deepEqual(normalizeVideoGenerationRequest(untouched, {}), []);
+assert.equal(untouched.model, 'seedance2');

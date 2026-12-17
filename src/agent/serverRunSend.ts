@@ -1,4 +1,5 @@
 import type { AgentContext } from './context';
+import { t } from '../i18n/locale';
 import { TOOL_SCHEMAS } from './tools';
 import { ASK_MODE_TOOL_SCHEMAS } from './ask-mode-tools';
 import { ToolActivation } from './tool-activation';
@@ -20,6 +21,7 @@ import {
   isPermanentServerRunRecoveryError,
   recoveredToolMap,
   shouldRetryPendingServerRunAdmission,
+  uncertainAdmissionExhausted,
 } from './serverRunRecovery';
 import {
   clearStoredServerRun,
@@ -95,6 +97,7 @@ interface ActiveServerRun extends PreparedServerRun {
   readonly abort: AbortController;
   readonly storedCreation: StoredServerRun;
   admission: 'not-attempted' | 'uncertain' | 'accepted' | 'rejected';
+  uncertainAttempts: number;
 }
 
 async function prepareServerRunPayload(
@@ -170,6 +173,7 @@ function setupLocalServerRun(
     abort,
     storedCreation: storedServerRunFor(environment, prepared),
     admission: 'not-attempted',
+    uncertainAttempts: 0,
   };
 }
 
@@ -339,6 +343,7 @@ function retryUncertainAdmission(
   environment: ServerRunSendEnvironment,
   active: ActiveServerRun,
 ): void {
+  active.uncertainAttempts += 1;
   environment.scheduleAdmissionRecovery(() => { void recoverUncertainAdmission(environment, active); });
 }
 
@@ -355,14 +360,26 @@ async function confirmUncertainAdmission(
     return true;
   } catch (error) {
     if (!ownsServerRun(environment, active)) return false;
-    if (shouldRetryPendingServerRunAdmission(active.storedCreation, error)
+    if (uncertainAdmissionExhausted(active.uncertainAttempts, active.storedCreation.createdAt ?? Number.NaN)) {
+      if (!active.abort.signal.aborted) {
+        surfaceAdmissionFailure(
+          environment,
+          t('服务端任务长时间未能启动，已停止自动重试：{error}', {
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
+      settleUnacceptedFailure(environment, active, true);
+    } else if (shouldRetryPendingServerRunAdmission(active.storedCreation, error)
       || !isPermanentServerRunRecoveryError(error)) {
       retryUncertainAdmission(environment, active);
     } else {
       if (!active.abort.signal.aborted) {
         surfaceAdmissionFailure(
           environment,
-          `服务端任务未能启动：${error instanceof Error ? error.message : String(error)}`,
+          t('服务端任务未能启动：{error}', {
+            error: error instanceof Error ? error.message : String(error),
+          }),
         );
       }
       settleUnacceptedFailure(environment, active, true);

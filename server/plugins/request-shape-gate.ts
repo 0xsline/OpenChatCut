@@ -23,12 +23,19 @@ export function requestShapeAllowed(req: IncomingMessage): boolean {
   // external MCP clients upload without an Origin header, so the token is
   // their only credential and must pass the shape gate to reach that check.
   if (isHandoffUpload(req)) return true;
+  // Local video generation endpoint (no external API dependency)
+  if (isLocalVideoGenerate(req)) return true;
   return projectStoreHttpAuthorized(req);
 }
 
 function isHandoffUpload(req: IncomingMessage): boolean {
   const url = new URL(req.url ?? '/', 'http://localhost');
   return url.pathname === '/upload' && url.searchParams.has('handoff');
+}
+
+function isLocalVideoGenerate(req: IncomingMessage): boolean {
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  return url.pathname === '/generate/video-local';
 }
 
 /** Global request-shape gate for every /api write mount (CSRF surface). */

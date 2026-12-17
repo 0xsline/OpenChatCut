@@ -3,7 +3,7 @@ import { sourceWindowForTimelineRange } from '../editor/sourceLimit';
 
 export interface SubmitVideoArgs {
   operationId?: string;
-  model: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'fal';
+  model: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'fal' | 'bao-wan2gp';
   /** Explicit curated Fal model ID; omitted uses the saved Fal default. */
   falModel?: string;
   prompt?: string;
@@ -33,6 +33,13 @@ export interface SubmitVideoArgs {
   priority?: number;
   multiPrompts?: Array<{ prompt: string; duration: number | string; index: number }>;
   shotType?: 'customize' | 'intelligence';
+  /** Bao Wan2GP only: dispatch the queued job immediately (GPU billing) instead of waiting for a batch window. */
+  dispatchNow?: boolean;
+  /** Bao Wan2GP only: WanGP model_type (e.g. ltx2_25_22B, ltx2_25_22B_msr for reference images). */
+  model_type?: string;
+  wanGpModelType?: string;
+  /** Bao Wan2GP only: per-request customer media key; normally filled from local storage by submitVideo. */
+  baoWan2gpApiKey?: string;
 }
 
 export type GenerationReferenceRole = 'first-frame' | 'last-frame' | 'reference-image' | 'reference-video' | 'reference-audio';
@@ -206,10 +213,27 @@ export function preflightGenerationReferences(
       issues.push({ code: 'kling_image_limit', model, role: 'reference-image', message: `kling accepts at most ${maxImages} total image references for this request` });
     }
   }
+  if (model === 'bao-wan2gp' && (firstFrames || lastFrames || videos || audios)) {
+    issues.push({ code: 'bao_wan2gp_reference_role', model, message: 'bao-wan2gp does not support first/last-frame or video/audio references; use refImages only with an MSR model_type' });
+  }
   if (issues.length) throw new GenerationReferencePreflightError(issues);
 }
 
+function selectedCodeVideoStyle(): string | null {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return null;
+  const projectId = window.location.hash.match(/\/editor\/([0-9a-f-]{36})/i)?.[1];
+  if (!projectId) return null;
+  try {
+    const selected = JSON.parse(localStorage.getItem(`bao.video-style.selection:${projectId}`) || 'null');
+    return typeof selected?.visualStyleId === 'string' && selected.visualStyleId.trim()
+      ? selected.visualStyleId
+      : null;
+  } catch { return null; }
+}
+
 export async function submitVideo(args: SubmitVideoArgs, state: TimelineState): Promise<VideoGenerationSubmission> {
+  const selectedStyle = selectedCodeVideoStyle();
+  if (selectedStyle) throw new Error(`AI video generation is disabled while visual style '${selectedStyle}' is selected. Build the timeline with Motion Graphics and export locally, or clear the visual style before explicitly requesting AI-generated clips.`);
   const firstFrame = args.firstFrame ? resolveReference(args.firstFrame, state, 'image', 'first-frame') : undefined;
   const lastFrame = args.lastFrame ? resolveReference(args.lastFrame, state, 'image', 'last-frame') : undefined;
   const refImages = (args.refImages ?? []).map((ref) => resolveReference(ref, state, 'image', 'reference-image'));
@@ -219,11 +243,13 @@ export async function submitVideo(args: SubmitVideoArgs, state: TimelineState): 
     .filter((reference): reference is GenerationReference => reference !== undefined);
   preflightGenerationReferences(args.model, references);
   const sourceRevisions = [...new Set(references.map((reference) => reference.sourceRevision).filter((revision): revision is string => Boolean(revision)))];
+  const baoWan2gpApiKey = args.model === 'bao-wan2gp' ? '' : '';
   const response = await fetch('/generate/video', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       ...args,
+      ...(baoWan2gpApiKey ? { baoWan2gpApiKey } : {}),
       generationReferences: references,
       sourceRevisions,
       firstFramePath: firstFrame?.path,

@@ -414,4 +414,12 @@ export default {
   '视频生成': 'Video generation',
   '音乐生成': 'Music',
   '音效生成': 'Sound effect generation',
+  '聊天': 'Chat',
+  '媒体': 'Media',
+  '之前的服务端任务已安全中断并清除恢复状态。': 'The previous server task was safely interrupted and its recovery state was cleared.',
+  '服务端任务记录已不存在（编辑器服务可能已重启）': 'The server task record no longer exists (the editor service may have restarted).',
+  '传输清理警告：{warning}': 'Transport cleanup warning: {warning}',
+  '服务端任务无法安全恢复，恢复凭据已保留：{error}': 'The server task could not be recovered safely; recovery credentials kept: {error}',
+  '服务端任务长时间未能启动，已停止自动重试：{error}': 'The server task could not start for a long time; automatic retries stopped: {error}',
+  '服务端任务未能启动：{error}': 'The server task could not start: {error}',
 } as Record<string, string>;

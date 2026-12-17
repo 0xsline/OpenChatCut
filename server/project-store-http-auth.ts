@@ -67,11 +67,13 @@ function browserEnforcedRequest(req: IncomingMessage): boolean {
 /** Read-only access: loopback requests from same-origin pages (or direct
  *  local navigation) may read the active runtime profile's project library. */
 export function projectStoreReadAuthorized(req: IncomingMessage): boolean {
+  if ((req as IncomingMessage & { baoTenant?: unknown }).baoTenant) return true;
   return trustedLoopback(req) && browserEnforcedRequest(req);
 }
 
 /** Write access: loopback, same-origin, browser-enforced requests only. */
 export function projectStoreHttpAuthorized(req: IncomingMessage): boolean {
+  if ((req as IncomingMessage & { baoTenant?: unknown }).baoTenant) return true;
   return trustedLoopback(req) && browserEnforcedRequest(req) && sameOrigin(req);
 }
 

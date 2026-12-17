@@ -18,10 +18,8 @@ export interface StoredEntryValue {
   value?: unknown;
 }
 
-let database: DatabaseSync | null = null;
-let databaseHadKvTableAtOpen = false;
-let initialization: Promise<void> | undefined;
-let ready = false;
+const states = new Map<string, { database: DatabaseSync | null; hadKv: boolean; initialization?: Promise<void>; ready: boolean }>();
+function state() { const key = storePath(); let value = states.get(key); if (!value) { value = { database: null, hadKv: false, ready: false }; states.set(key, value); } return value; }
 
 export function storePath(): string {
   const profile = runtimeProfile();
@@ -30,7 +28,8 @@ export function storePath(): string {
 }
 
 function openDatabase(): DatabaseSync {
-  if (database) return database;
+  const current = state();
+  if (current.database) return current.database;
   const path = storePath();
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path);
@@ -39,7 +38,7 @@ function openDatabase(): DatabaseSync {
     const existingKvTable = db.prepare(`
       SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'kv'
     `).get() as { name?: string } | undefined;
-    databaseHadKvTableAtOpen = existingKvTable?.name === 'kv';
+    current.hadKv = existingKvTable?.name === 'kv';
     db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = FULL;
@@ -48,7 +47,7 @@ function openDatabase(): DatabaseSync {
         v TEXT NOT NULL
       );
     `);
-    database = db;
+    current.database = db;
     return db;
   } catch (error) {
     db.close();
@@ -58,30 +57,32 @@ function openDatabase(): DatabaseSync {
 
 /** Readiness only: never opens a database or selects a different backend. */
 export function sqliteStoreReady(): boolean {
-  return ready;
+  return state().ready;
 }
 
 /** All callers share one startup import; failure blocks every storage operation. */
 export function initializeSqliteProjectStore(): Promise<void> {
-  initialization ??= Promise.resolve().then(() => {
+  const current = state();
+  current.initialization ??= Promise.resolve().then(() => {
     const db = openDatabase();
-    ensureJsonImported(db, runtimeProfile(), databaseHadKvTableAtOpen);
+    ensureJsonImported(db, runtimeProfile(), current.hadKv);
     const receipt = readAuthoritativeImportReceipt(db);
     if (!receipt || receipt.phase !== RECEIPT_PHASE) {
       throw new Error('SQLite initialization completed without an authoritative receipt');
     }
-    ready = true;
+    current.ready = true;
   }).catch((error: unknown) => {
-    ready = false;
-    initialization = undefined;
+    current.ready = false;
+    current.initialization = undefined;
     throw error;
   });
-  return initialization;
+  return current.initialization;
 }
 
 function requireDatabase(): DatabaseSync {
-  if (!ready || !database) throw new Error('SQLite project store is not initialized');
-  return database;
+  const current = state();
+  if (!current.ready || !current.database) throw new Error('SQLite project store is not initialized');
+  return current.database;
 }
 
 /**
@@ -100,11 +101,8 @@ export function registerSqliteStoreConnectionCloser(closer: () => void): void {
 
 /** Close every connection and reset process state (verifier/profile isolation). */
 export function resetSqliteStoreForTests(): void {
-  database?.close();
-  database = null;
-  databaseHadKvTableAtOpen = false;
-  initialization = undefined;
-  ready = false;
+  for (const current of states.values()) { current.database?.close(); current.database = null; current.hadKv = false; current.initialization = undefined; current.ready = false; }
+  states.clear();
   for (const close of connectionClosers) close();
 }
 

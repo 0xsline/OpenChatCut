@@ -84,14 +84,17 @@ export function proxyMiddleware(route: ProxyRoute): Middleware {
     }, (upRes) => {
       const status = upRes.statusCode ?? 502;
       if (status >= 400 && route.errorMessage) {
+        const makeErrorMessage = route.errorMessage;
         const chunks: Buffer[] = [];
         upRes.on('data', (chunk) => chunks.push(chunk));
         upRes.on('end', () => {
           const body = Buffer.concat(chunks).toString('utf8').slice(0, 2000);
           console.warn(`[proxy] upstream ${status} for ${target.host}${basePath}${requestPath} · ${body}`);
+          if (!res.headersSent) {
+            res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+            res.end(JSON.stringify({ error: { message: makeErrorMessage(status, req) } }));
+          }
         });
-        res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-        res.end(JSON.stringify({ error: { message: route.errorMessage(status, req) } }));
         return;
       }
       const outHeaders: Record<string, string | string[]> = {};

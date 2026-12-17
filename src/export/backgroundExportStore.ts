@@ -15,6 +15,8 @@ import {
 export interface BackgroundExportJob {
   id: string;
   label: string;
+  /** Human-readable export spec captured at start (tab/codec/resolution/fps), for the creation log. */
+  logDetail: string | null;
   targetPath: string | null;
   createdAt: number;
   updatedAt: number;
@@ -55,6 +57,7 @@ export interface BackgroundExportExecution {
 
 export interface StartBackgroundExport {
   label: string;
+  logDetail?: string | null;
   targetPath: string | null;
   execute(execution: BackgroundExportExecution): Promise<void>;
 }
@@ -190,6 +193,7 @@ export function createExportJobStore(now: () => number = Date.now): ExportJobSto
     const job: BackgroundExportJob = Object.freeze({
       id,
       label: input.label,
+      logDetail: input.logDetail ?? null,
       targetPath: input.targetPath,
       createdAt: startedAt,
       updatedAt: startedAt,

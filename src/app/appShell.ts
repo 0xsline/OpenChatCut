@@ -1,7 +1,7 @@
 import { startUiLocaleSync } from '../i18n/localeSync';
 import { t } from '../i18n/locale';
 import { useCallback, useEffect, useState } from 'react';
-import { applyLiveCaps, applyLiveKeyStatus, applyLiveModels } from '../agent/capabilities';
+import { applyLiveCaps, applyLiveKeyStatus, applyLiveModels, applyLocalVieNeuKeyStatus, applyLocalWanGpMediaKeyStatus } from '../agent/capabilities';
 import { fetchCodexModels, fetchCodexStatus } from '../agent/codex/client';
 import { fetchCopilotModels, fetchCopilotStatus } from '../agent/copilot/client';
 import { fetchClaudeCodeModels, fetchClaudeCodeStatus } from '../agent/claude-code/client';
@@ -19,6 +19,51 @@ import { kvRemoteMode } from '../persist/sharedKv';
 import { projectStoreWriteCredential } from '../persist/projectStoreTransport';
 
 export type AppRoute = { name: 'dashboard' } | { name: 'editor'; id: string };
+
+const LAST_PROJECT_KEY = 'cc.lastProjectId';
+
+export function saveLastProjectId(id: string): void {
+  try {
+    window.localStorage.setItem(LAST_PROJECT_KEY, id);
+  } catch {
+    // Best effort: storage may be unavailable in private mode.
+  }
+}
+
+export function loadLastProjectId(): string | null {
+  try {
+    return window.localStorage.getItem(LAST_PROJECT_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function clearLastProjectId(id?: string): void {
+  try {
+    const current = window.localStorage.getItem(LAST_PROJECT_KEY);
+    if (!id || current === id) {
+      window.localStorage.removeItem(LAST_PROJECT_KEY);
+    }
+  } catch {
+    // Best effort.
+  }
+}
+
+// Browser-local secrets (Settings "local-secret" fields) never reach the
+// server keystore, so the /api/keys snapshot always reports them
+// unconfigured. They are merged into the live capability state only from the
+// Settings save path — which a plain page reload never re-runs — so without
+// this re-merge at load the agent wrongly believes e.g. VieNeu TTS is
+// unavailable even though the user already entered its key.
+// NOTE: VIENEU_TTS_API_KEY and BAO_WANGP_MEDIA_API_KEY now use server keystore
+// (secret kind) and sync across devices. No local-secret re-merge needed.
+function hasLocalSecret(name: string): boolean {
+  try {
+    return Boolean(window.localStorage.getItem('cc.local-secret.' + name)?.trim());
+  } catch {
+    return false;
+  }
+}
 
 interface LiveAgentStatus {
   readonly caps?: Record<string, boolean>;
@@ -46,6 +91,10 @@ function parseHash(): AppRoute {
 }
 
 export function navigateTo(hash: string): void {
+  const match = hash.match(/^#\/editor\/(.+)$/);
+  if (match) {
+    saveLastProjectId(match[1]);
+  }
   window.location.hash = hash;
 }
 
@@ -106,6 +155,8 @@ export async function syncAgentBackends(isActive: () => boolean): Promise<void> 
     const { caps, keys, models } = keyResult.value;
     if (caps) applyLiveCaps(caps);
     if (keys) applyLiveKeyStatus(keys);
+    // VieNeu and WanGP keys now use server keystore (synced across devices).
+    // No local-secret re-merge needed.
     if (models) {
       applyLiveModels(models);
       applyAgentModelStatus(keys ?? {}, models);
@@ -145,11 +196,24 @@ export async function syncAgentBackends(isActive: () => boolean): Promise<void> 
 }
 
 export function useAppRoute(): AppRoute {
-  const [route, setRoute] = useState<AppRoute>(parseHash());
+  const [route, setRoute] = useState<AppRoute>(parseHash);
   useEffect(() => {
     const onHash = () => setRoute(parseHash());
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  // Auto-restore last opened project on initial load when user lands on the
+  // bare URL (no hash). This makes returning to edit.baobaooo.com show the
+  // previous project with its chat history immediately instead of forcing
+  // the user to hunt through the dashboard list every time. Explicit
+  // navigation to dashboard (#/) is respected and does not auto-restore.
+  useEffect(() => {
+    if (window.location.hash === '') {
+      const lastId = loadLastProjectId();
+      if (lastId) {
+        navigateTo(`#/editor/${lastId}`);
+      }
+    }
   }, []);
   return route;
 }

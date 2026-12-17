@@ -49,7 +49,7 @@ async function sendFile(req: IncomingMessage, res: ServerResponse, file: string)
  *  not required — media elements (video/img) send none. */
 export function uploadsMiddleware(): Middleware {
   return async (req, res, next) => {
-    if (!editorCredentialAuthorized(req, false)) {
+    if (!(req as IncomingMessage & { baoTenant?: unknown }).baoTenant && !editorCredentialAuthorized(req, false)) {
       res.statusCode = 403;
       res.end('local editor request required');
       return;

@@ -7,10 +7,10 @@ import {
   scaleTimelineZoom,
 } from '../../editor/timelineZoom';
 import {
-  HEADER_W,
   MIN_TIME_ZOOM,
   PX_PER_FRAME,
   RULER_LABEL_MIN_PX,
+  timelineHeaderWidthForClientWidth,
 } from './timelineUtil';
 
 const TIME_LIMITS = { min: MIN_TIME_ZOOM, max: 6 };
@@ -35,7 +35,7 @@ interface ZoomViewState {
 
 function fittedZoom(element: HTMLDivElement, totalFrames: number, fps: number): number {
   return fitTimelineZoom(
-    element.clientWidth, HEADER_W, TIMELINE_FIT_PADDING, totalFrames, PX_PER_FRAME, TIME_LIMITS,
+    element.clientWidth, timelineHeaderWidthForClientWidth(element.clientWidth), TIMELINE_FIT_PADDING, totalFrames, PX_PER_FRAME, TIME_LIMITS,
   ) ?? defaultTimelineZoom(fps, PX_PER_FRAME, RULER_LABEL_MIN_PX, TIME_LIMITS);
 }
 
@@ -58,7 +58,7 @@ function useTimelineWheelZoom(
         if (next === oldZoom) return;
         const pointerX = event.clientX - element.getBoundingClientRect().left;
         const nextScroll = anchoredTimelineScrollLeft(
-          element.scrollLeft, pointerX, HEADER_W, PX_PER_FRAME * oldZoom, PX_PER_FRAME * next,
+          element.scrollLeft, pointerX, timelineHeaderWidthForClientWidth(element.clientWidth), PX_PER_FRAME * oldZoom, PX_PER_FRAME * next,
         );
         setZoom(next);
         requestAnimationFrame(() => { element.scrollLeft = nextScroll; });

@@ -105,6 +105,113 @@ export function expectedVideoResultCount(input: Pick<ValidVideoRequest, 'model' 
   return (input.model === 'seedance2' || input.model === 'byteplus') && input.returnLastFrame ? 2 : 1;
 }
 
+export interface VideoKeySnapshot {
+  'bao-wan2gp'?: string;
+  seedance2?: string;
+  byteplus?: string;
+  ofox?: string;
+  kling?: string;
+  hailuo?: string;
+  'grok-imagine-video'?: string;
+}
+
+const VIDEO_DURATION_RANGES: Partial<Record<string, [number, number]>> = {
+  'bao-wan2gp': [1, 40],
+  seedance2: [2, 15],
+  byteplus: [2, 15],
+  ofox: [2, 30],
+  kling: [3, 15],
+  'grok-imagine-video': [1, 15],
+};
+
+const BAO_UNSUPPORTED_FIELDS = [
+  'mode', 'shotType', 'multiPrompts', 'refVideoMode', 'promptOptimizer', 'fastPretreatment',
+  'generateAudio', 'seed', 'cameraFixed', 'watermark', 'returnLastFrame', 'executionExpiresAfter',
+  'priority', 'firstFrame', 'lastFrame', 'firstFramePath', 'lastFramePath',
+  'refVideos', 'refAudios', 'refVideoPaths', 'refAudioPaths', 'generationReferences', 'sourceRevisions',
+];
+
+/**
+ * Deterministic safety net before validateVideoRequest: route an omitted or
+ * unconfigured model to a configured provider (preferred vendor first, then
+ * Bao Wan2GP), strip fields the target provider rejects, and clamp
+ * durationSeconds into the provider's range instead of failing the whole
+ * submission. Returns human-readable notes for logging; mutates `raw`.
+ */
+export function normalizeVideoGenerationRequest(
+  raw: Record<string, unknown>,
+  keys: VideoKeySnapshot,
+  preferred?: string,
+): string[] {
+  const notes: string[] = [];
+  const configured = (model: string): boolean => Boolean(keys[model as keyof VideoKeySnapshot]);
+  const requested = typeof raw.model === 'string' && raw.model.trim() ? raw.model.trim() : undefined;
+  let model = requested;
+  // Explicit fal choices keep their own key check downstream.
+  if (model !== 'fal' && (!model || !configured(model))) {
+    const order = ['bao-wan2gp', 'ofox', 'seedance2', 'byteplus', 'kling', 'hailuo', 'grok-imagine-video'];
+    const target = (preferred && configured(preferred) ? preferred : undefined)
+      ?? order.find((candidate) => configured(candidate));
+    if (target && target !== model) {
+      notes.push(`rerouted video model ${model ?? '(omitted)'} -> ${target} (requested provider not configured)`);
+      raw.model = target;
+      model = target;
+      if (target === 'bao-wan2gp') {
+        for (const field of BAO_UNSUPPORTED_FIELDS) {
+          if (field in raw) { delete raw[field]; notes.push(`dropped ${field} (unsupported by bao-wan2gp)`); }
+        }
+        const modelType = typeof raw.model_type === 'string' ? raw.model_type : '';
+        const isMsr = modelType.includes('msr');
+        if (!isMsr) {
+          for (const field of ['refImages', 'refImagePaths']) {
+            const value = raw[field];
+            if (Array.isArray(value) ? value.length > 0 : field in raw) {
+              delete raw[field];
+              notes.push(`dropped ${field} (bao-wan2gp is text-to-video unless model_type is an MSR model)`);
+            }
+          }
+        }
+        if (raw.ratio !== undefined && raw.ratio !== '16:9') {
+          notes.push(`ratio ${String(raw.ratio)} -> 16:9 (bao-wan2gp supports 16:9 only)`);
+          raw.ratio = '16:9';
+        }
+        if (raw.resolution !== undefined && raw.resolution !== '720p' && raw.resolution !== '1080p' && raw.resolution !== '1280x704' && raw.resolution !== '1920x1088') {
+          notes.push(`resolution ${String(raw.resolution)} -> 720p (bao-wan2gp supports 720p/1080p)`);
+          raw.resolution = '720p';
+        }
+      }
+    }
+  }
+  if (model && !raw.multiPrompts) {
+    const parseDuration = (): number | undefined => {
+      const value = raw.durationSeconds;
+      if (value === undefined || value === null || value === '') return undefined;
+      const parsed = typeof value === 'number' ? value : Number(String(value).trim().replace(/s$/i, ''));
+      return Number.isFinite(parsed) ? parsed : undefined;
+    };
+    const parsed = parseDuration();
+    if (parsed !== undefined) {
+      if (model === 'hailuo') {
+        const clamped = raw.resolution === '1080p' ? 6 : (parsed > 6 ? 10 : 6);
+        if (clamped !== parsed) {
+          notes.push(`durationSeconds ${parsed} -> ${clamped} (hailuo supports 6 or 10s)`);
+          raw.durationSeconds = clamped;
+        }
+      } else {
+        const range = VIDEO_DURATION_RANGES[model];
+        if (range) {
+          const clamped = Math.min(range[1], Math.max(range[0], Math.round(parsed)));
+          if (clamped !== parsed) {
+            notes.push(`durationSeconds ${parsed} -> ${clamped} (${model} limit ${range[0]}-${range[1]}s)`);
+            raw.durationSeconds = clamped;
+          }
+        }
+      }
+    }
+  }
+  return notes;
+}
+
 export function seedanceRequestBody(
   input: ValidVideoRequest,
   model: string,
@@ -414,35 +521,55 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
       server.middlewares.use('/generate/video-estimate', async (req, res) => {
         if (req.method !== 'POST') { sendJson(res, 405, { error: 'method not allowed — use POST' }); return; }
         try {
-          const raw = await readJson(req);
-          const input = validateVideoRequest(raw);
-          if (input.model !== 'bao-wan2gp') throw new Error('Estimate route only supports Bao WanGP video');
-          if (!options.baoWan2gpApiKey) throw new Error('Bao WanGP API key is not configured');
+          const raw = await readJson(req) as VideoRequest & { baoWan2gpApiKey?: string };
+          const prompt = String(raw.prompt ?? '').trim();
+          if (!prompt || prompt.length > 12000) throw new Error('Prompt is required and must be at most 12,000 characters');
+          const suppliedKey = typeof raw.baoWan2gpApiKey === 'string' && /^bao_wgp_[a-f0-9]{64}$/i.test(raw.baoWan2gpApiKey.trim())
+            ? raw.baoWan2gpApiKey.trim() : '';
+          const apiKey = suppliedKey || options.baoWan2gpApiKey;
+          if (!apiKey) throw new Error('Bao Wan2GP API is not configured');
           const base = new URL(options.baoWan2gpBaseUrl || 'https://taovideoai-api.bao-trangia012.workers.dev');
-          if (base.protocol !== 'https:' || base.hostname !== 'taovideoai-api.bao-trangia012.workers.dev') throw new Error('WanGP API base must use the official Bao API host over HTTPS');
-          const modelType = String(input.settings?.model_type || input.model_type || input.modelType || options.baoWan2gpModelType || 'ltx2_25_22B_distilled');
-          const videoLength = Math.max(17, Math.round((input.durationSeconds * 24 - 1) / 8) * 8 + 1);
-          const resolutionValue = String(input.resolution || '1280x704');
-          if (!['720p', '1080p', '1280x704', '1920x1088'].includes(resolutionValue)) throw new Error('LTX-2.5 supports up to 1920×1088 (1080p), not 2K/4K.');
-          const workerResolution = resolutionValue === '1080p' ? '1920x1088' : resolutionValue === '720p' ? '1280x704' : resolutionValue;
-          const settings: Record<string, unknown> = { ...(input.settings ?? {}), resolution: workerResolution, video_length: videoLength };
-          if (modelType.endsWith('_msr') && input.refImagePaths.length) {
-            settings.image_refs = await Promise.all(input.refImagePaths.map(mediaDataUrl));
-            settings.video_prompt_type = input.settings?.video_prompt_type === 'KI' ? 'KI' : 'I';
-          } else {
-            if (input.firstFramePath) settings.image_start = await mediaDataUrl(input.firstFramePath);
-            if (input.lastFramePath) settings.image_end = await mediaDataUrl(input.lastFramePath);
+          if (base.protocol !== 'https:' || base.hostname !== 'taovideoai-api.bao-trangia012.workers.dev') {
+            throw new Error('Bao Wan2GP API base must use the official Bao Studio API host over HTTPS');
           }
-          const response = await fetchWithProxy(`${base.origin}/v1/estimate`, {
+          // Parse optional params from request
+          const reqModelType = typeof raw.model_type === 'string' ? raw.model_type : 'ltx2_25_22B_distilled';
+          const reqResolution = typeof raw.resolution === 'string' ? raw.resolution : '720p';
+          const reqDurationSec = typeof raw.durationSeconds === 'number' ? raw.durationSeconds : (typeof raw.duration_seconds === 'number' ? raw.duration_seconds : 8);
+          // WanGP LTX-2.5 uses 24 fps and frame counts 8n+1 (minimum 17).
+          const videoLength = Math.max(17, Math.round((reqDurationSec * 24 - 1) / 8) * 8 + 1);
+          const workerResolution = reqResolution === '1080p' || reqResolution === '1920x1088' ? '1920x1088' : '1280x704';
+          if (!['720p', '1080p', '1280x704', '1920x1088'].includes(reqResolution)) throw new Error('WanGP LTX-2.5 supports 1280x704 or 1920x1088 only');
+
+          const quoteResponse = await fetchWithProxy(`${base.origin}/v1/estimate`, {
             method: 'POST',
-            headers: { Authorization: `Bearer ${options.baoWan2gpApiKey}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'OpenChatCut/0.2.17' },
-            body: JSON.stringify({ model_type: modelType, prompt: input.prompt, settings }),
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              'User-Agent': 'OpenChatCut/0.2.17',
+            },
+            body: JSON.stringify({
+              model_type: reqModelType,
+              prompt,
+              settings: { resolution: workerResolution, video_length: videoLength },
+            }),
             signal: AbortSignal.timeout(30_000),
           });
-          if (!response.ok) throw new Error(await providerError(response));
-          const quote = await response.json() as Record<string, unknown>;
-          if (typeof quote.price_usd !== 'number' || !Number.isFinite(quote.price_usd)) throw new Error('WanGP estimate did not return price_usd');
-          sendJson(res, 200, { ok: true, model_type: modelType, resolution: workerResolution, video_length: videoLength, duration_seconds: input.durationSeconds, price_usd: quote.price_usd, pricing_version: quote.pricing_version });
+          if (!quoteResponse.ok) throw new Error(await providerError(quoteResponse));
+          const quote = await quoteResponse.json() as Record<string, unknown>;
+          if (typeof quote.price_usd !== 'number' || !Number.isFinite(quote.price_usd)) {
+            throw new Error('WanGP estimate response did not contain a valid price_usd');
+          }
+          sendJson(res, 200, {
+            ok: true,
+            model_type: reqModelType,
+            resolution: workerResolution,
+            video_length: videoLength,
+            duration_seconds: reqDurationSec,
+            price_usd: quote.price_usd,
+            pricing_version: quote.pricing_version,
+          });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           server.config.logger.error(`[generate:video-estimate] ${message}`);
@@ -453,7 +580,28 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
         if (req.method !== 'POST') { sendJson(res, 405, { error: 'method not allowed — use POST' }); return; }
         try {
           const raw = await readJson(req);
+          // Bao Wan2GP video spends the customer's own WanGP key when the
+          // browser sends one (same local-secret key as image/music). Validate
+          // it and strip it before anything persists the job params. Without
+          // one, getKey() resolves the tenant keystore per request.
+          const rawRecord = raw as unknown as Record<string, unknown>;
+          const customerKeyRaw = typeof rawRecord.baoWan2gpApiKey === 'string' ? rawRecord.baoWan2gpApiKey.trim() : '';
+          const customerWanKey = /^bao_wgp_[a-f0-9]{64}$/i.test(customerKeyRaw) ? customerKeyRaw : '';
+          delete rawRecord.baoWan2gpApiKey;
+          const effectiveOptions = customerWanKey ? { ...options, baoWan2gpApiKey: customerWanKey } : options;
           if (raw.model === 'fal' && !raw.falModel) raw.falModel = getKey('FAL_VIDEO_MODEL').trim() || undefined;
+          const normalizeNotes = normalizeVideoGenerationRequest(rawRecord, {
+            'bao-wan2gp': effectiveOptions.baoWan2gpApiKey,
+            seedance2: effectiveOptions.seedanceApiKey,
+            byteplus: effectiveOptions.byteplusApiKey,
+            ofox: effectiveOptions.ofoxApiKey,
+            kling: effectiveOptions.klingApiKey,
+            hailuo: effectiveOptions.minimaxApiKey,
+            'grok-imagine-video': effectiveOptions.xaiApiKey,
+          }, getKey('PREFERRED_VIDEO_VENDOR').trim() || undefined);
+          if (normalizeNotes.length) {
+            server.config.logger.warn(`[generate:video] ${normalizeNotes.join('; ')}`);
+          }
           const input = validateVideoRequest(await materializeVideoReferences(raw));
           // Persist the resolved choice so settings changes cannot redirect a retry.
           if (input.model === 'fal') raw.falModel = input.falModel;
@@ -465,7 +613,7 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
               operationId,
               name,
               input,
-              options,
+              effectiveOptions,
               registerDownload,
               registerProviderTask,
             ),

@@ -4372,29 +4372,6 @@
         "required": [
           "receipt",
           "assetType"
-        ],
-        "allOf": [
-          {
-            "if": {
-              "properties": {
-                "assetType": {
-                  "enum": [
-                    "audio",
-                    "gif",
-                    "video"
-                  ]
-                }
-              },
-              "required": [
-                "assetType"
-              ]
-            },
-            "then": {
-              "required": [
-                "durationInSeconds"
-              ]
-            }
-          }
         ]
       }
     },

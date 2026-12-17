@@ -37,7 +37,7 @@ import {
 import { isTimelineDragOverChat } from './timelineChatDrop';
 import {
   HEADER_W, MAX_ROW, MIN_ROW, RULER_H, TRACK_ROW, buildTimelineIndexes,
-  rulerMajorSeconds, rulerMinorCount, timelineFrameWindow, timelinePinnedItemIds,
+  rulerMajorSeconds, rulerMinorCount, timelineFrameWindow, timelineHeaderWidthForClientWidth, timelinePinnedItemIds,
   type EditMode,
 } from './timelineUtil';
 import {
@@ -67,6 +67,10 @@ export function useTimelineController({
   );
   const innerRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = useState({ scrollLeft: 0, clientWidth: 0 });
+  const headerWidth = timelineHeaderWidthForClientWidth(
+    viewport.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 0),
+  );
   const seekGestureRef = useRef<{
     pointerId: number;
     button: number;
@@ -123,7 +127,7 @@ export function useTimelineController({
     playheadRef, playheadLineRef, toolbarTimecodeRef, rulerTimecodeRef,
     paintPlayhead, setTimecodePreviewFrame, playing,
   } =
-    usePlayheadPaint({ playerRef, projectId, timelineId, fps: state.fps, total, px, getAudibleItem });
+    usePlayheadPaint({ playerRef, projectId, timelineId, fps: state.fps, total, px, headerWidth, getAudibleItem });
   // editing mode (Selection V / Blade B / Trim N / Pen P). selection =
   // drag/move; blade = click a clip to cut it there; trim = edge-trim ripples
   // following clips; pen = draw opacity keyframes on the selected clip.
@@ -203,10 +207,9 @@ export function useTimelineController({
     for (const reference of references) emitSelectionRef(reference);
     requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-cc-chat-composer]')?.focus());
   };
-  const [viewport, setViewport] = useState({ scrollLeft: 0, clientWidth: 0 });
   // content is at least as wide as the panel, so track rows/ruler never stop
   // short of the right edge when the project is short or zoomed out.
-  const innerW = Math.max(HEADER_W + total * px + 240, viewport.clientWidth);
+  const innerW = Math.max(headerWidth + total * px + 240, viewport.clientWidth);
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -229,14 +232,17 @@ export function useTimelineController({
     };
   }, []);
   const visibleWindow = useMemo(
-    () => timelineFrameWindow(viewport.scrollLeft, viewport.clientWidth, px),
-    [px, viewport.clientWidth, viewport.scrollLeft],
+    () => timelineFrameWindow(viewport.scrollLeft, viewport.clientWidth, px, undefined, headerWidth),
+    [headerWidth, px, viewport.clientWidth, viewport.scrollLeft],
   );
 
   // equal-height tracks; scale via Alt+wheel. (collapse UI removed — always full row)
   // Duck role is set via agent edit_track / track menu — not permanent track-header widgets.
+  const compactHeader = headerWidth < HEADER_W;
   const rowHeightOf = (_id: TrackId) => {
-    return Math.max(MIN_ROW, Math.min(MAX_ROW * trackScale, TRACK_ROW * trackScale));
+    const baseRow = compactHeader ? MAX_ROW : TRACK_ROW;
+    const scaled = Math.max(MIN_ROW, Math.min(MAX_ROW * trackScale, baseRow * trackScale));
+    return compactHeader ? Math.max(64, scaled) : scaled;
   };
   const tracksHeight = trackIds.reduce((sum, id) => sum + rowHeightOf(id), 0);
   const majorSec = rulerMajorSeconds(px, state.fps);
@@ -244,12 +250,12 @@ export function useTimelineController({
   const minorDivs = rulerMinorCount(majorSec) + 1; // subdivisions between majors
   const minorFrames = Math.max(1, Math.round(majorFrames / minorDivs));
   const minorTicksPerMajor = Math.max(1, Math.round(majorFrames / minorFrames) - 1);
-  const rulerSpanFrames = Math.max(total, Math.ceil((innerW - HEADER_W) / Math.max(px, 0.001)));
+  const rulerSpanFrames = Math.max(total, Math.ceil((innerW - headerWidth) / Math.max(px, 0.001)));
 
   const frameFromClientX = (clientX: number): number => {
     const r = innerRef.current?.getBoundingClientRect();
     if (!r) return 0;
-    return Math.max(0, Math.round((clientX - r.left - HEADER_W) / px));
+    return Math.max(0, Math.round((clientX - r.left - headerWidth) / px));
   };
   const trackFromClientY = (clientY: number): TrackId => {
     const r = innerRef.current?.getBoundingClientRect();
@@ -353,7 +359,7 @@ export function useTimelineController({
     if (!rect) return null;
     return timelineSeekFrameAtClientX(clientX, {
       contentLeft: rect.left,
-      headerWidth: HEADER_W,
+      headerWidth,
       pixelsPerFrame: px,
       totalFrames: total,
     });
@@ -462,7 +468,7 @@ export function useTimelineController({
     t, locale, total, empty, trackIds, indexes, innerRef, scrollRef,
     relinkInputRef, trackInsertInputRef, seekGestureRef,
     hoverPreviewFrame, captionSelectionMovePreview, setCaptionSelectionMovePreview,
-    commitTimelineSelectionMove, zoom, setZoom, px, trackScale, metaOf,
+    commitTimelineSelectionMove, zoom, setZoom, px, trackScale, headerWidth, metaOf,
     playheadRef, playheadLineRef, toolbarTimecodeRef, rulerTimecodeRef,
     paintPlayhead, playing, editMode, placeMode, setPlaceMode, snapping,
     captionsVisible, captionMenu, setCaptionMenu, trackMenu, setTrackMenu, transitionMenu, setTransitionMenu,

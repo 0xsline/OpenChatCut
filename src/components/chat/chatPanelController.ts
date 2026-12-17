@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type Dispatch,
@@ -32,6 +33,7 @@ import { createChatAttachmentImporter, type ChatMediaImporter } from './chatAtta
 import type { ChatMode, RefItem } from './ChatComposer';
 import { editorDragReferences } from './editorDragReference';
 import { readProjectAssetDocuments } from '../../media/projectFile';
+import { VIDEO_STYLES } from '../../library/videoStyleCatalog';
 import {
   cancelChatAttachmentImportByReference,
   createChatAttachmentLifecycleState,
@@ -52,6 +54,11 @@ import {
 export type { ChatScrollController } from './useChatScrollController';
 
 const MESSAGE_WINDOW_SIZE = 40;
+/** Hard cap on mounted messages in a live session. New messages append at the
+ *  bottom without unmounting the top of the window (that unmount is what made
+ *  the reading position jump when the agent streamed); the start only slides
+ *  down past this cap, with scroll anchoring compensation. */
+const MESSAGE_WINDOW_CAP = 300;
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 type StateSetter<T> = Dispatch<SetStateAction<T>>;
 interface MutableValue<T> { current: T }
@@ -68,6 +75,8 @@ export interface ChatPanelProps {
   onImportMedia: ChatMediaImporter;
   /** Open the settings dialog, optionally on a specific vendor page (capability-gap banner, missing-pack button). */
   onOpenSettings?: (route?: string) => void;
+  /** Insert a freshly generated style video (server MP4 URL) into the pool + timeline. */
+  onGeneratedVideo?: (src: string, name: string) => Promise<void> | void;
 }
 
 export interface ChatComposerController {
@@ -93,8 +102,8 @@ export interface ChatComposerController {
   setSelecting: StateSetter<boolean>;
   pasteError: string | null;
   setPasteError: StateSetter<string | null>;
-  visibleMessageCount: number;
-  setVisibleMessageCount: StateSetter<number>;
+  windowStart: number;
+  setWindowStart: StateSetter<number>;
   taRef: MutableValue<HTMLTextAreaElement | null>;
 }
 
@@ -145,7 +154,7 @@ function useComposerState(projectId: string): ChatComposerController {
   const attachmentLifecycleRef = useRef(attachmentLifecycle);
   const [selecting, setSelecting] = useState(false);
   const [pasteError, setPasteError] = useState<string | null>(null);
-  const [visibleMessageCount, setVisibleMessageCount] = useState(MESSAGE_WINDOW_SIZE);
+  const [windowStart, setWindowStart] = useState(0);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const commitSelectedRefs = useCallback((references: RefItem[]) => {
     selectedRefsRef.current = references;
@@ -165,7 +174,7 @@ function useComposerState(projectId: string): ChatComposerController {
     selectedRefs, selectedRefsRef, commitSelectedRefs, attachmentLifecycle,
     attachmentLifecycleRef, commitAttachmentLifecycle, invalidateAttachmentDraft,
     pendingAttachmentCount: pendingChatAttachmentCount(attachmentLifecycle), selecting,
-    setSelecting, pasteError, setPasteError, visibleMessageCount, setVisibleMessageCount, taRef,
+    setSelecting, pasteError, setPasteError, windowStart, setWindowStart, taRef,
   };
 }
 
@@ -176,7 +185,7 @@ function useComposerProject(composer: ChatComposerController, projectId: string)
     setMode,
     commitSelectedRefs,
     setPasteError,
-    setVisibleMessageCount,
+    setWindowStart,
     input,
     mode,
     autoApply,
@@ -187,7 +196,7 @@ function useComposerProject(composer: ChatComposerController, projectId: string)
     setMode(loadChatMode(projectId));
     commitSelectedRefs([]);
     setPasteError(null);
-    setVisibleMessageCount(MESSAGE_WINDOW_SIZE);
+    setWindowStart(0);
   }, [
     commitSelectedRefs,
     invalidateAttachmentDraft,
@@ -195,7 +204,7 @@ function useComposerProject(composer: ChatComposerController, projectId: string)
     setInput,
     setMode,
     setPasteError,
-    setVisibleMessageCount,
+    setWindowStart,
   ]);
   useEffect(() => {
     const id = window.setTimeout(() => saveComposerDraft(projectId, input), 350);
@@ -249,14 +258,29 @@ function useMessageActions(
     const references = composer.selectedRefsRef.current;
     composer.invalidateAttachmentDraft();
     const tokens = references.map((reference) => refPromptToken(reference)).join(' ');
-    const workflowRaw = window.localStorage.getItem('bao.openmontage.selection');
+    const workflowRaw = window.localStorage.getItem(`bao.openmontage.selection:${projectId}`);
+    const visualStyleRaw = window.localStorage.getItem(`bao.video-style.selection:${projectId}`);
     let workflow = null;
     try { workflow = workflowRaw ? JSON.parse(workflowRaw) : null; } catch { workflow = null; }
-    const workflowContext = workflow?.pipeline && workflow?.style
-      ? `\n\n[OpenMontage workflow selection: pipeline=${workflow.pipeline}; visual_style=${workflow.style}. Follow this selected pipeline manifest and style for this request.]`
+    let visualStyle = null;
+    try {
+      const selected = visualStyleRaw ? JSON.parse(visualStyleRaw) : null;
+      visualStyle = VIDEO_STYLES.find((item) => item.id === selected?.visualStyleId) ?? null;
+    } catch { visualStyle = null; }
+    const visualStyleContext = visualStyle
+      ? `\n\n[BAO_VIDEO_STYLE_SELECTION: ${visualStyle.id}]
+Selected visual style: ${visualStyle.name}. Visual direction: ${visualStyle.look}
+Treat this selection as an explicit preset for batch authoring multiple Motion Graphics; do not stop after a representative scene. When the user asks to create a finished video, generate and place all planned scenes on the timeline using create_motion_graphic_from_code and edit_item, then export the active timeline with submit_render_job and track_export. Never use track_progress for local timeline exports. The editor renderer is local and does not require a paid video-generation GPU. This style workflow must not call submit_video, submit_motion_graphic, Wan2GP, any paid/GPU video-generation provider, TTS/music generators, or an OpenMontage pipeline. Choosing a style alone never starts a render or creates a job. Do not say the video is ready until the local render has completed and its MP4 output is verified.`
       : '';
+    const pipelineContext = workflow?.mode === 'pipeline' && workflow?.pipeline && workflow?.style
+      ? `\n\n[OpenMontage workflow selection: pipeline=${workflow.pipeline}; playbook=${workflow.style}. Follow this selected pipeline manifest for this request.]`
+      : '';
+    const workflowContext = visualStyleContext + pipelineContext;
     const ideaText = composer.input.trim();
-    if (workflowContext && ideaText) window.dispatchEvent(new CustomEvent('bao-openmontage-chat-idea', { detail: { text: ideaText } }));
+    if (pipelineContext && ideaText) {
+      window.localStorage.setItem('bao.openmontage.idea', JSON.stringify({ text: ideaText, pipeline: workflow.pipeline, style: workflow.style, createdAt: Date.now() }));
+      window.dispatchEvent(new CustomEvent('bao-openmontage-chat-idea', { detail: { text: ideaText, pipeline: workflow.pipeline, style: workflow.style } }));
+    }
     const baseText = `${composer.input}${workflowContext}`;
     const sendText = references.length
       ? `${baseText}${baseText.endsWith(' ') ? '' : ' '}${tokens}`
@@ -412,7 +436,7 @@ export function useChatPanelController(props: ChatPanelProps): ChatPanelControll
     composer.agentSettings.serverRun,
   );
   const externalProposal = useExternalAgentBridge(props.ctx, props.projectId);
-  const scroll = useChatScrollController();
+  const scroll = useChatScrollController(props.projectId);
   useComposerProject(composer, props.projectId);
   useComposerSeed(composer, props.seed, props.collapsed);
   useChatAutoScroll(scroll, agent.messages, agent.running, agent.proposal);
@@ -421,7 +445,39 @@ export function useChatPanelController(props: ChatPanelProps): ChatPanelControll
   const references = chatReferences(props.ctx);
   const run = useRunPresentation(agent.messages, agent.running);
   const changeLogSlot = useChangeLogSlot();
-  const visibleFrom = Math.max(0, agent.messages.length - composer.visibleMessageCount);
+  const { windowStart, setWindowStart } = composer;
+  const messageCount = agent.messages.length;
+  const windowInitializedForRef = useRef<string | null>(null);
+  const anchorRef = useRef<{ prevHeight: number; prevTop: number } | null>(null);
+  const visibleFrom = windowInitializedForRef.current === props.projectId
+    ? Math.min(windowStart, Math.max(0, messageCount - MESSAGE_WINDOW_SIZE))
+    : Math.max(0, messageCount - MESSAGE_WINDOW_SIZE);
+  // Anchor the initially rendered window (latest messages) once per project.
+  // After that the window start stays put while new messages append at the
+  // bottom, so scrollable height only grows downward and the reading
+  // position never jumps while the agent streams. The start moves up only
+  // when the user asks for earlier messages, or slides down past the safety
+  // cap (with scroll anchoring compensation).
+  useEffect(() => {
+    if (windowInitializedForRef.current === props.projectId || messageCount === 0) return;
+    windowInitializedForRef.current = props.projectId;
+    setWindowStart(Math.max(0, messageCount - MESSAGE_WINDOW_SIZE));
+  }, [messageCount, props.projectId, setWindowStart]);
+  useEffect(() => {
+    if (windowInitializedForRef.current !== props.projectId) return;
+    if (messageCount - visibleFrom <= MESSAGE_WINDOW_CAP) return;
+    const node = scroll.scrollRef.current;
+    if (node) anchorRef.current = { prevHeight: node.scrollHeight, prevTop: node.scrollTop };
+    setWindowStart(messageCount - MESSAGE_WINDOW_CAP);
+  }, [messageCount, props.projectId, scroll, setWindowStart, visibleFrom]);
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current;
+    const node = scroll.scrollRef.current;
+    if (!anchor || !node) return;
+    anchorRef.current = null;
+    const removed = anchor.prevHeight - node.scrollHeight;
+    if (removed > 0) node.scrollTop = Math.max(0, anchor.prevTop - removed);
+  });
   return {
     props,
     t,

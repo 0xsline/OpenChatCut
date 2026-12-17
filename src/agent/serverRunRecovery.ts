@@ -44,6 +44,24 @@ export function shouldRetryPendingServerRunAdmission(
     && (status === 404 || /\bHTTP 404\b/.test(message));
 }
 
+export const SERVER_RUN_UNCERTAIN_ADMISSION_MAX_ATTEMPTS = 10;
+export const SERVER_RUN_UNCERTAIN_ADMISSION_MAX_MS = 180_000;
+
+/**
+ * Budget for the uncertain-admission recovery loop. Without it, a dropped
+ * submission (e.g. mobile network loss mid-POST) retries forever with the
+ * turn stuck on an empty assistant bubble and no error ever surfaced.
+ * Exhaustion surfaces a failure instead, so the user can retry manually.
+ */
+export function uncertainAdmissionExhausted(
+  attempts: number,
+  createdAt: number,
+  now = Date.now(),
+): boolean {
+  if (attempts >= SERVER_RUN_UNCERTAIN_ADMISSION_MAX_ATTEMPTS) return true;
+  return Number.isFinite(createdAt) && now - createdAt >= SERVER_RUN_UNCERTAIN_ADMISSION_MAX_MS;
+}
+
 export class PermanentServerRunRecoveryError extends Error {
   readonly permanent = true;
 }

@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { CallbackListener, PlayerRef } from '@remotion/player';
 import { loadTimelineView, saveTimelineView } from '../../persist/sessionPrefs';
-import { HEADER_W, fmt, fmtClock } from './timelineUtil';
+import { fmt, fmtClock } from './timelineUtil';
 
 export interface AudibleAudioItem {
   /** Timeline start frame of the audio item. */
@@ -24,6 +24,7 @@ interface PlayheadDeps {
   fps: number;
   total: number;
   px: number;
+  headerWidth: number;
   /**
    * Marking mode: returns the audio item audible at the given playhead frame,
    * or null when the playhead should keep following the Player's frame clock.
@@ -102,7 +103,7 @@ export function attachPlayheadMediaSync(
   };
 }
 
-export function usePlayheadPaint({ playerRef, projectId, timelineId, fps, total, px, getAudibleItem }: PlayheadDeps) {
+export function usePlayheadPaint({ playerRef, projectId, timelineId, fps, total, px, headerWidth, getAudibleItem }: PlayheadDeps) {
   const projectIdRef = useRef(projectId);
   projectIdRef.current = projectId;
   const timelineIdRef = useRef(timelineId);
@@ -118,6 +119,8 @@ export function usePlayheadPaint({ playerRef, projectId, timelineId, fps, total,
   const restoredForRef = useRef<string | null>(null);
   const pxRef = useRef(px);
   pxRef.current = px;
+  const headerWidthRef = useRef(headerWidth);
+  headerWidthRef.current = headerWidth;
   const playheadRef = useRef(0);
   const playheadLineRef = useRef<HTMLDivElement | null>(null);
   const toolbarTimecodeRef = useRef<HTMLSpanElement | null>(null);
@@ -137,7 +140,7 @@ export function usePlayheadPaint({ playerRef, projectId, timelineId, fps, total,
   const paintPlayhead = (frame: number, forceTc = false) => {
     const current = Math.max(0, frame);
     playheadRef.current = current;
-    const x = HEADER_W + current * pxRef.current;
+    const x = headerWidthRef.current + current * pxRef.current;
     if (playheadLineRef.current) {
       playheadLineRef.current.style.transform = `translate3d(${x}px,0,0)`;
     }

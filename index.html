@@ -4,8 +4,23 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/openchatcut-icon.png" />
     <meta name="color-scheme" content="dark" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
     <title>OpenChatCut</title>
+    <script>
+      // After a deploy, a stale tab may request a chunk that no longer exists.
+      // Reload once (30s guard against loops) to pick up the current build
+      // instead of showing "Importing a module script failed".
+      window.addEventListener('vite:preloadError', function (e) {
+        e.preventDefault();
+        var KEY = 'cc-chunk-reload-at';
+        var last = 0;
+        try { last = parseInt(sessionStorage.getItem(KEY) || '0', 10) || 0; } catch (err) {}
+        if (Date.now() - last > 30000) {
+          try { sessionStorage.setItem(KEY, String(Date.now())); } catch (err) {}
+          window.location.reload();
+        }
+      });
+    </script>
   </head>
   <body>
     <div id="root"></div>

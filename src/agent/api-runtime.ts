@@ -127,6 +127,33 @@ interface PreparedApiRound extends PreparedApiMessages {
   readonly cacheTtlMs?: number;
 }
 
+function latestUserText(messages: readonly { role: string; content: unknown }[]): string {
+  const user = [...messages].reverse().find((message) => message.role === 'user');
+  const content = user?.content;
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content.map((part) => part && typeof part === 'object' && 'text' in part
+      ? String((part as { text?: unknown }).text ?? '') : '').join(' ');
+  }
+  return '';
+}
+
+function localizedProviderError(error: unknown, choice: AgentModelChoice, messages: readonly { role: string; content: unknown }[]): string {
+  const message = errorMessage(error).trim();
+  const shaped = error as { status?: unknown; statusCode?: unknown } | null;
+  const status = Number(shaped?.statusCode ?? shaped?.status);
+  const prompt = latestUserText(messages);
+  const vietnamese = /[ăâđêôơưĂÂĐÊÔƠƯà-ỹÀ-Ỹ]/.test(prompt);
+  if (choice.provider !== 'openrouter' || !vietnamese) return message;
+  if (status === 402 || /insufficient credits|quota exceeded|额度不足/.test(message.toLowerCase())) {
+    return 'OpenRouter báo tài khoản chưa đủ số dư/credit (HTTP 402). Nếu muốn dùng miễn phí, hãy chọn model có nhãn Free trong danh sách model ở thanh chat.';
+  }
+  if (status === 429 || /rate.?limit|too many requests|temporarily rate-limited|请求过于频繁|fleet_capacity_exhausted/i.test(message)) {
+    return 'OpenRouter đang giới hạn tần suất hoặc model miễn phí đang hết năng lực tạm thời (HTTP 429), không nhất thiết là hết số dư. Hãy chờ một lúc hoặc chọn model khác trong danh sách ở thanh chat.';
+  }
+  return message;
+}
+
 class ApiAgentRunner {
   private conv: ModelMessage[];
   private activation: ToolActivation;
@@ -240,7 +267,7 @@ class ApiAgentRunner {
     }
     this.toolFailures.clear();
     output.flush();
-    this.input.onEvent({ type: 'error', message: errorMessage(error).trim() });
+    this.input.onEvent({ type: 'error', message: localizedProviderError(error, this.input.choice, this.input.messages) });
     return this.conv;
   }
 

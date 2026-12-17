@@ -16,6 +16,7 @@ import {
   type RuntimeProfile,
 } from './runtime-profile.ts';
 import { resolveMediaReference } from './media-references.ts';
+import { currentTenant } from './bao-tenant-context.ts';
 
 export const DEFAULT_UPLOAD_DIR = join(process.cwd(), 'public', 'media', 'uploads');
 
@@ -61,7 +62,7 @@ export function uploadDir(
   profile: RuntimeProfile = runtimeProfile(),
   configuredMediaDir?: string,
 ): string {
-  if (isIsolatedDevProfile(profile)) return profile.mediaDir;
+  if (currentTenant() || isIsolatedDevProfile(profile)) return profile.mediaDir;
   return expandMediaDir(configuredMediaDir ?? getKey('MEDIA_DIR')) ?? profile.mediaDir;
 }
 
@@ -71,7 +72,7 @@ export function uploadReadDirs(
   configuredMediaDir?: string,
 ): readonly string[] {
   const writable = uploadDir(profile, configuredMediaDir);
-  if (isIsolatedDevProfile(profile) || writable === profile.mediaDir) return [writable];
+  if (currentTenant() || isIsolatedDevProfile(profile) || writable === profile.mediaDir) return [writable];
   return [writable, profile.mediaDir];
 }
 
@@ -166,7 +167,7 @@ async function resolveOrHydrateUploadFileOnce(
     }
   }
 
-  if (!dependencies.cloudAvailable()) return null;
+  if (currentTenant() || !dependencies.cloudAvailable()) return null;
   const directory = dependencies.uploadDirectory();
   await mkdir(directory, { recursive: true });
   signal?.throwIfAborted();

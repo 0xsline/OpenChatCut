@@ -70,7 +70,11 @@ function useKeyStatus(): {
   useEffect(() => {
     let alive = true;
     fetch('/api/keys')
-      .then((r) => r.json() as Promise<KeyStatusResponse>)
+      .then(async (r) => {
+        const d = (await r.json().catch(() => null)) as KeyStatusResponse | null;
+        if (!r.ok || !d || typeof d !== 'object' || !('keys' in d)) throw new Error('keys-unavailable');
+        return d;
+      })
       .then((d) => { if (alive) setStatus(d); })
       .catch(() => { if (alive) setLoadError(t('无法读取配置（dev 服务未就绪？）')); });
     return () => { alive = false; };
@@ -106,7 +110,7 @@ function syncLocalAsrModel(saved: string | undefined): void {
   }
 }
 
-function useSaveKeys(values: Values, fields: readonly SettingsField[], onSaved: (next: KeyStatusResponse | null, localVieNeuConfigured?: boolean) => void): {
+function useSaveKeys(values: Values, fields: readonly SettingsField[], onSaved: (next: KeyStatusResponse | null) => void): {
   save: () => Promise<void>; saving: boolean; msg: string | null; error: string | null;
 } {
   const [saving, setSaving] = useState(false);
@@ -114,27 +118,15 @@ function useSaveKeys(values: Values, fields: readonly SettingsField[], onSaved: 
   const [error, setError] = useState<string | null>(null);
   const save = async (): Promise<void> => {
     const patch = buildPatch(values, fields);
-    const localSecrets = fields.filter((field) => field.kind === 'local-secret' && Object.hasOwn(values, field.name));
-    if (Object.keys(patch).length === 0 && localSecrets.length === 0) { setMsg(t('没有改动')); return; }
+    if (Object.keys(patch).length === 0) { setMsg(t('没有改动')); return; }
     setSaving(true); setError(null); setMsg(null);
     try {
-      let body: Partial<KeyStatusResponse> & { error?: string } = {};
-      if (Object.keys(patch).length) {
-        const res = await fetch('/api/keys', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
-        });
-        body = await res.json().catch(() => ({})) as Partial<KeyStatusResponse> & { error?: string };
-        if (!res.ok) throw new Error(body.error || t('保存失败 ({n})', { n: res.status }));
-      }
-      for (const field of localSecrets) {
-        const value = values[field.name] ?? '';
-        const storageKey = 'cc.local-secret.' + field.name;
-        if (!value.trim()) localStorage.removeItem(storageKey);
-        else localStorage.setItem(storageKey, value.trim());
-      }
-      const next = Object.keys(patch).length ? body as KeyStatusResponse : null;
-      onSaved(next, localSecrets.length ? Boolean(readLocalSecret('VIENEU_TTS_API_KEY')) : undefined);
-      if (localSecrets.some((field) => field.name === 'BAO_WANGP_MEDIA_API_KEY')) applyLocalWanGpMediaKeyStatus(Boolean(readLocalSecret('BAO_WANGP_MEDIA_API_KEY')));
+      const res = await fetch('/api/keys', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
+      });
+      const body = await res.json().catch(() => ({})) as Partial<KeyStatusResponse> & { error?: string };
+      if (!res.ok) throw new Error(body.error || t('保存失败 ({n})', { n: res.status }));
+      onSaved(body as KeyStatusResponse);
       setMsg(body.restartRequired ? t('已保存 · 重启应用后新的工程存储目录才会生效') : savedMessage());
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -219,8 +211,8 @@ function seedSelection(initialVendor?: string): { group: SettingsGroup; vendor: 
 function applySavedToAgent(next: KeyStatusResponse): void {
   applyLiveCaps(next.caps);
   applyLiveKeyStatus(next.keys);
-  applyLocalVieNeuKeyStatus(Boolean(readLocalSecret('VIENEU_TTS_API_KEY')), Boolean(next.caps?.voice));
-  applyLocalWanGpMediaKeyStatus(Boolean(readLocalSecret('BAO_WANGP_MEDIA_API_KEY')));
+  // VieNeu and WanGP keys now use server keystore (synced across devices).
+  // No local-secret re-merge needed.
   if (next.models) applyLiveModels(next.models);
   if (next.models) applyAgentModelStatus(next.keys, next.models);
 }
@@ -285,7 +277,9 @@ export function SettingsDialog({ onClose, initialVendor }: { onClose: () => void
   const refreshStatus = async (): Promise<void> => {
     try {
       const response = await fetch('/api/keys');
-      const next = (await response.json()) as KeyStatusResponse;
+      if (!response.ok) return;
+      const next = (await response.json().catch(() => null)) as KeyStatusResponse | null;
+      if (!next || typeof next !== 'object' || !('keys' in next)) return;
       setStatus(next);
       applySavedToAgent(next);
     } catch {
@@ -299,6 +293,14 @@ export function SettingsDialog({ onClose, initialVendor }: { onClose: () => void
     syncTranscriptionPreferences(status.models);
     syncLocalAsrModel(status.models.LOCAL_ASR_MODEL);
   }, [status]);
+  const autoOpenedProvider = useRef(false);
+  useEffect(() => {
+    if (autoOpenedProvider.current || initialVendor || !status?.models) return;
+    autoOpenedProvider.current = true;
+    const provider = status.models.LLM_PROVIDER?.trim();
+    if (status.keys?.LLM_OPENROUTER_API_KEY?.configured) openPage('llm/openrouter');
+    else if (provider) openPage(`llm/${provider}`);
+  }, [status, initialVendor, openPage]);
   const { save, saving, msg, error } = useSaveKeys(values, page.fields, (next, localVieNeuConfigured) => {
     if (next) setStatus(next);
     // Desktop: the main process owns the zoom factor; re-apply after the
@@ -328,9 +330,9 @@ export function SettingsDialog({ onClose, initialVendor }: { onClose: () => void
       : msg ? { text: msg, color: ON } : null;
 
   return (
-    <div style={overlay} onMouseDown={requestClose}>
-      <div style={panel} onMouseDown={(e) => e.stopPropagation()}>
-        <header style={head}>
+    <div className="cc-settings-overlay" style={overlay} onMouseDown={requestClose}>
+      <div className="cc-settings-panel" style={panel} onMouseDown={(e) => e.stopPropagation()}>
+        <header className="cc-settings-head" style={head}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ color: theme.accent, display: 'inline-flex' }}><Icon name="sliders" size={15} /></span>
             <b style={{ fontSize: 14 }}>{t('设置 · API 密钥')}</b>
@@ -345,12 +347,12 @@ export function SettingsDialog({ onClose, initialVendor }: { onClose: () => void
             <button type="button" onClick={requestClose} title={t('关闭')} style={iconBtn}><Icon name="x" size={15} /></button>
           </div>
         </header>
-        <div style={bodyRow}>
+        <div className="cc-settings-body" style={bodyRow}>
           <CapabilityTree status={status} codexStatus={codexStatus} copilotStatus={copilotStatus}
             claudeCodeStatus={claudeCodeStatus}
             activeGroup={group.key} onSelect={selectGroup} />
           <VendorList group={group} activeVendor={page.key} onSelectVendor={selectVendor} ctx={ctx} />
-          <VendorPane page={page} hint={group.hint} ctx={ctx} />
+          <div className="cc-settings-content"><VendorPane page={page} hint={group.hint} ctx={ctx} /></div>
         </div>
         <FooterBar reveal={reveal} onReveal={setReveal} message={message}
           dirty={dirty} saving={saving} onClose={requestClose} onSave={() => { void save(); }} />
@@ -378,8 +380,8 @@ function CapabilityTree({
       return next;
     });
   return (
-    <nav style={sidebar}>
-      <div style={treeScroll}>
+    <nav className="cc-settings-category" style={sidebar}>
+      <div className="cc-settings-tree" style={treeScroll}>
         {SETTINGS_CATEGORIES.map((cat) => (
           <TreeCategory key={cat.key} category={cat} status={status} codexStatus={codexStatus}
             copilotStatus={copilotStatus} claudeCodeStatus={claudeCodeStatus}
@@ -387,7 +389,7 @@ function CapabilityTree({
             onToggle={() => toggle(cat.key)} onSelect={onSelect} />
         ))}
       </div>
-      <p style={sidebarNote}>
+      <p className="cc-settings-sidebar-note" style={sidebarNote}>
         {t('常规服务密钥保存在应用服务器 .env.local（已 gitignore）；VieNeu 客户 key 只留在此浏览器，生成语音时才发送。')}
       </p>
     </nav>
@@ -447,8 +449,8 @@ function VendorList({ group, activeVendor, onSelectVendor, ctx }: {
   group: SettingsGroup; activeVendor: string; onSelectVendor: (key: string) => void; ctx: FieldCtx;
 }) {
   return (
-    <div style={vendorCol}>
-      {group.route && <div style={routeBox}><FieldRow field={group.route} ctx={ctx} /></div>}
+    <div className="cc-settings-vendors" style={vendorCol}>
+      {group.route && <div className="cc-settings-route" style={routeBox}><FieldRow field={group.route} ctx={ctx} /></div>}
       {group.vendors.map((p) => (
         <VendorRow key={p.key} page={p}
           on={vendorConfigured(ctx.status, p, ctx.codex.status, ctx.copilot.status, ctx.claudeCode.status)}
@@ -464,7 +466,7 @@ function VendorRow({ page, on, active, onSelect }: {
   const t = useT();
   const [hovered, hoverProps] = useHover();
   return (
-    <button type="button" onClick={onSelect} {...hoverProps} style={navRowStyle(active, hovered)}>
+    <button type="button" onClick={onSelect} {...hoverProps} data-configured={on ? 'true' : 'false'} style={navRowStyle(active, hovered)}>
       {page.icon ? <Icon name={page.icon} size={15} /> : <VendorIcon vendor={page.vendor} size={15} />}
       <span style={navLabel}>{t(page.title)}</span>
       <span style={dot(on)} />
@@ -481,15 +483,15 @@ function FooterBar({ reveal, onReveal, message, dirty, saving, onClose, onSave }
   const t = useT();
   const disabled = saving || !dirty;
   return (
-    <footer style={foot}>
+    <footer className="cc-settings-footer" style={foot}>
       <label style={revealLabel}>
         <input type="checkbox" checked={reveal} onChange={(e) => onReveal(e.target.checked)} />
         {t('显示明文')}
       </label>
-      <a href="/fonts/LICENSES.md" target="_blank" rel="noopener noreferrer" style={licenseLink}>
+      <a className="cc-settings-foot-link" href="/fonts/LICENSES.md" target="_blank" rel="noopener noreferrer" style={licenseLink}>
         {t('第三方字体许可')}
       </a>
-      <div style={{ ...footMsg, color: message?.color ?? ON }}>{message?.text ?? ''}</div>
+      <div className="cc-settings-foot-message" style={{ ...footMsg, color: message?.color ?? ON }}>{message?.text ?? ''}</div>
       <button type="button" onClick={onClose} style={btnGhost}>{t('关闭')}</button>
       <button type="button" onClick={onSave} disabled={disabled}
         style={{ ...btnPrimary, opacity: disabled ? 0.5 : 1, cursor: disabled ? 'default' : 'pointer' }}>

@@ -17,6 +17,7 @@ import {
   type ExportJobStore,
 } from '../export/backgroundExportStore';
 import { subscribeAgentExportJobs } from '../export/agentExportTracking';
+import { subscribeExportCreationLog } from '../export/creationLog';
 import { resumePersistedServerExports } from '../export/serverExportOperation';
 import { useEditorPanelLayout, type EditorPanelLayout } from '../hooks/useEditorPanelLayout';
 import { usePersistedState } from '../hooks/usePersistedState';
@@ -74,7 +75,7 @@ export function useEditorWorkspaceDialogs({
   useEffect(() => {
     const openSettings = (event: Event) => {
       const detail = (event as CustomEvent).detail;
-      setSettingsRoute(detail?.section === 'providers' ? 'providers' : undefined);
+      setSettingsRoute(typeof detail?.route === 'string' ? detail.route : undefined);
       setShowSettings(true);
     };
     window.addEventListener('openchatcut:open-settings', openSettings);
@@ -181,6 +182,9 @@ function useExportJobs(
     }),
     [commands, docRef, exportJobs, projectId, t],
   );
+  // Persist a creation-log entry (cost/time/spec) for every finished export
+  // of this project so the Kết quả tab can show the full detail.
+  useEffect(() => subscribeExportCreationLog(exportJobs, projectId), [exportJobs, projectId]);
   return [exportJobs, activeExportJobs];
 }
 

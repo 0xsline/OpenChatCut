@@ -171,6 +171,20 @@ export function settingsPlugin(): Plugin {
           if (req.method === 'POST') {
             const profile = runtimeProfile();
             const patch = await readBody(req);
+            const tenant = (req as IncomingMessage & { baoTenant?: { user_id: number; is_admin: boolean } }).baoTenant;
+            if (tenant && tenant.user_id !== 0 && !tenant.is_admin) {
+              // Customer tenants may save provider keys into their own tenant
+              // keystore only. Storage-root / media-dir / proxy / R2 settings
+              // are shared infrastructure and stay admin-only.
+              const systemOnly = new Set([
+                DATA_DIR_ENV, 'MEDIA_DIR', 'PROXY_URL', 'AGENT_IMPORT_ROOTS',
+                'R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY',
+                'R2_BUCKET', 'R2_ENABLED', 'R2_PRESIGN',
+              ]);
+              for (const name of Object.keys(patch)) {
+                if (systemOnly.has(name)) delete patch[name];
+              }
+            }
             assertProfileSensitiveSettingsPatch(patch, profile);
             // The storage root is not a keystore key (the keystore lives inside
             // it): handle and strip it before setKeys sees the patch.

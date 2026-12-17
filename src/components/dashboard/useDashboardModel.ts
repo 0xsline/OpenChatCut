@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { getAgentModelSnapshot, subscribeAgentModels, type AgentModelSnapshot } from '../../agent/model-selection';
+import { resolveTimelineRenderPlan } from '../../editor/sequenceGraph';
+import { collectExportMediaPlan } from '../../export/exportMediaPlan';
 import { useT } from '../../i18n/locale';
 import { loadProject, loadProjectThumb, saveProjectThumb } from '../../persist/projectStore';
 import type { ProjectMeta } from '../../persist/projectStoreCoordinators';
@@ -65,8 +67,17 @@ export function relativeProjectTime(ms: number, translate: Translate): string {
 
 async function renderProjectPoster(project: ProjectMeta): Promise<string | null> {
   const doc = await loadProject(project.id);
+  if (!doc) return null;
   const timeline = doc?.timelines.find((entry) => entry.id === doc.activeTimelineId) ?? doc?.timelines[0];
   if (!timeline?.items?.length) return null;
+  const renderPlan = resolveTimelineRenderPlan(doc, timeline.id);
+  const reachableTimelines = new Set(renderPlan.timelineIds);
+  const renderProject = {
+    ...doc,
+    activeTimelineId: timeline.id,
+    timelines: doc.timelines.filter((entry) => reachableTimelines.has(entry.id)),
+  };
+  if (collectExportMediaPlan(renderProject).issues.length > 0) return null;
   const posterItem = timeline.items.filter((item) => item.kind !== 'audio')
     .sort((left, right) => right.durationInFrames - left.durationInFrames)[0];
   if (!posterItem) return null;
@@ -74,7 +85,14 @@ async function renderProjectPoster(project: ProjectMeta): Promise<string | null>
   const response = await fetch('/render-still', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ state: timeline, frames: [posterFrame], grid: false }),
+    body: JSON.stringify({
+      state: timeline,
+      project: renderProject,
+      timelineId: timeline.id,
+      frames: [posterFrame],
+      grid: false,
+      purpose: 'project-thumbnail',
+    }),
   });
   if (!response.ok) return null;
   const json = (await response.json()) as { frames?: { base64?: string }[] };

@@ -41,7 +41,7 @@ export interface PruneSemanticResult {
   staleSourceRemoved: boolean;
 }
 
-let connection: DatabaseSync | null = null;
+const connections = new Map<string, DatabaseSync>();
 let extensionFailed = false;
 
 /** Whether server-side semantic vectors are usable right now (lazy init). */
@@ -51,10 +51,10 @@ export function semanticVectorsAvailable(): boolean {
 
 function openConnection(): DatabaseSync | null {
   if (!sqliteStoreReady()) return null;
-  if (connection) return connection;
+  const path = storePath();
+  const cached = connections.get(path); if (cached) return cached;
   if (extensionFailed) return null;
   try {
-    const path = storePath();
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     const db = new DatabaseSync(path, { allowExtension: true });
     db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;');
@@ -64,7 +64,7 @@ function openConnection(): DatabaseSync | null {
       embedding float[${VEC_DIMENSION}], scope_id text, asset_id text, sample_time float,
       source_revision text, scene_id text, scene_start float, scene_end float, model_version text
     )`);
-    connection = db;
+    connections.set(path, db);
     return db;
   } catch {
     // Extension missing / unsupported platform → degrade to browser-side index.
@@ -75,8 +75,8 @@ function openConnection(): DatabaseSync | null {
 
 /** Close the connection (verify isolation / profile switches). */
 export function resetSemanticVectorsForTests(): void {
-  connection?.close();
-  connection = null;
+  for (const db of connections.values()) db.close();
+  connections.clear();
   extensionFailed = false;
 }
 

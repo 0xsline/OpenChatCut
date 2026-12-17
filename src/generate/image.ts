@@ -51,11 +51,9 @@ export async function submitImage(args: SubmitImageArgs, state: TimelineState): 
   if (!name) throw new Error('name is required');
   if (args.model === 'bao-wan2gp') {
     if (args.referenceAssetIds?.length || args.maskAssetId) throw new Error('Bao Wan2GP image generation currently accepts text prompts only.');
-    const apiKey = (localStorage.getItem('cc.local-secret.BAO_WANGP_MEDIA_API_KEY') ?? '').trim();
-    if (!apiKey) throw new Error('Hãy tạo key trong Bao Studio → API của tôi → WanGP, rồi dán vào OpenChatCut → Cài đặt → Ảnh → Bao Wan2GP.');
     const response = await fetch('/generate/bao-wan2gp/image', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ apiKey, modelType: args.wanGpModelType, settings: args.wanGpSettings, prompt, name }),
+      body: JSON.stringify({ modelType: args.wanGpModelType, settings: args.wanGpSettings, prompt, name }),
     });
     const result = await response.json().catch(() => ({})) as ImageResponse & { estimateUsd?: number; modelType?: string };
     if (!response.ok) throw new Error(result.error ?? `WanGP image generation failed (${response.status})`);

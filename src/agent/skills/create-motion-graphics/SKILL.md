@@ -15,6 +15,15 @@ Pass source inline through the asset code tools. Do not stage Motion Graphic cod
 
 ## Core Principles
 
+## Finished Video Export (Required When Requested)
+
+When a user asks for a finished video using a selected visual style, treat that selected style as approval to batch-author the scenes; do not stop after one representative Motion Graphic and do not ask for a second style approval. Read the timeline dimensions and fps, create the complete scene set with `create_motion_graphic_from_code`, pass an explicit duration for every asset, then place and time every scene with `edit_item`. Re-read the timeline and verify that it spans the planned duration before export.
+
+Export the active timeline with `submit_render_job` (`format: "video"`, `codec: "h264"`, `saveToMediaPool: true`). Follow that export only with `track_export` using the returned render ID and `action: "wait"` or `"status"`. `track_progress` is for generation jobs and must never be used to follow a local timeline render. Do not report completion until `track_export` returns completed and the MP4 is verified.
+
+A selected visual style workflow is code-rendered and local. Do not call `submit_video`, `submit_motion_graphic`, paid GPU providers, `submit_voice`, `submit_music`, or OpenMontage for that workflow.
+
+
 - Inspect project state when canvas size, fps, existing visual language, placement, or timeline conflicts are not already known.
 - Identify the required inputs in **Before You Code** before authoring JSX.
 - Create or update Motion Graphic assets through the available inline-code asset workflow; use current tool schemas for exact payload shapes.

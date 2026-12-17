@@ -50,8 +50,11 @@ export function llmErrorMessage(status: number, req?: IncomingMessage): string {
   if (status === 401 || status === 403) {
     return `${label} 认证失败。请在“设置 → Agent 模型”中检查 API Key。`;
   }
-  if (status === 402 || status === 429) {
-    return `${label} 额度不足或请求过于频繁。请检查账户额度，稍后重试。`;
+  if (status === 402) {
+    return `${label} 账户余额或额度不足（HTTP 402）。免费模型通常不需要充值；也可以在本次对话的模型列表中切换到免费模型。`;
+  }
+  if (status === 429) {
+    return `${label} 当前模型或上游服务正在限流（HTTP 429），不一定是账户余额不足。请稍后重试，或在本次对话的模型列表中换一个模型。`;
   }
   if (status === 404) {
     return `${label} 的接口或模型不存在。请检查 Base URL 和模型名称。`;

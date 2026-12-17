@@ -202,7 +202,7 @@ async function handleEntryMutation(
   res: ServerResponse,
   operations: ProjectStoreHttpOperations,
 ): Promise<boolean> {
-  if (req.method === 'PUT' && req.url === '/entry') {
+  if ((req.method === 'PUT' || req.method === 'POST') && req.url === '/entry') {
     const body = await readBody(req);
     if (!isProjectStoreKey(body.key) || !Object.hasOwn(body, 'value')) throw new Error('invalid entry');
     if (isProjectDocumentKey(body.key)) {

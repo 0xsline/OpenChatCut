@@ -143,13 +143,12 @@ export function musicGenerationPlugin(options: MusicOptions): Plugin {
         try {
           const raw = await readJson(req);
           if (raw.provider === 'bao-wan2gp') {
-            const wanRaw = raw as unknown as Record<string, unknown>;
             const result = await generateWanGpMusic({
-              apiKey: wanRaw.apiKey,
-              modelType: wanRaw.wanGpModelType,
+              apiKey: options.baoWan2gpApiKey ?? '',
+              modelType: raw.wanGpModelType,
               outputType: 'audio',
-              prompt: String(wanRaw.prompt ?? ''),
-              settings: wanRaw.wanGpSettings,
+              prompt: String(raw.prompt ?? ''),
+              settings: raw.wanGpSettings,
             });
             // Customer API keys stay in this request's memory only; this route does not create a durable generation job.
             sendJson(res, 200, result);

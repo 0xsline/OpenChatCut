@@ -51,6 +51,14 @@ async function fetchDicts(locale: Locale): Promise<LocaleDicts> {
     ]);
     return { ui: ru.RU, uiFallback: EMPTY, data: enData.default, dataFallback: EMPTY };
   }
+  if (locale === 'vi') {
+    // Vietnamese: vi UI with English fallback for untranslated fields (same as IT).
+    const [vi, viData, en, enData] = await Promise.all([
+      import('./dict/vi'), import('./dict/vi/templates-data'),
+      import('./dict/en'), import('./dict/en/templates-data'),
+    ]);
+    return { ui: vi.VI, uiFallback: en.EN, data: viData.default, dataFallback: enData.default };
+  }
   const [it, itData, en, enData] = await Promise.all([
     import('./dict/it'), import('./dict/it/templates-data'),
     import('./dict/en'), import('./dict/en/templates-data'),

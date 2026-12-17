@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type RefObject } from 'react';
+import { useMemo, useState, useSyncExternalStore, type RefObject } from 'react';
+import { getBaoStudioToken, subscribeBaoStudioToken } from '../baoStudioSession';
 import type { SequenceLibraryOption } from './sequenceOptions';
 import type { PlayerRef } from '@remotion/player';
 import { theme } from '../theme';
@@ -34,8 +35,6 @@ import { Icon } from '../components/icons';
 import { parseSrt } from '../captions/srt';
 import { VideoWorkflowsPanel } from './VideoWorkflowsPanel';
 import { getAgentModelSnapshot, subscribeAgentModels } from '../agent/model-selection';
-import { useSyncExternalStore } from 'react';
-const BAO_STUDIO_ORIGIN = 'https://ai.baobaooo.com';
 
 // Two built-in LUTs implemented with published camera-log transfer functions.
 // They apply through the same pipeline as other effects.
@@ -131,29 +130,9 @@ function localizeDefaultSequenceName(name: string, t: ReturnType<typeof useT>): 
 }
 export function LibraryPanel({ semanticScopeId, templates, onAddTemplate, onAddAudio, playerRef, fps, items, getSequenceOptions, onAddSequence, trackOptions, captionTracks, onSetCaptions, onCreateCaptionTrack, onUpdateCaptions, onSetItemTranscript, onToggleWord, onCleanScript, onSetGapCap, onSetTranscriptPlayOrder, onReorderTrackItems, onClearEdits, assets, mediaFolders, usedAssetIds, offlineAssetIds, onAssetLoadError, onImportMedia, onImportMobileMedia, onIngestDirectoryAsset, onTranscribeAsset, onAddMediaItem, onAddMediaAssetsToTimeline, onUseMediaAI, onCreateMediaFolder, onRenameMediaFolder, onDeleteMediaFolder, onMoveMediaAssets, onRenameMediaAsset, onRenameMediaAssets, onSetMediaAssetFavorite, onSetMediaAssetsFavorite, onRemoveMediaAsset, onRemoveMediaAssets, onPasteMediaAssets, onRelinkMediaAsset, creativeMode, onCreativeModeChange, onAddSolid, onUseTemplateAI, selectedItem, onApplyTransition, onApplyFx, onApplyZoom }: LibraryPanelProps) {
   const t = useT();
-  const [baoStudioToken, setBaoStudioToken] = useState('');
+  const baoStudioToken = useSyncExternalStore(subscribeBaoStudioToken, getBaoStudioToken, () => '');
   const modelSnapshot = useSyncExternalStore(subscribeAgentModels, getAgentModelSnapshot, getAgentModelSnapshot);
   const activeAgentModel = modelSnapshot.choices.find((choice) => choice.id === modelSnapshot.activeId);
-  useEffect(() => {
-    const receive = (event: MessageEvent) => {
-      if (event.source === window.parent && event.origin === BAO_STUDIO_ORIGIN && event.data?.type === 'bao-studio-token' && typeof event.data.token === 'string') {
-        setBaoStudioToken(event.data.token);
-      }
-    };
-    window.addEventListener('message', receive);
-    let attempts = 0;
-    const requestSession = () => {
-      if (baoStudioToken || attempts >= 12) return;
-      attempts += 1;
-      window.parent.postMessage({ type: 'bao-studio-token-request' }, BAO_STUDIO_ORIGIN);
-    };
-    requestSession();
-    const retry = window.setInterval(requestSession, 500);
-    return () => {
-      window.clearInterval(retry);
-      window.removeEventListener('message', receive);
-    };
-  }, [baoStudioToken]);
   const selKind = selectedItem?.kind ?? null;
   const isVisual = selKind != null && selKind !== 'audio';
   const [mainTab, setMainTab] = useState<(typeof MAIN_TABS)[number]>('我的素材');
@@ -232,7 +211,7 @@ export function LibraryPanel({ semanticScopeId, templates, onAddTemplate, onAddA
           <TranscriptPanel playerRef={playerRef} fps={fps} items={items} trackOptions={trackOptions} onSetItemTranscript={onSetItemTranscript} onToggleWord={onToggleWord} onCleanScript={onCleanScript} onSetGapCap={onSetGapCap} onSetTranscriptPlayOrder={onSetTranscriptPlayOrder} onReorderTrackItems={onReorderTrackItems} onClearEdits={onClearEdits} onImportSrt={(file) => { void importSrt(file); }} onOpenCaptionStyles={openCaptionStyles} />
         </div>
       ) : isVideoWorkflows ? (
-        <VideoWorkflowsPanel token={baoStudioToken} activeModel={activeAgentModel ? { provider: activeAgentModel.provider, model: activeAgentModel.model, backend: activeAgentModel.backend } : null} />
+        <VideoWorkflowsPanel projectId={semanticScopeId} token={baoStudioToken} activeModel={activeAgentModel ? { provider: activeAgentModel.provider, model: activeAgentModel.model, backend: activeAgentModel.backend } : null} />
       ) : isSequences ? (
         <div className="cc-sequence-panel">
           <div className="cc-sequence-hint">

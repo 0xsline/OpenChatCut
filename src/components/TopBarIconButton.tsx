@@ -8,14 +8,15 @@ interface TopBarIconButtonProps {
   onClick?: () => void;
   disabled?: boolean;
   badge?: ReactNode;
+  className?: string;
 }
 
 /** Shared right-side top-bar icon button: instant tooltip and consistent hover feedback. */
-export function TopBarIconButton({ icon, label, onClick, disabled = false, badge }: TopBarIconButtonProps) {
+export function TopBarIconButton({ icon, label, onClick, disabled = false, badge, className }: TopBarIconButtonProps) {
   return (
     <button
       type="button"
-      className="cc-tip cc-tip-r"
+      className={`cc-tip cc-tip-r${className ? ` ${className}` : ''}`}
       data-tip={label}
       aria-label={label}
       onClick={onClick}

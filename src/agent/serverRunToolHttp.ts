@@ -70,12 +70,28 @@ export async function postServerRunToolResult(
     signal: session.abort.signal,
   }).catch(() => null);
   if (response && permanentToolHttpStatus(response.status)) {
-    abandonRecovery(
-      session.runId,
-      permanentServerRunRecoveryError(
-        `Server tool result is permanently unavailable: HTTP ${response.status}`,
-      ),
-    );
+    // 409 with outcome 'run-settled' or 'duplicate' is NOT a permanent error:
+    // the run already completed, so the tool result is simply no longer needed.
+    // Parse response to check outcome before treating as permanent failure.
+    let isRecoverable409 = false;
+    if (response.status === 409) {
+      try {
+        const result = await response.json();
+        if (result?.outcome === 'run-settled' || result?.outcome === 'duplicate') {
+          isRecoverable409 = true;
+        }
+      } catch {
+        // ignore parse errors, treat as permanent
+      }
+    }
+    if (!isRecoverable409) {
+      abandonRecovery(
+        session.runId,
+        permanentServerRunRecoveryError(
+          `Server tool result is permanently unavailable: HTTP ${response.status}`,
+        ),
+      );
+    }
     return true;
   }
   return response?.ok === true;

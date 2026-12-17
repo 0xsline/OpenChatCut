@@ -138,6 +138,16 @@ async function createMotionGraphic(args: Args, ctx: AgentContext): Promise<unkno
   };
 }
 
+function hasSelectedVisualStyle(): boolean {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return false;
+  const projectId = window.location.hash.match(/\/editor\/([0-9a-f-]{36})/i)?.[1];
+  if (!projectId) return false;
+  try {
+    const selected = JSON.parse(localStorage.getItem(`bao.video-style.selection:${projectId}`) || 'null');
+    return typeof selected?.visualStyleId === 'string' && selected.visualStyleId.trim().length > 0;
+  } catch { return false; }
+}
+
 export async function execCoreTool(
   name: string,
   args: Args,
@@ -152,6 +162,9 @@ export async function execCoreTool(
   if (name === 'list_templates' || name === 'search_templates' || name === 'add_motion_graphic') {
     return execTemplateCatalog(name, args, ctx);
   }
-  if (name === 'submit_motion_graphic' || name === 'create_motion_graphic') return createMotionGraphic(args, ctx);
+  if (name === 'submit_motion_graphic' || name === 'create_motion_graphic') {
+    if (hasSelectedVisualStyle()) return { error: 'A visual-style workflow is active. Use create_motion_graphic_from_code for direct code authoring; AI motion-graphic generation is disabled for this project style.' };
+    return createMotionGraphic(args, ctx);
+  }
   return { error: `unknown tool ${name}` };
 }

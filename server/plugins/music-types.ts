@@ -18,6 +18,7 @@ export interface MusicOptions {
   atlasModel: string;
   soniloBaseUrl: string;
   soniloApiKey: string;
+  baoWan2gpApiKey: string;
 }
 
 export interface MusicRequest {
@@ -52,6 +53,8 @@ export interface MusicRequest {
   generateStartMs?: number;
   generateEndMs?: number;
   vocalGender?: 'female' | 'male';
+  wanGpModelType?: string;
+  wanGpSettings?: Record<string, unknown>;
 }
 
 export interface ValidMusicRequest extends MusicRequest {

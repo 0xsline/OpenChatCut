@@ -37,9 +37,9 @@ export const QUICK_ACTIONS: readonly QuickAction[] = [
   { label: '响度标准化', prompt: '将当前时间线中的人声音量标准化', type: 'edit' },
   { label: '横转竖', prompt: '将当前工程转换为 9:16 竖屏，并调整主要画面构图', type: 'edit' },
   // Visual style is an independent action, separate from video format/type.
-  { label: '99 Video Styles · 选择画面风格', prompt: '', type: 'style' },
+  { label: '99 Video Styles · Chọn phong cách hình ảnh', prompt: '', type: 'style' },
   // Video selling types (generate with assets)
-  { label: 'Unboxing (Mở hộp sản phẩm)', prompt: '', type: 'generate', generateConfig: { videoType: 'unboxing', needsAssets: 2, assetLabels: ['Nhân vật', 'Sản phẩm'] } },
+  { label: 'Khung hình có ảnh tham chiếu', prompt: '', type: 'generate', generateConfig: { videoType: 'unboxing', needsAssets: 2, assetLabels: ['Nhân vật', 'Sản phẩm'] } },
   { label: 'Nhân vật cầm sản phẩm giới thiệu', prompt: '', type: 'generate', generateConfig: { videoType: 'character_holding_product', needsAssets: 2, assetLabels: ['Nhân vật', 'Sản phẩm'] } },
   { label: 'Tổng kho / Xưởng sản xuất', prompt: '', type: 'generate', generateConfig: { videoType: 'factory_warehouse', needsAssets: 1, assetLabels: ['Sản phẩm / Không gian'] } },
   { label: 'Zoom cận cảnh sản phẩm (Hero Shot)', prompt: '', type: 'generate', generateConfig: { videoType: 'hero_shot', needsAssets: 1, assetLabels: ['Sản phẩm'] } },

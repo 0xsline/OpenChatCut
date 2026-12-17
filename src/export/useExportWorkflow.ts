@@ -212,6 +212,7 @@ export function useExportWorkflow(options: UseExportWorkflowOptions, exportJobs:
     const capturedDestination = destinationState.destination;
     const jobId = exportJobs.start({
       label: filename,
+      logDetail: `${capturedOptions.tab} · ${capturedOptions.codec} · ${capturedOptions.resolution} · ${capturedOptions.fps}fps`,
       targetPath,
       async execute({ signal, setters }) {
         const operations = createWorkflowOperations(

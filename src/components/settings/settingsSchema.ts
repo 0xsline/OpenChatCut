@@ -71,8 +71,8 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
         route: routeSelect('PREFERRED_IMAGE_VENDOR', [{ value: 'bao-wan2gp', label: 'Bao Wan2GP' }]),
         vendors: [
           { key: 'image/bao-wan2gp', vendor: 'baowan2gp', title: 'Bao Wan2GP · ảnh',
-            note: 'Tạo API key tại Bao Studio → API của tôi rồi dán vào đây. Key được lưu riêng trên trình duyệt này; không ghi vào cấu hình chung OpenChatCut.',
-            fields: [localSecret('BAO_WANGP_MEDIA_API_KEY', 'API key WanGP', 'Tạo key trong API của tôi · key này dùng cho ảnh và nhạc WanGP.') ] },
+            note: 'Tạo API key tại Bao Studio → API của tôi rồi dán vào đây. Key được lưu vào tài khoản của bạn trên server, đồng bộ qua mọi trình duyệt đăng nhập cùng tài khoản.',
+            fields: [secret('BAO_WANGP_MEDIA_API_KEY', 'API key WanGP', 'Tạo key trong API của tôi · key này dùng cho ảnh và nhạc WanGP.') ] },
         ] },
       VOICE_SETTINGS_GROUP,
       { key: 'video', title: '生视频', hint: 'submit_video · 文 / 图生视频，任一厂商即可。',
@@ -86,8 +86,8 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
         route: routeSelect('PREFERRED_MUSIC_VENDOR', [{ value: 'bao-wan2gp', label: 'Bao Wan2GP' }]),
         vendors: [
           { key: 'music/bao-wan2gp', vendor: 'baowan2gp', title: 'Bao Wan2GP · nhạc',
-            note: 'Dùng cùng API key WanGP khách tạo tại Bao Studio → API của tôi. Key lưu riêng trong trình duyệt này, không chia sẻ qua tài khoản khác.',
-            fields: [localSecret('BAO_WANGP_MEDIA_API_KEY', 'API key WanGP', 'Cùng key với mục ảnh; chỉ cần nhập một lần trên trình duyệt này.') ] },
+            note: 'Dùng cùng API key WanGP khách tạo tại Bao Studio → API của tôi. Key được lưu vào tài khoản của bạn trên server, đồng bộ qua mọi trình duyệt đăng nhập cùng tài khoản.',
+            fields: [secret('BAO_WANGP_MEDIA_API_KEY', 'API key WanGP', 'Cùng key với mục ảnh; chỉ cần nhập một lần trên trình duyệt này.') ] },
         ] },
     ],
   },
@@ -235,7 +235,6 @@ export function modelValue(status: KeyStatusResponse | null, name: string): stri
  *   .env.local), so they light up like a filled key whenever the API is present.
  * - VieNeu lights up when the server reports the key or any voice capability. */
 export function localSecretConfigured(status: KeyStatusResponse | null, fieldName: string): boolean {
-  if (readLocalSecret(fieldName)) return true;
   if (fieldName === 'BAO_WANGP_MEDIA_API_KEY') return Boolean(status?.keys?.BAOWAN2GP_API_KEY?.configured);
   if (fieldName === 'VIENEU_TTS_API_KEY') return Boolean(status?.keys?.VIENEU_TTS_API_KEY?.configured) || Boolean(status?.caps?.voice);
   return false;
@@ -261,20 +260,12 @@ export function vendorConfigured(
   if (page.connection === 'xai-oauth') {
     return Boolean(status?.keys?.LLM_XAI_OAUTH_API_KEY?.configured);
   }
-  const secrets = page.fields.filter((field) => field.kind === 'secret' || field.kind === 'local-secret');
-  if (secrets.some((field) => field.kind === 'local-secret')) {
-    return secrets.every((field) => field.kind === 'local-secret'
-      ? localSecretConfigured(status, field.name)
-      : Boolean(status?.keys?.[field.name]?.configured));
-  }
   if (!status) return false;
-  if (isLocalLlmProvider(page.vendor)) {
-    const names = llmProviderConfigNames(page.vendor);
-    return Boolean(status.models[names.model]?.trim());
-  }
   const configuredSecrets = page.fields.filter((field) => field.kind === 'secret');
-  if (configuredSecrets.length === 0) return page.fields.some((field) => Boolean(status.keys[field.name]?.configured));
-  return configuredSecrets.every((field) => Boolean(status.keys[field.name]?.configured));
+  if (configuredSecrets.length === 0) {
+    return page.fields.some((field) => Boolean(status.keys?.[field.name]?.configured));
+  }
+  return configuredSecrets.every((field) => Boolean(status.keys?.[field.name]?.configured));
 }
 /** Determination of configured capability group: LLM and proxy are page-backed; others use server capability flags. */
 export function groupConfigured(

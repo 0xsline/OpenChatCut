@@ -182,6 +182,11 @@ export default defineConfig(({ mode }) => {
       // sizes are tracked explicitly above instead of using Vite's generic
       // 500 kB warning threshold.
       chunkSizeWarningLimit: 2_500,
+      // Keep previous hashed chunks: an already-open phone tab holds the old
+      // index.html and lazy-loads old chunk names after a deploy. Deleting
+      // them surfaces as "Importing a module script failed". Old files are
+      // content-addressed and harmless; prune dist manually when disk fills.
+      emptyOutDir: false,
       rolldownOptions: {
         checks: {
           // This diagnostic reports host I/O timing rather than a correctness

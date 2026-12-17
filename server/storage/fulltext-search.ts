@@ -22,13 +22,13 @@ export interface SearchHit {
   score: number;
 }
 
-let connection: DatabaseSync | null = null;
+const connections = new Map<string, DatabaseSync>();
 
 function openSearchConnection(): DatabaseSync | null {
   if (!sqliteStoreReady()) return null;
-  if (connection) return connection;
+  const path = storePath();
+  const cached = connections.get(path); if (cached) return cached;
   try {
-    const path = storePath();
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     const db = new DatabaseSync(path);
     db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;');
@@ -39,7 +39,7 @@ function openSearchConnection(): DatabaseSync | null {
     db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS ${FTS_TABLE} USING fts5(
       kind, project_id, content, ref, tokenize = 'unicode61'
     )`);
-    connection = db;
+    connections.set(path, db);
     return db;
   } catch {
     // Search is an enhancement; never break the store when unavailable.
@@ -49,8 +49,8 @@ function openSearchConnection(): DatabaseSync | null {
 
 /** Close the connection (verify isolation / profile switches). */
 export function resetSearchForTests(): void {
-  connection?.close();
-  connection = null;
+  for (const db of connections.values()) db.close();
+  connections.clear();
 }
 
 // Closing the store must close this connection too: a verifier that deletes its

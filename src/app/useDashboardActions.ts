@@ -7,7 +7,7 @@ import {
   renameProject,
 } from '../persist/projectStore';
 import { buildProjectExport, importProjectPackage } from '../persist/projectTransfer';
-import { emptyProjectDoc, navigateTo } from './appShell';
+import { emptyProjectDoc, navigateTo, clearLastProjectId } from './appShell';
 
 type Translate = (zh: string, params?: Record<string, string | number>) => string;
 
@@ -71,7 +71,7 @@ export function useDashboardActions(refresh: () => Promise<void>): DashboardActi
     },
     onRename: async (id, name) => { await renameProject(id, name); refresh(); },
     onDuplicate: async (id) => { await duplicateProject(id); refresh(); },
-    onDelete: async (id) => { await purgeProjectCascade(id); refresh(); },
+    onDelete: async (id) => { await purgeProjectCascade(id); clearLastProjectId(id); refresh(); },
     onExport: (id, name) => exportProject(t, id, name),
     onImport: (file) => importProject(t, file, refresh),
   };

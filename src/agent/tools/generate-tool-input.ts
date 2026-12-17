@@ -228,6 +228,19 @@ const hailuoVideo = (args: GenerateArgs): SubmitVideoArgs => ({
 });
 // xAI Grok Imagine Video: text-to-video only — the base fields are the whole surface.
 const grokVideo = (args: GenerateArgs): SubmitVideoArgs => videoBase(args, 'grok-imagine-video');
+// Bao Wan2GP: text-to-video (16:9, 720p/1080p) unless an MSR model_type accepts refImages.
+const baoWan2gpVideo = (args: GenerateArgs): SubmitVideoArgs => ({
+  model: 'bao-wan2gp',
+  prompt: str(args.prompt),
+  name: str(args.name),
+  durationSeconds: num(args.durationSeconds),
+  ratio: str(args.ratio),
+  resolution: args.resolution === '720p' || args.resolution === '1080p' ? args.resolution : undefined,
+  dispatchNow: bool(args.dispatchNow),
+  model_type: str(args.model_type ?? args.wanGpModelType),
+  wanGpModelType: str(args.wanGpModelType ?? args.model_type),
+  refImages: list(args.refImages),
+});
 
 const falVideo = (args: GenerateArgs): SubmitVideoArgs => {
   for (const key of ['mode', 'refVideoMode', 'promptOptimizer', 'fastPretreatment', 'seed', 'cameraFixed', 'watermark', 'returnLastFrame', 'executionExpiresAfter', 'priority', 'multiPrompts', 'shotType']) {
@@ -240,10 +253,10 @@ const falVideo = (args: GenerateArgs): SubmitVideoArgs => {
   });
 };
 
-const VIDEO_STRATEGIES = { fal: falVideo, seedance2: seedanceVideo, kling: klingVideo, hailuo: hailuoVideo, byteplus: byteplusVideo, 'grok-imagine-video': grokVideo, ofox: ofoxVideo } as const;
+const VIDEO_STRATEGIES = { fal: falVideo, seedance2: seedanceVideo, kling: klingVideo, hailuo: hailuoVideo, byteplus: byteplusVideo, 'grok-imagine-video': grokVideo, ofox: ofoxVideo, 'bao-wan2gp': baoWan2gpVideo } as const;
 export function buildSubmitVideoArgs(args: GenerateArgs): SubmitVideoArgs {
   const model = args.model === undefined ? 'seedance2' : args.model;
-  if (model !== 'seedance2' && model !== 'kling' && model !== 'hailuo' && model !== 'byteplus' && model !== 'grok-imagine-video' && model !== 'ofox' && model !== 'fal') {
+  if (model !== 'seedance2' && model !== 'kling' && model !== 'hailuo' && model !== 'byteplus' && model !== 'grok-imagine-video' && model !== 'ofox' && model !== 'fal' && model !== 'bao-wan2gp') {
     throw new Error('Unsupported video model; select an available provider before submitting or rerunning.');
   }
   return VIDEO_STRATEGIES[model](args);

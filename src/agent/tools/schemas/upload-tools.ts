@@ -63,13 +63,10 @@ export const UPLOAD_TOOL_SCHEMAS: AgentToolSchema[] = [
         projectId: { type: 'string' },
       },
       required: ['receipt', 'assetType'],
-      allOf: [{
-        if: {
-          properties: { assetType: { enum: ['audio', 'gif', 'video'] } },
-          required: ['assetType'],
-        },
-        then: { required: ['durationInSeconds'] },
-      }],
+      // NOTE: durationInSeconds is required for audio/gif/video, enforced
+      // server-side in execFinalizeUpload. OpenAI function-parameter schemas
+      // reject top-level allOf/oneOf/anyOf, so the conditional requirement
+      // lives in the description + server validation instead.
     },
   },
   {

@@ -79,10 +79,8 @@ export async function submitMusic(args: SubmitMusicArgs, state?: TimelineState):
   const prompt = args.prompt?.trim() ?? '';
   if (args.provider === 'bao-wan2gp') {
     if (!prompt) throw new Error('music prompt is required');
-    const apiKey = (localStorage.getItem('cc.local-secret.BAO_WANGP_MEDIA_API_KEY') ?? '').trim();
-    if (!apiKey) throw new Error('Hãy tạo key trong Bao Studio → API của tôi → WanGP rồi dán vào OpenChatCut → Cài đặt → Nhạc → Bao Wan2GP.');
     const response = await fetch('/generate/music', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider: 'bao-wan2gp', apiKey, wanGpModelType: args.wanGpModelType, wanGpSettings: args.wanGpSettings, prompt, name: args.name }) });
+      body: JSON.stringify({ provider: 'bao-wan2gp', wanGpModelType: args.wanGpModelType, wanGpSettings: args.wanGpSettings, prompt, name: args.name }) });
     const result = await response.json().catch(() => ({})) as { path?: string; durationSeconds?: number; estimateUsd?: number; modelType?: string; error?: string };
     if (!response.ok) throw new Error(result.error ?? `WanGP music generation failed (${response.status})`);
     if (!result.path || !Number.isFinite(result.durationSeconds) || (result.durationSeconds ?? 0) <= 0) throw new Error('WanGP music generation returned an invalid audio asset');

@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react';
+import { t } from '../i18n/locale';
 import {
   bindServerRunEvents,
   type ServerRunEventCommit,
@@ -87,19 +88,20 @@ async function settleStaleRecovery(
     releaseServerRunOwnership(projectId, runId);
     resetAbandonedRun(state);
     const friendlyDetail = /^server run metadata failed: HTTP 404$/.test(detail)
-      ? '服务端任务记录已不存在（编辑器服务可能已重启）'
+      ? t('服务端任务记录已不存在（编辑器服务可能已重启）')
       : detail;
     state.appendMessage({
       role: 'error',
-      text: `之前的服务端任务已安全中断并清除恢复状态。${friendlyDetail
-        ? ` ${friendlyDetail}` : ''}${transportWarning ? ` 传输清理警告：${transportWarning}` : ''}`,
+      text: `${t('之前的服务端任务已安全中断并清除恢复状态。')}${friendlyDetail
+        ? ` ${friendlyDetail}` : ''}${transportWarning ? ` ${t('传输清理警告：{warning}', { warning: transportWarning })}` : ''}`,
     });
   } catch (error) {
     state.refs.staleRecoveryRun.current = null;
     state.appendMessage({
       role: 'error',
-      text: `服务端任务无法安全恢复，恢复凭据已保留：${error instanceof Error
-        ? error.message : String(error)}`,
+      text: t('服务端任务无法安全恢复，恢复凭据已保留：{error}', {
+        error: error instanceof Error ? error.message : String(error),
+      }),
     });
   } finally {
     state.refs.running.current = false;

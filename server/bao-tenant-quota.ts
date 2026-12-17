@@ -1,0 +1,9 @@
+import { readdir, stat, unlink, mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { RuntimeProfile } from './runtime-profile.ts';
+export const tenantStorageLimit = () => Math.max(0, Number(process.env.BAO_TENANT_STORAGE_LIMIT_BYTES || 536870912));
+async function walk(dir: string): Promise<number> { let n=0; for (const e of await readdir(dir,{withFileTypes:true}).catch(()=>[])) { const p=join(dir,e.name); if(e.isDirectory()) n+=await walk(p); else if(e.isFile()) n+=(await stat(p)).size; } return n; }
+export async function getTenantStorageUsage(tenant: RuntimeProfile): Promise<number> { return walk(tenant.rootDir); }
+export async function assertTenantWriteAllowed(tenant: RuntimeProfile, incomingBytes=0): Promise<void> { const used=await getTenantStorageUsage(tenant); if(used>=tenantStorageLimit() || used+incomingBytes>tenantStorageLimit()) { const e=new Error('tenant_storage_quota_exceeded'); (e as Error & {code:string}).code='tenant_storage_quota_exceeded'; throw e; } }
+const cleaned = new Map<string,number>();
+export async function cleanupTenantTempFiles(tenant: RuntimeProfile): Promise<void> { const now=Date.now(), last=cleaned.get(tenant.rootDir)||0; if(now-last<600000)return; cleaned.set(tenant.rootDir,now); const partAge=Number(process.env.BAO_TENANT_PART_MAX_AGE_MS||3600000), tmpAge=Number(process.env.BAO_TENANT_TMP_MAX_AGE_MS||86400000); async function scan(dir:string, inTmp=false):Promise<void>{ for(const e of await readdir(dir,{withFileTypes:true}).catch(()=>[])){const p=join(dir,e.name); if(e.isDirectory()) await scan(p,inTmp||e.name==='tmp'); else if(e.isFile()){const age=now-(await stat(p)).mtimeMs; if((e.name.endsWith('.part')&&age>partAge)||(inTmp&&age>tmpAge)) await unlink(p).catch(()=>{});}}} await mkdir(tenant.rootDir,{recursive:true}); await scan(tenant.rootDir); }

@@ -17,6 +17,7 @@ export interface VideoRequest {
   prompt?: string;
   name?: string;
   durationSeconds?: number | string;
+  duration_seconds?: number | string;
   ratio?: string;
   resolution?: VideoResolution;
   mode?: 'std' | 'pro';
@@ -247,7 +248,7 @@ export function validateVideoRequest(input: VideoRequest): ValidVideoRequest {
   if (input.model === 'bao-wan2gp') {
     const normalized = common(input, 'bao-wan2gp');
     if (!normalized.prompt || normalized.prompt.length > 12000) throw new Error('Bao Wan2GP prompt is required and must be at most 12,000 characters');
-    const maximumDuration = normalized.generationMode === 'frames' ? 40 : 30;
+    const maximumDuration = 30;
     if (normalized.durationSeconds < 1 || normalized.durationSeconds > maximumDuration) throw new Error(`Bao WanGP durationSeconds must be between 1 and ${maximumDuration} seconds for this mode`);
     if (normalized.resolution && !['720p', '1080p', '1280x704', '1920x1088'].includes(normalized.resolution)) throw new Error('WanGP LTX-2.5 supports up to 1920×1088 (1080p); 2K/4K are not in this model schema.');
     if (normalized.ratio !== '16:9') throw new Error('Bao Wan2GP API currently supports 16:9 only');

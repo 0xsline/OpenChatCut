@@ -75,7 +75,9 @@ export async function generateBaoWan2gpVideo(
       method: 'POST',
       headers,
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(30_000),
+      // Create can block while the Worker submits into a queue that is waking
+      // a pod; 30s aborted creates whose job still landed server-side.
+      signal: AbortSignal.timeout(180_000),
     });
     if (!response.ok) throw new Error(await errorMessage(response));
     const submitted = await response.json() as { id?: unknown; status?: unknown };
@@ -88,11 +90,24 @@ export async function generateBaoWan2gpVideo(
   // durable OpenChatCut generation task; after a restart it resumes with jobId.
   const deadline = Date.now() + 24 * 60 * 60_000;
   while (Date.now() < deadline) {
-    const response = await fetchWithProxy(`${baseUrl}/v1/jobs/${encodeURIComponent(jobId)}`, {
-      headers: { Authorization: headers.Authorization, Accept: 'application/json', 'User-Agent': headers['User-Agent'] },
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!response.ok) throw new Error(await errorMessage(response));
+    let response: Response;
+    try {
+      response = await fetchWithProxy(`${baseUrl}/v1/jobs/${encodeURIComponent(jobId)}`, {
+        headers: { Authorization: headers.Authorization, Accept: 'application/json', 'User-Agent': headers['User-Agent'] },
+        signal: AbortSignal.timeout(30_000),
+      });
+    } catch {
+      // Transient network/timeout while the queue waits: keep polling until the deadline.
+      await wait(5_000);
+      continue;
+    }
+    if (!response.ok) {
+      // Worker/Backlot status reads can fail transiently (401 edge, 502 while
+      // the queue wakes a pod). Terminal failures arrive as status="failed"
+      // payloads, so keep polling until the deadline instead of failing fast.
+      await wait(5_000);
+      continue;
+    }
     const current = await response.json() as { status?: unknown; error?: unknown };
     const status = String(current.status ?? '').toLowerCase();
     if (status === 'completed' || status === 'succeeded') {

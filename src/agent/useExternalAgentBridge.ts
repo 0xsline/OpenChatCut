@@ -71,9 +71,11 @@ export interface ExternalProposalController {
   confirmGuard: (id: string, allow: boolean) => void;
 }
 
-function retryDelay(): Promise<void> {
+function retryDelay(isRegistrationConflict = false): Promise<void> {
   const { promise, resolve } = Promise.withResolvers<void>();
-  setTimeout(resolve, 1_000);
+  // Longer delay for registration conflicts (409) to avoid spam
+  const delayMs = isRegistrationConflict ? 15_000 : 1_000;
+  setTimeout(resolve, delayMs);
   return promise;
 }
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -157,6 +159,11 @@ async function pollEditor(
       signal,
     });
     if (response.status === 204) continue;
+    if (response.status === 409) {
+      // Registration stale/lost - signal to re-register by throwing a special error
+      // that the caller can catch and handle (e.g., trigger re-registration)
+      throw new EditorBridgeRequestError('poll', 409, 'registration-lost');
+    }
     if (!response.ok) throw new EditorBridgeRequestError('poll', response.status);
     await executeExternalCall(
       parseExternalCall(await response.json()),
@@ -190,6 +197,9 @@ async function pollCancellations(
       signal,
     });
     if (response.status === 204) continue;
+    if (response.status === 409) {
+      throw new EditorBridgeRequestError('cancellation poll', 409, 'registration-lost');
+    }
     if (!response.ok) throw new EditorBridgeRequestError('cancellation poll', response.status);
     const cancellation = parseCancellation(await response.json());
     if (cancellation.ownerGone?.length) {
@@ -271,8 +281,13 @@ async function runBridge(
 ): Promise<void> {
   const { editorInstanceId } = runtime.binding();
   while (!signal.aborted) {
-    await runBridgeAttempt(projectId, editorInstanceId, runtime, signal, onError);
-    if (!signal.aborted) await retryDelay();
+    const { shouldRetry, isRegistrationConflict } = handleExternalBridgeAttemptError(
+      await runBridgeAttempt(projectId, editorInstanceId, runtime, signal, onError).catch(e => e),
+      signal,
+      onError,
+    );
+    if (!shouldRetry || signal.aborted) break;
+    await retryDelay(isRegistrationConflict);
   }
 }
 

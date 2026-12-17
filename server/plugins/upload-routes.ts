@@ -11,6 +11,7 @@ import {
   uploadReadDirs,
 } from '../media-dir.ts';
 import { isIsolatedDevProfile } from '../runtime-profile.ts';
+import { currentTenant } from '../bao-tenant-context.ts';
 import { listMediaReferences } from '../media-references.ts';
 import { sha256File } from '../../shared/node-content-hash.ts';
 import { editorCredentialAuthorized } from '../editor-auth.ts';
@@ -78,7 +79,7 @@ function handleMediaRead(
     return;
   }
   const local = diskUpload(name);
-  if (!local) { void serveR2Media(name, req, res, logger, dependencies); return; }
+  if (!local) { if (currentTenant()) { sendError(res, 404, 'media not found'); return; } void serveR2Media(name, req, res, logger, dependencies); return; }
   res.setHeader(MEDIA_AUTHORITY_HEADER, 'server');
   void serveDiskFile(req, res, local).catch((error: unknown) => {
     logger.error(`[media-dir] ${name}: ${error instanceof Error ? error.message : String(error)}`);
@@ -156,7 +157,7 @@ async function handlePresignGet(req: IncomingMessage, res: ServerResponse): Prom
   const url = new URL(req.url ?? '/', 'http://localhost');
   const name = (url.searchParams.get('name') ?? '').replace(/^.*\//, '');
   if (!isSafeUploadName(name)) { sendError(res, 400, 'unsafe or missing name'); return; }
-  if (!r2PresignEnabled()) {
+  if (currentTenant() || !r2PresignEnabled()) {
     sendJson(res, 200, {
       mode: 'proxy', downloadUrl: `/media/uploads/${name}`,
       path: `/media/uploads/${name}`, enabled: false,
@@ -220,7 +221,7 @@ async function handlePresign(req: IncomingMessage, res: ServerResponse): Promise
 
 
 function requireEditorMutation(req: IncomingMessage, res: ServerResponse): boolean {
-  if (editorCredentialAuthorized(req, true)) return true;
+  if ((req as IncomingMessage & { baoTenant?: unknown }).baoTenant || editorCredentialAuthorized(req, true)) return true;
   req.resume();
   sendError(res, 401, 'editor credential required');
   return false;
@@ -230,7 +231,7 @@ function requireEditorMutation(req: IncomingMessage, res: ServerResponse): boole
  * send none). GET paths previously skipped the Host invariant entirely, which
  * left the media library enumerable/readable via DNS rebinding. */
 function requireEditorRead(req: IncomingMessage, res: ServerResponse): boolean {
-  if (editorCredentialAuthorized(req, false)) return true;
+  if ((req as IncomingMessage & { baoTenant?: unknown }).baoTenant || editorCredentialAuthorized(req, false)) return true;
   req.resume();
   sendError(res, 403, 'local editor request required');
   return false;
