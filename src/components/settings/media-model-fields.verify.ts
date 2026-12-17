@@ -13,6 +13,8 @@ const MEDIA_MODEL_FIELDS = [
   'ELEVENLABS_TTS_MODEL',
   'MINIMAX_TTS_MODEL',
   'SPEECHIFY_TTS_MODEL',
+  'IMAGINEART_IMAGE_MODEL',
+  'IMAGINEART_VIDEO_MODEL',
 ] as const;
 
 const byName = new Map<string, SettingsField>();

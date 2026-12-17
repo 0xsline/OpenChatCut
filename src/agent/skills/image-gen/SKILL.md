@@ -19,9 +19,10 @@ Generate AI images via `submit_image` (configured provider keys only). Prefer on
 | `image-01` | [references/image-01.md](references/image-01.md) | MiniMax stills / live style; one subject reference via R2 | 1 |
 | `grok-imagine` | [references/grok-imagine.md](references/grok-imagine.md) | xAI Grok Imagine; text-to-image, ≤4 outputs, 1K/2K | 0 |
 | `agnes-image` | [references/agnes-image.md](references/agnes-image.md) | Agnes Image; text or up to 8 refs, 1K–4K, ≤4 outputs | 8 |
+| `imagineart` | [references/imagineart.md](references/imagineart.md) | ImagineArt 2.0 / 1.5 Pro / 1.5; text-to-image only, ≤4 outputs | 0 |
 
 - If Fal.ai is selected or requested, use `model: "fal"` and the requested `falModel` or saved Fal default from capabilities. Ask if none is selected. Native-provider defaults and controls below do not apply to Fal.
-- Use the model named in the capabilities prompt. `gpt-image-2` only when that vendor is the configured default. If capabilities name Agnes Image, call `model: "agnes-image"` — do not fall back to gpt-image-2.
+- Use the model named in the capabilities prompt. `gpt-image-2` only when that vendor is the configured default. If capabilities name Agnes Image, call `model: "agnes-image"` — do not fall back to gpt-image-2. If capabilities name ImagineArt, call `model: "imagineart"`.
 - Reference-heavy → `nano-banana`.
 - User named MiniMax / only MiniMax image key on → `image-01`.
 - Respect capabilities: do not call a model whose vendor is not configured.

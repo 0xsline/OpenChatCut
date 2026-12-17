@@ -176,6 +176,18 @@ export function serverPlugins(options: { projectStoreHttp?: boolean } = {}): Plu
       get agnesImageModel() {
         return getKey("AGNES_IMAGE_MODEL") || "agnes-image-2.5-flash";
       },
+      get imagineArtBaseUrl() {
+        return getKey("IMAGINEART_BASE_URL") || "https://api.imagine.art/v1";
+      },
+      get imagineArtApiKey() {
+        return getKey("IMAGINE_API_KEY");
+      },
+      get imagineArtImageModel() {
+        return getKey("IMAGINEART_IMAGE_MODEL") || "imagineart-2.0";
+      },
+      get imagineArtVideoModel() {
+        return getKey("IMAGINEART_VIDEO_MODEL") || "seedance-2.0";
+      },
     }),
     voiceGenerationPlugin({
       get elevenBaseUrl() {
@@ -354,6 +366,18 @@ export function serverPlugins(options: { projectStoreHttp?: boolean } = {}): Plu
       },
       get agnesVideoModel() {
         return getKey("AGNES_VIDEO_MODEL") || "agnes-video-2.5-flash";
+      },
+      get imagineArtBaseUrl() {
+        return getKey("IMAGINEART_BASE_URL") || "https://api.imagine.art/v1";
+      },
+      get imagineArtApiKey() {
+        return getKey("IMAGINE_API_KEY");
+      },
+      get imagineArtImageModel() {
+        return getKey("IMAGINEART_IMAGE_MODEL") || "imagineart-2.0";
+      },
+      get imagineArtVideoModel() {
+        return getKey("IMAGINEART_VIDEO_MODEL") || "seedance-2.0";
       },
       get geminiBaseUrl() {
         return (

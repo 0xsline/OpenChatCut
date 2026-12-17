@@ -286,6 +286,22 @@ export const PROBES: Record<string, ProbeDef> = {
   },
   // Fal has no read-only auth endpoint; Gemini Omni reuses the cheap model list.
   'image/fal': falProbe, 'video/fal': falProbe, 'video/gemini-omni': geminiMediaProbe, 'transcription/local': localAsrProbe,
+  // GET /models is public without a key but answers 401 for an invalid one,
+  // so it verifies the key without spending generation credits.
+  'image/imagineart': {
+    needs: [['IMAGINE_API_KEY']],
+    run: (get) => fetchWithProxy(`${base(get, 'IMAGINEART_BASE_URL', 'https://api.imagine.art/v1')}/models`, {
+      signal: t(), headers: bearer(get('IMAGINE_API_KEY')),
+    }),
+    models: parseModelCatalog,
+  },
+  'video/imagineart': {
+    needs: [['IMAGINE_API_KEY']],
+    run: (get) => fetchWithProxy(`${base(get, 'IMAGINEART_BASE_URL', 'https://api.imagine.art/v1')}/models`, {
+      signal: t(), headers: bearer(get('IMAGINE_API_KEY')),
+    }),
+    models: parseModelCatalog,
+  },
   'image/wavespeed': {
     needs: [['WAVESPEED_API_KEY']],
     run: (get) => fetch(`${base(get, 'WAVESPEED_BASE_URL', 'https://api.wavespeed.ai')}/api/v3/balance`, {

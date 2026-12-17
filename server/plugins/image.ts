@@ -1,4 +1,5 @@
 import { generateFalCatalogImage } from './fal-client.ts';
+import { generateImagineArtImage } from './imagineart-provider.ts';
 import { getKey } from '../keystore.ts';
 import { buildFalCatalogImageRequest, type FalCatalogInput } from './fal-catalog-input.ts';
 import { proxyDispatcher } from '../outbound-proxy.ts';
@@ -59,6 +60,10 @@ interface ImagePluginOptions {
   agnesBaseUrl: string;
   agnesApiKey: string;
   agnesImageModel: string;
+  imagineArtBaseUrl: string;
+  imagineArtApiKey: string;
+  imagineArtImageModel: string;
+  imagineArtVideoModel: string;
 }
 
 interface ImageRequest {
@@ -84,7 +89,7 @@ interface ImageRequest {
 }
 
 export interface ValidImageRequest {
-  model: 'gpt-image-2' | 'nano-banana' | 'image-01' | 'wavespeed' | 'byteplus' | 'grok-imagine' | 'agnes-image' | 'fal';
+  model: 'gpt-image-2' | 'nano-banana' | 'image-01' | 'wavespeed' | 'byteplus' | 'grok-imagine' | 'agnes-image' | 'imagineart' | 'fal';
   falModel?: string;
   falInput?: FalCatalogInput;
   prompt: string;
@@ -114,6 +119,7 @@ function customDimensions(input: ImageRequest, model: ValidImageRequest['model']
   if (model === 'nano-banana') throw new Error('custom width/height are not supported by nano-banana');
   if (model === 'grok-imagine') throw new Error('custom width/height are not supported by grok-imagine');
   if (model === 'agnes-image') throw new Error('custom width/height are not supported by agnes-image; use imageSize and aspectRatio');
+  if (model === 'imagineart') throw new Error('custom width/height are not supported by imagineart; use aspectRatio');
   if (!Number.isInteger(width) || !Number.isInteger(height)) throw new Error('width and height must be integers');
   const [minimum, maximum, divisor] = model === 'image-01' ? [512, 2048, 8] : [512, 3840, 16];
   if (width < minimum || width > maximum || height < minimum || height > maximum) {
@@ -169,7 +175,7 @@ export function validateImageRequest(input: ImageRequest): ValidImageRequest {
       referencePaths: input.referencePaths ?? [], aspectRatio: input.aspectRatio ?? '16:9',
       imageSize: input.imageSize ?? '1K', quality: 'high', outputFormat: 'png' };
   }
-  if (model !== 'gpt-image-2' && model !== 'nano-banana' && model !== 'image-01' && model !== 'wavespeed' && model !== 'byteplus' && model !== 'grok-imagine' && model !== 'agnes-image') {
+  if (model !== 'gpt-image-2' && model !== 'nano-banana' && model !== 'image-01' && model !== 'wavespeed' && model !== 'byteplus' && model !== 'grok-imagine' && model !== 'agnes-image' && model !== 'imagineart') {
     throw new Error(`unsupported model ${model}`);
   }
   const prompt = String(input.prompt ?? '').trim();
@@ -211,6 +217,10 @@ export function validateImageRequest(input: ImageRequest): ValidImageRequest {
       throw new Error(`grok-imagine does not support aspect ratio ${aspectRatio}`);
     }
     if (prompt.length > 8000) throw new Error('grok-imagine prompt must be at most 8000 characters');
+  } else if (model === 'imagineart') {
+    if (prompt.length > 2000) throw new Error('imagineart prompt must be at most 2000 characters');
+    if (count > 4) throw new Error('imagineart supports at most 4 images per call');
+    if (imageSize !== '1K') throw new Error('imagineart has no imageSize control; omit it or use 1K');
   } else if (model === 'agnes-image') {
     if (count > 4) throw new Error('agnes-image supports at most 4 images per call');
     if (aspectRatio && !['1:1', '3:4', '4:3', '16:9', '9:16', '2:3', '3:2', '21:9'].includes(aspectRatio)) {
@@ -417,7 +427,7 @@ export function imageGenerationPlugin(options: ImagePluginOptions): Plugin {
           } = input;
           const [width, height] = input.width != null && input.height != null
             ? [input.width, input.height]
-            : model === 'fal' ? [0, 0]
+            : model === 'fal' || model === 'imagineart' ? [0, 0]
               : model === 'agnes-image' ? agnesImagePixels(imageSize, aspectRatio ?? '1:1')
                 : dimensions(aspectRatio!, imageSize);
           let images: ProviderImage[];
@@ -451,6 +461,8 @@ export function imageGenerationPlugin(options: ImagePluginOptions): Plugin {
             images = await callGrokImageProvider(options.xaiBaseUrl, options.xaiApiKey, options.xaiImageModel, {
               prompt, count, aspectRatio, imageSize,
             });
+          } else if (model === 'imagineart') {
+            images = await generateImagineArtImage(options, { prompt, count, aspectRatio });
           } else if (model === 'agnes-image') {
             if (!options.agnesApiKey) throw new Error('Agnes is not configured. Set AGNES_IMAGE_API_KEY in .env.local or 设置面板.');
             images = await callAgnesImageProvider(options.agnesBaseUrl, options.agnesApiKey, options.agnesImageModel, {
@@ -465,7 +477,7 @@ export function imageGenerationPlugin(options: ImagePluginOptions): Plugin {
           }
           const paths = await Promise.all(images.map((image) => saveImage(image, model === 'gpt-image-2' ? outputFormat : 'png')));
           const reportDimensions = model !== 'image-01' || input.width != null;
-          const imageDimensions = model === 'fal'
+          const imageDimensions = model === 'fal' || model === 'imagineart'
             ? (images[0].width && images[0].height ? { width: images[0].width, height: images[0].height } : {})
             : reportDimensions ? { width, height } : {};
           sendJson(res, 200, { paths, ...imageDimensions });

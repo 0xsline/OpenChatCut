@@ -24,7 +24,7 @@ export interface VideoEditSourceInfo {
 
 export interface VideoRequest {
   operationId?: string;
-  model?: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'agnes-video' | 'fal' | 'gemini-omni';
+  model?: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'agnes-video' | 'imagineart' | 'fal' | 'gemini-omni';
   /** Explicit curated Fal model ID; omitted uses the saved Fal default. */
   falModel?: string;
   prompt?: string;
@@ -63,7 +63,7 @@ export interface VideoRequest {
 }
 
 export interface ValidVideoRequest extends Omit<VideoRequest, 'model' | 'prompt' | 'durationSeconds' | 'ratio' | 'refImagePaths' | 'refVideoPaths' | 'refAudioPaths'> {
-  model: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'agnes-video' | 'fal' | 'gemini-omni';
+  model: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'agnes-video' | 'imagineart' | 'fal' | 'gemini-omni';
   /** Explicit curated Fal model ID; omitted uses the saved Fal default. */
   falModel?: string;
   prompt: string;
@@ -329,6 +329,37 @@ function validateAgnes(input: ValidVideoRequest): ValidVideoRequest {
   return input;
 }
 
+/** ImagineArt partner Seedance models: text-to-video only in this
+ * integration. Per-model duration/resolution limits are enforced by the API
+ * with a clear 400 before any task is created. */
+function validateImagineArt(input: ValidVideoRequest): ValidVideoRequest {
+  if (!input.prompt || input.prompt.length > 2000) throw new Error('imagineart prompt is required and must be at most 2000 characters');
+  if (input.durationSeconds < 4 || input.durationSeconds > 15) throw new Error('imagineart durationSeconds must be between 4 and 15 (per-model limits are enforced by the API)');
+  if (!['16:9', '9:16', '1:1', '4:3', '3:4', '21:9', 'adaptive'].includes(input.ratio)) {
+    throw new Error(`imagineart does not support ratio ${input.ratio}`);
+  }
+  if (input.resolution && !['480p', '720p', '1080p'].includes(input.resolution)) {
+    throw new Error('imagineart resolution must be 480p, 720p, or 1080p (per-model support is enforced by the API)');
+  }
+  if (input.firstFramePath || input.lastFramePath || input.refImagePaths.length
+    || input.refVideoPaths.length || input.refAudioPaths.length) {
+    throw new Error('imagineart is text-to-video only in this integration; frames and references are not supported');
+  }
+  if (input.mode || input.shotType || input.multiPrompts?.length || input.refVideoMode) {
+    throw new Error('multi-shot and editing options are not supported by imagineart');
+  }
+  for (const key of ['seed', 'cameraFixed', 'watermark', 'returnLastFrame', 'executionExpiresAfter', 'priority'] as const) {
+    if (input[key] !== undefined) throw new Error(`${key} is not supported by imagineart`);
+  }
+  if (input.generateAudio !== undefined && typeof input.generateAudio !== 'boolean') {
+    throw new Error('generateAudio must be a boolean');
+  }
+  if (input.promptOptimizer !== undefined || input.fastPretreatment !== undefined) {
+    throw new Error('promptOptimizer/fastPretreatment are supported by hailuo only');
+  }
+  return input;
+}
+
 export function validateVideoRequest(input: VideoRequest): ValidVideoRequest {
   if (input.mode === 'edit' && input.model !== 'fal') {
     throw new Error(`${input.model ?? 'this model'} does not support generative video edit mode; use model:'fal' with an edit falModel (${FAL_VIDEO_EDIT_MODELS.map((model) => model.id).join(', ')})`);
@@ -348,8 +379,8 @@ export function validateVideoRequest(input: VideoRequest): ValidVideoRequest {
     buildFalCatalogVideoRequest(falVideoCatalogInput(normalized));
     return normalized;
   }
-  if (input.model !== 'seedance2' && input.model !== 'kling' && input.model !== 'hailuo' && input.model !== 'byteplus' && input.model !== 'grok-imagine-video' && input.model !== 'ofox' && input.model !== 'agnes-video' && input.model !== 'gemini-omni') {
-    throw new Error('model must be seedance2, kling, hailuo, byteplus, grok-imagine-video, ofox, agnes-video, gemini-omni, or fal');
+  if (input.model !== 'seedance2' && input.model !== 'kling' && input.model !== 'hailuo' && input.model !== 'byteplus' && input.model !== 'grok-imagine-video' && input.model !== 'ofox' && input.model !== 'agnes-video' && input.model !== 'imagineart' && input.model !== 'gemini-omni') {
+    throw new Error('model must be seedance2, kling, hailuo, byteplus, grok-imagine-video, ofox, agnes-video, imagineart, gemini-omni, or fal');
   }
   if (input.model === 'hailuo' && input.ratio !== undefined) throw new Error('hailuo does not accept ratio; framing follows the first frame when present');
   const normalized = common(input, input.model);
@@ -358,6 +389,7 @@ export function validateVideoRequest(input: VideoRequest): ValidVideoRequest {
   if (normalized.model === 'grok-imagine-video') return validateGrok(normalized);
   if (normalized.model === 'ofox') return validateOfox(normalized);
   if (normalized.model === 'agnes-video') return validateAgnes(normalized);
+  if (normalized.model === 'imagineart') return validateImagineArt(normalized);
   if (normalized.model === 'gemini-omni') return validateGeminiOmni(normalized);
   return validateSeedance(normalized);
 }

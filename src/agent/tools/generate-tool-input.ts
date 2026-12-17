@@ -43,6 +43,7 @@ export function buildSubmitImageArgs(args: GenerateArgs): SubmitImageArgs {
   if (model === 'image-01') {
     return { ...shared, width, height, seed: num(args.seed), promptOptimizer: bool(args.promptOptimizer) };
   }
+  if (model === 'imagineart') return { ...shared };
   if (model === 'nano-banana' || model === 'agnes-image') {
     return { ...shared, imageSize: args.imageSize as SubmitImageArgs['imageSize'] };
   }
@@ -235,6 +236,11 @@ const agnesVideo = (args: GenerateArgs): SubmitVideoArgs => ({
   refImages: list(args.refImages), refAudios: list(args.refAudios), seed: num(args.seed),
 });
 
+// ImagineArt Seedance: text-to-video only — ratio and audio toggle ride along.
+const imagineArtVideo = (args: GenerateArgs): SubmitVideoArgs => ({
+  ...videoBase(args, 'imagineart'), ratio: str(args.ratio), generateAudio: bool(args.generateAudio),
+});
+
 const geminiOmniVideo = (args: GenerateArgs): SubmitVideoArgs => ({
   ...videoBase(args, 'gemini-omni'), ratio: str(args.ratio), refImages: list(args.refImages),
 });
@@ -314,11 +320,11 @@ const falVideo = (args: GenerateArgs): SubmitVideoArgs => {
 const VIDEO_STRATEGIES = {
   fal: falVideo, seedance2: seedanceVideo, kling: klingVideo, hailuo: hailuoVideo,
   byteplus: byteplusVideo, 'grok-imagine-video': grokVideo, ofox: ofoxVideo,
-  'agnes-video': agnesVideo, 'gemini-omni': geminiOmniVideo,
+  'agnes-video': agnesVideo, imagineart: imagineArtVideo, 'gemini-omni': geminiOmniVideo,
 } as const;
 export function buildSubmitVideoArgs(args: GenerateArgs): SubmitVideoArgs {
   const model = args.model === undefined ? 'seedance2' : args.model;
-  if (model !== 'seedance2' && model !== 'kling' && model !== 'hailuo' && model !== 'byteplus' && model !== 'grok-imagine-video' && model !== 'ofox' && model !== 'agnes-video' && model !== 'fal' && model !== 'gemini-omni') {
+  if (model !== 'seedance2' && model !== 'kling' && model !== 'hailuo' && model !== 'byteplus' && model !== 'grok-imagine-video' && model !== 'ofox' && model !== 'agnes-video' && model !== 'imagineart' && model !== 'fal' && model !== 'gemini-omni') {
     throw new Error('Unsupported video model; select an available provider before submitting or rerunning.');
   }
   if (args.mode === 'edit' && model !== 'fal') {

@@ -1,5 +1,6 @@
 import { jevSettings } from './jevSettings';
 import { FAL_MODELS } from '../../../shared/fal-models';
+import { IMAGINEART_IMAGE_MODELS, IMAGINEART_VIDEO_MODELS } from '../../../shared/imagineart-models';
 // Set the information architecture of the panel (first-level classification → second-level capability group → third-level provider page → fields) and pure display logic.
 // Three columns: Left tree = Category → Capability; Middle column = Vendor list under this capability; Right column = Configuration page of the selected vendor.
 // Agent LLM saves independent API URLs, API Keys and models for each vendor; the capability to generate classes can be additionally provided
@@ -89,6 +90,25 @@ const falPage = (cap: 'image' | 'video'): SettingsVendorPage => ({
   ],
 });
 
+// ImagineArt serves image and video from the same key; the model lists are
+// the curated catalog in shared/imagineart-models.ts.
+const imagineArtPage = (cap: 'image' | 'video'): SettingsVendorPage => ({
+  key: `${cap}/imagineart`, vendor: 'imagineart', title: 'ImagineArt',
+  note: cap === 'image'
+    ? 'ImagineArt 文生图（2.0 / 1.5 Pro / 1.5），一个 Key 与视频通用。仅文生图，不支持参考图；提示词上限 2000 字，每次最多 4 张。'
+    : 'ImagineArt 上的 Seedance 合作模型，一个 Key 与生图通用。仅文生视频，4–15 秒；时长/分辨率按模型由 API 校验。',
+  fields: [
+    secret('IMAGINE_API_KEY', 'API Key'),
+    text('IMAGINEART_BASE_URL', 'Base URL', '默认 https://api.imagine.art/v1'),
+    modelPicker(
+      cap === 'image' ? 'IMAGINEART_IMAGE_MODEL' : 'IMAGINEART_VIDEO_MODEL',
+      cap === 'image' ? '生图模型' : '视频模型',
+      cap === 'image' ? 'imagineart-2.0' : 'seedance-2.0',
+      (cap === 'image' ? IMAGINEART_IMAGE_MODELS : IMAGINEART_VIDEO_MODELS).map(({ id }) => id),
+    ),
+  ],
+});
+
 // Basic web research provider (web_search / web_browser). Parallel is the keyless
 // Search MCP compiled into the server; Firecrawl needs its API key. One select keeps
 // the value in the WEB_SEARCH_PROVIDER keystore slot, so a future provider (e.g.
@@ -136,6 +156,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
           { value: 'byteplus', label: 'BytePlus · Seedream' },
           { value: 'grok-imagine', label: 'xAI Grok Imagine' },
           { value: 'agnes-image', label: 'Agnes Image' },
+          { value: 'imagineart', label: 'ImagineArt' },
         ]),
         vendors: [
           { key: 'image/openai', vendor: 'openai', title: 'OpenAI', fields: [
@@ -169,6 +190,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
               text('AGNES_IMAGE_BASE_URL', 'Base URL', '默认 https://apihub.agnes-ai.com/v1'),
               modelText('AGNES_IMAGE_MODEL', '生图模型', 'agnes-image-2.5-flash'),
             ] },
+          imagineArtPage('image'),
         ] },
       VOICE_SETTINGS_GROUP,
       { key: 'video', title: '生视频', hint: 'submit_video · 文 / 图生视频，任一厂商即可。',
@@ -182,6 +204,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
           { value: 'gemini-omni', label: 'Google · Gemini Omni' },
           { value: 'ofox', label: 'OFox · 多模型' },
           { value: 'agnes-video', label: 'Agnes Video' },
+          { value: 'imagineart', label: 'ImagineArt · Seedance' },
         ]),
         vendors: [
           falPage('video'),
@@ -226,6 +249,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
               text('AGNES_VIDEO_BASE_URL', 'Base URL', '默认 https://apihub.agnes-ai.com/v1'),
               modelText('AGNES_VIDEO_MODEL', '视频模型', 'agnes-video-2.5-flash'),
             ] },
+          imagineArtPage('video'),
         ] },
       { key: 'music', title: '生音乐', hint: 'submit_music · 文字 / 成片生成配乐，任一厂商即可。',
         route: routeSelect('PREFERRED_MUSIC_VENDOR', [

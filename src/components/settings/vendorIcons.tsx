@@ -45,7 +45,7 @@ export type VendorId =
   | 'freesound' | 'assemblyai' | 'deepgram' | 'groq' | 'cartesia' | 'e2b' | 'firecrawl' | 'r2'
   | 'localdisk' | 'localasr' | 'stepfun' | 'byteplus' | 'inworld' | 'fishaudio' | 'speechify' | 'wavespeed'
   | 'vision' | 'proxy' | 'atlas' | 'xai' | 'xai-oauth' | 'copilot' | 'ofox' | 'fal'
-  | 'uploadpost' | 'agnes' | 'keenable' | 'typesafe' | 'liquid' | 'cloudflare';
+  | 'uploadpost' | 'agnes' | 'keenable' | 'typesafe' | 'liquid' | 'cloudflare' | 'imagineart';
 
 interface SvgIcon {
   readonly svg: string;
@@ -116,6 +116,7 @@ const MONOGRAMS: Partial<Record<VendorId, { bg: string; mono: string; fg?: strin
   opper: { bg: '#111111', mono: 'OP', fg: '#f5f5f5' }, // Opper gateway, no official SVG vendored yet
   runcrate: { bg: '#111111', mono: 'RC', fg: '#f7f7f8' }, // Runcrate, no official SVG vendored yet
   agnes: { bg: '#6366F1', mono: 'Ag', fg: '#ffffff' },
+  imagineart: { bg: '#7C3AED', mono: 'IA', fg: '#ffffff' }, // ImagineArt, neutral monogram keeps the provider list asset-free
   keenable: { bg: '#3B82F6', mono: 'Kn', fg: '#ffffff' },
 };
 interface VendorIconProps {

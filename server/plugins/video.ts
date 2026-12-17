@@ -25,6 +25,7 @@ import { generateGrokVideo } from './grok-video-provider.ts';
 import { hailuoRequestBody } from './minimax-video.ts';
 import { generateOfoxVideo } from './ofox-video-provider.ts';
 import { generateAgnesVideo } from './agnes-video-provider.ts';
+import { generateImagineArtVideo } from './imagineart-provider.ts';
 export { agnesVideoRetrieveUrl } from './agnes-video-provider.ts';
 import { saveVideoResults } from './video-result-save.ts';
 import { getFalVideoEditModel } from '../../shared/fal-video-edit-models.ts';
@@ -65,6 +66,10 @@ interface VideoOptions {
   geminiBaseUrl: string;
   geminiApiKey: string;
   geminiOmniVideoModel: string;
+  imagineArtBaseUrl: string;
+  imagineArtApiKey: string;
+  imagineArtImageModel: string;
+  imagineArtVideoModel: string;
 }
 
 async function readJson(req: IncomingMessage): Promise<VideoRequest> {
@@ -397,6 +402,8 @@ async function runVideoOperation(
             ? await generateOfoxVideo(input, options, registerProviderTask, providerTaskId)
             : input.model === 'agnes-video'
               ? await generateAgnesVideo(input, options, registerProviderTask, providerTaskId)
+              : input.model === 'imagineart'
+                ? await generateImagineArtVideo(input, options, registerProviderTask, providerTaskId)
               : input.model === 'kling'
                 ? await generateKling(input, options, registerProviderTask, providerTaskId)
                 : await generateHailuo(input, options, registerProviderTask, providerTaskId);
@@ -406,7 +413,7 @@ async function runVideoOperation(
   urls = requireGenerationResultUrls(urls, expectedResultCount);
   const resultFetch = input.model === 'gemini-omni'
     ? geminiOmniResultFetch(options)
-    : input.model === 'grok-imagine-video' || input.model === 'ofox' || input.model === 'agnes-video'
+    : input.model === 'grok-imagine-video' || input.model === 'ofox' || input.model === 'agnes-video' || input.model === 'imagineart'
       ? fetchWithProxy
       : undefined;
   const download = () => saveVideoResults(
@@ -421,7 +428,7 @@ async function runVideoOperation(
   return download();
 }
 export function videoGenerationPlugin(options: VideoOptions): Plugin {
-  for (const provider of ['seedance2', 'kling', 'hailuo', 'byteplus', 'grok-imagine-video', 'ofox', 'agnes-video', 'fal', 'gemini-omni'] as const) {
+  for (const provider of ['seedance2', 'kling', 'hailuo', 'byteplus', 'grok-imagine-video', 'ofox', 'agnes-video', 'imagineart', 'fal', 'gemini-omni'] as const) {
     registerGenerationJobResumer('submit_video', provider, async (
       snapshot: GenerationJobSnapshot,
       _update,

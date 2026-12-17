@@ -10,6 +10,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added / 新增
 
+- **ImagineArt 生成供应商** — 设置 → AI 生成新增 ImagineArt：生图可选 ImagineArt 2.0 / 1.5 Pro / 1.5（文生图），生视频可选 Seedance 2.0 / 2.0 Fast / 2.5（文生视频，4–15 秒），同一个 `IMAGINE_API_KEY` 通用；异步提交后轮询，视频任务可断点续查不重复提交。
+  ImagineArt generation provider: Settings → AI Generation adds ImagineArt image models (2.0 / 1.5 Pro / 1.5, text-to-image) and partner Seedance video models (2.0 / 2.0 Fast / 2.5, text-to-video, 4–15s) behind one `IMAGINE_API_KEY`; async submit-and-poll, and video jobs resume by polling the stored task instead of resubmitting.
+
 - **AI 审片 (Cut Review)** — 新增内置 `cut-review` 工作流：用画面抽帧、音频试听（`listen_media`）与 `verify_export` 技术 QA，按时间线锚点输出有证据的审片报告，并可把修复落成最小编辑操作。支持可配置抽帧频率/分辨率与切点检查（#317, #318, #319）。
   Built-in `cut-review` workflow: evidence-based review with configurable frame sampling, optional audio listening (`listen_media`), export QA and time-anchored findings; merges the vision/audio tooling from #317–#319.
 - **生成式局部改片** — `submit_video` 新增 `mode: "edit"`：按源素材/片段与时间范围调用 Fal 的 Kling O3 Edit 或 Wan 2.7 Edit，结果作为候选 take 入库，不覆盖原素材。来源信息保留在资产 props 中。
