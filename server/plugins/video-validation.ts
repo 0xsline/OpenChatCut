@@ -10,6 +10,7 @@ export interface VideoRequest {
   falModel?: string;
   /** Explicit WanGP model type (Quick Action sends ltx2_25_22B_msr for image references). */
   model_type?: string;
+  generationMode?: 'frames' | 'ingredients';
   modelType?: string;
   /** Explicitly request immediate Wan2GP Pod startup; starts GPU billing. */
   dispatchNow?: boolean;
@@ -249,13 +250,20 @@ export function validateVideoRequest(input: VideoRequest): ValidVideoRequest {
     if (normalized.durationSeconds < 1 || normalized.durationSeconds > 30) throw new Error('Bao Wan2GP durationSeconds must be between 1 and 30');
     if (normalized.resolution && !['720p', '1080p'].includes(normalized.resolution)) throw new Error('Bao Wan2GP supports 720p or 1080p only');
     if (normalized.ratio !== '16:9') throw new Error('Bao Wan2GP API currently supports 16:9 only');
-    // Allow image_refs for ltx2_25_22B_msr model which supports multiple reference images.
-    // Quick Action sends model_type at the top level; common() spreads input, so honor it here
-    // instead of silently falling back to the env-configured distilled model in the provider.
+    // Upstream WanGP LTX-2.5 separates frame anchors from MSR reference ingredients:
+    // MSR accepts 1–4 subjects/objects, or 2–5 images with a background first; it rejects S/E frame flags.
     const requestedModelType = String(normalized.model_type || normalized.modelType || normalized.settings?.model_type || '').trim();
-    const isMSRModel = requestedModelType === 'ltx2_25_22B_msr';
-    if (!isMSRModel && (normalized.firstFramePath || normalized.lastFramePath || normalized.refImagePaths.length || normalized.refVideoPaths.length || normalized.refAudioPaths.length)) {
-      throw new Error('Bao Wan2GP API currently supports text-to-video only (use ltx2_25_22B_msr for image references)');
+    const isMSRModel = requestedModelType.endsWith('_msr');
+    if (normalized.generationMode === 'frames') {
+      if (isMSRModel) throw new Error('WanGP MSR does not support start/end frames; choose an LTX-2.5 frame model.');
+      if (!normalized.firstFramePath) throw new Error('Khung hình cần có ảnh bắt đầu.');
+      if (normalized.refImagePaths.length || normalized.refVideoPaths.length || normalized.refAudioPaths.length) throw new Error('Khung hình đầu/cuối không thể trộn với nguyên liệu tham chiếu.');
+    } else if (normalized.generationMode === 'ingredients') {
+      if (!isMSRModel) throw new Error('WanGP Ingredients requires an MSR model.');
+      if (normalized.firstFramePath || normalized.lastFramePath) throw new Error('MSR Ingredients does not accept start/end frame anchors.');
+      if (normalized.refImagePaths.length < 1 || normalized.refImagePaths.length > 5) throw new Error('LTX-2.5 MSR accepts 1–4 subject/object images, or 2–5 images when the first image is the background.');
+    } else if (!isMSRModel && (normalized.firstFramePath || normalized.lastFramePath || normalized.refImagePaths.length || normalized.refVideoPaths.length || normalized.refAudioPaths.length)) {
+      throw new Error('Choose a compatible WanGP model for frame or image references.');
     }
     if (requestedModelType) {
       normalized.model_type = requestedModelType;

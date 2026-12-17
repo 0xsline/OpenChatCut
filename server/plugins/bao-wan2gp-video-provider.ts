@@ -45,21 +45,29 @@ export async function generateBaoWan2gpVideo(
   const headers = { Authorization: `Bearer ${options.baoWan2gpApiKey}`, 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' };
   let jobId = existingTaskId?.startsWith('bao-wan2gp:') ? existingTaskId.slice('bao-wan2gp:'.length) : '';
   if (!jobId) {
-    const frames = Math.max(9, Math.round((input.durationSeconds * 16 - 9) / 4) * 4 + 9);
+    // WanGP LTX-2 uses 24 fps and valid frame counts 8n+1 (frames_minimum=17, frames_steps=8).
+    const frames = Math.max(17, Math.round((input.durationSeconds * 24 - 1) / 8) * 8 + 1);
     const resolution = input.resolution === '1080p' ? '1920x1088' : '1280x704';
     const clientRequestId = `openchatcut-${operationId.replace(/[^a-zA-Z0-9._:-]/g, '-')}`;
     const requestedModelType = String(input.settings?.model_type || input.model_type || input.modelType || '').trim();
     const modelType = requestedModelType || options.baoWan2gpModelType || 'ltx2_25_22B_distilled';
-    const isMSRModel = modelType === 'ltx2_25_22B_msr';
+    const isMSRModel = modelType.endsWith('_msr');
     const imageRefs = isMSRModel && input.refImagePaths.length > 0
       ? await Promise.all(input.refImagePaths.map(mediaDataUrl))
       : undefined;
+    const firstFrame = !isMSRModel && input.firstFramePath ? await mediaDataUrl(input.firstFramePath) : undefined;
+    const lastFrame = !isMSRModel && input.lastFramePath ? await mediaDataUrl(input.lastFramePath) : undefined;
+    const extraSettings = input.settings ?? {};
     const body: Record<string, unknown> = {
       client_request_id: clientRequestId,
       confirm_queue: true,
       model_type: modelType,
       prompt: input.prompt,
-      settings: { resolution, video_length: frames, ...(imageRefs ? { image_refs: imageRefs } : {}) },
+      settings: {
+        ...extraSettings, resolution, video_length: frames,
+        ...(imageRefs ? { image_refs: imageRefs, video_prompt_type: input.generationMode === 'ingredients' && extraSettings.video_prompt_type === 'KI' ? 'KI' : 'I' } : {}),
+        ...(firstFrame ? { image_start: firstFrame } : {}), ...(lastFrame ? { image_end: lastFrame } : {}),
+      },
       ...(input.dispatchNow === true ? { dispatch_now: true, confirm_gpu_start: true } : {}),
     };
     const response = await fetchWithProxy(`${baseUrl}/v1/videos`, {
