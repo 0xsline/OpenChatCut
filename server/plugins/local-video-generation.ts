@@ -107,11 +107,11 @@ async function generateLocalVideo(params: {
   try {
     // Create video with styled background and prompt text
     const outputFile = join(workDir, 'local-video.mp4');
-    
+
     // Build FFmpeg filter: background color + animated text + accent bar
     const promptText = params.prompt.replace(/'/g, "\\'").replace(/:/g, '\\:').slice(0, 200);
     const narrationText = params.narration ? params.narration.replace(/'/g, "\\'").replace(/:/g, '\\:').slice(0, 300) : '';
-    
+
     const filter = [
       `color=c=${bgColor}:size=${width}x${height}:rate=30`,
       `drawtext=text='${styleName}':fontsize=36:fontcolor=${accentColor}:x=(w-tw)/2:y=50`,

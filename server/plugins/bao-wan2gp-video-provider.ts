@@ -67,7 +67,7 @@ export async function generateBaoWan2gpVideo(
       settings: {
         ...extraSettings, resolution, video_length: frames,
         ...(imageRefs ? { image_refs: imageRefs, video_prompt_type: input.generationMode === 'ingredients' && extraSettings.video_prompt_type === 'KI' ? 'KI' : 'I' } : {}),
-        ...(firstFrame ? { image_start: firstFrame } : {}), ...(lastFrame ? { image_end: lastFrame } : {}),
+        ...(firstFrame ? { image_start: firstFrame, image_prompt_type: lastFrame ? 'SE' : 'S' } : {}), ...(lastFrame ? { image_end: lastFrame } : {}),
       },
       ...(input.dispatchNow === true ? { dispatch_now: true, confirm_gpu_start: true } : {}),
     };
