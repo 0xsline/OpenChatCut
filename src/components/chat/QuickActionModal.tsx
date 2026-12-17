@@ -722,11 +722,11 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                 </select>
               </label>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                <span style={{ fontSize: 12, color: theme.textDim, fontWeight: 500 }}>{t('Ước tính giao diện · chưa phải báo giá cuối')}</span>
+                <span style={{ fontSize: 12, color: theme.textDim, fontWeight: 500 }}>{t('Báo giá WanGP · tổng chi phí')}</span>
                 <div data-testid="qa-frames-estimate" style={{ padding: '8px 10px', border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13, fontWeight: 600 }}>
                   {hasCurrentFrameQuote && framesQuote
                     ? `$${(framesQuote.priceUsd * framesQuantity).toFixed(4)} USD${framesQuote.pricingVersion ? ` · ${framesQuote.pricingVersion}` : ''}`
-                    : t('Chưa lấy báo giá API')}
+                    : t('Chưa có báo giá')}
                 </div>
               </div>
               <p style={{ gridColumn: '1 / -1', margin: 0, fontSize: 11, color: theme.textDim }}>
@@ -795,7 +795,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                     <div style={{ padding: '8px 10px', border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13, fontWeight: 600 }}>
                       {hasCurrentIngredientQuote && ingredientQuote
                         ? `$${ingredientQuote.priceUsd.toFixed(4)} USD${ingredientQuote.pricingVersion ? ` · ${ingredientQuote.pricingVersion}` : ''}`
-                        : t('Chưa lấy báo giá API')}
+                        : t('Chưa có báo giá')}
                     </div>
                   </div>
                   {!hasCurrentIngredientQuote && prompt.trim() && (
