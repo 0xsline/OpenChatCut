@@ -730,7 +730,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                 </div>
               </div>
               <p style={{ gridColumn: '1 / -1', margin: 0, fontSize: 11, color: theme.textDim }}>
-                {t('Model: LTX-2.5 Distilled · 24 fps · ảnh đầu bắt buộc, ảnh cuối tuỳ chọn. Độ dài được chuẩn hoá theo schema 8n+1 khung hình; tối đa 30 giây, tỷ lệ 16:9.')}
+                {t(' · ảnh đầu bắt buộc, ảnh cuối tuỳ chọn. Độ dài được chuẩn hoá theo schema 8n+1 khung hình; tối đa 30 giây, tỷ lệ 16:9.')}
               </p>
             </div>
           )}
@@ -883,7 +883,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
           {/* Step 1: Select Assets */}
           <div style={{ marginBottom: 24 }}>
             <h4 style={{ margin: '0 0 12px', fontSize: 14, fontWeight: 600, color: theme.textDim }}>
-              {t('Bước 1: Chọn ảnh đầu/cuối')} (1 {t('bắt buộc')} · 1 {t('tuỳ chọn')})
+              {t('')} (1 {t('bắt buộc')} · 1 {t('tuỳ chọn')})
             </h4>
             <div style={{ display: 'grid', gridTemplateColumns: `repeat(${config?.needsAssets ?? 1}, 1fr)`, gap: 12 }}>
               {Array.from({ length: mode === 'frames' ? 2 : (config?.needsAssets ?? 1) }, (_, i) => {
@@ -950,8 +950,8 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
               <textarea data-testid="qa-prompt-input" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={6} style={{
                 width: '100%', padding: 12, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13, fontFamily: 'monospace', resize: 'vertical', boxSizing: 'border-box',
               }} placeholder={t('Mô tả video bạn muốn tạo — hành động, bối cảnh, ánh sáng, phong cách...')} />
-              <p style={{ margin: '10px 0 0', fontSize: 12, color: theme.textDim }}>{t('Chỉ khi bấm nút gửi job bên dưới, yêu cầu mới được gửi vào hàng đợi WanGP và có thể phát sinh phí theo giá API.')}</p>
-              <p style={{ margin: '10px 0 0', fontSize: 12, color: theme.textDim }}>{t('Model: LTX-2.5 Distilled · 24 fps · ảnh đầu bắt buộc, ảnh cuối tuỳ chọn. Độ dài được chuẩn hoá theo schema 8n+1 khung hình; tối đa 30 giây, tỷ lệ 16:9.')}</p>
+              <p style={{ margin: '10px 0 0', fontSize: 12, color: theme.textDim }}>{t(' bên dưới, yêu cầu mới được gửi vào hàng đợi WanGP và có thể phát sinh phí theo giá API.')}</p>
+              <p style={{ margin: '10px 0 0', fontSize: 12, color: theme.textDim }}>{t(' · ảnh đầu bắt buộc, ảnh cuối tuỳ chọn. Độ dài được chuẩn hoá theo schema 8n+1 khung hình; tối đa 30 giây, tỷ lệ 16:9.')}</p>
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
                 {!hasCurrentFrameQuote && <button data-testid="qa-frame-quote" onClick={() => void handleGetFrameQuote()} disabled={isRendering || isQuoting || !prompt.trim()} style={{
                   padding: '8px 16px', background: theme.panelAlt, border: `1px solid ${theme.border}`, borderRadius: 6, color: theme.text, cursor: (isRendering || isQuoting || !prompt.trim()) ? 'not-allowed' : 'pointer', fontSize: 12, fontWeight: 500,
