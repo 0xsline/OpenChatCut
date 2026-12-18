@@ -85,7 +85,7 @@ export async function startEmbeddedServer(distDir: string): Promise<EmbeddedServ
   // that exact public origin to fetch editor APIs and static ES module assets.
   app.use((req, res, next) => {
     const origin = req.headers.origin;
-    if (origin === 'https://ai.baobaooo.com') {
+    if (origin === 'https://ai.baobaooo.com/#tab=edit') {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
@@ -126,7 +126,7 @@ export async function startEmbeddedServer(distDir: string): Promise<EmbeddedServ
     const path = (req.url ?? '/').split('?')[0];
     if ((req.method === 'GET' || req.method === 'HEAD') && path === '/') {
       res.statusCode = 302;
-      res.setHeader('Location', 'https://ai.baobaooo.com');
+      res.setHeader('Location', 'https://ai.baobaooo.com/#tab=edit');
       res.setHeader('Cache-Control', 'no-store');
       res.end();
       return;
