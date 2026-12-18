@@ -57,6 +57,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   const [framesDuration, setFramesDuration] = useState<number>(8);
   const [framesQuote, setFramesQuote] = useState<{ priceUsd: number; pricingVersion?: string; requestKey: string } | null>(null);
   const [isQuoting, setIsQuoting] = useState(false);
+  const [quoteFailed, setQuoteFailed] = useState(false);
   const [ingredientQuote, setIngredientQuote] = useState<{ priceUsd: number; pricingVersion?: string; requestKey: string } | null>(null);
   type FlowIngredientKind = 'background' | 'character' | 'image' | 'voice' | 'video' | 'file';
   interface FlowIngredient { id: string; kind: FlowIngredientKind; label: string; asset?: AssetRef }
@@ -169,11 +170,13 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   const handleGetFrameQuote = async () => {
 
     setIsQuoting(true);
+    setQuoteFailed(false);
     setError(null);
     try {
       const quote = await requestFrameQuote(framePrompt || 'Video generation estimate');
       setFramesQuote({ priceUsd: quote.price_usd, pricingVersion: quote.pricing_version, requestKey: frameQuoteRequestKey });
     } catch (quoteError) {
+      setQuoteFailed(true);
       setFramesQuote(null);
       setError(t('Không lấy được báo giá WanGP nên chưa thể gửi job: {msg}', { msg: quoteError instanceof Error ? quoteError.message : String(quoteError) }));
     } finally {
@@ -197,11 +200,13 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   const handleGetIngredientQuote = async () => {
 
     setIsQuoting(true);
+    setQuoteFailed(false);
     setError(null);
     try {
       const quote = await requestIngredientQuote(ingredientPrompt || 'Video generation estimate');
       setIngredientQuote({ priceUsd: quote.price_usd, pricingVersion: quote.pricing_version, requestKey: ingredientQuoteRequestKey });
     } catch (quoteError) {
+      setQuoteFailed(true);
       setIngredientQuote(null);
       setError(t('Không lấy được báo giá WanGP nên chưa thể gửi job: {msg}', { msg: quoteError instanceof Error ? quoteError.message : String(quoteError) }));
     } finally {
@@ -730,7 +735,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                 <div data-testid="qa-frames-estimate" style={{ padding: '8px 10px', border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13, fontWeight: 600 }}>
                   {hasCurrentFrameQuote && framesQuote
                     ? `$${(framesQuote.priceUsd * framesQuantity).toFixed(4)} USD${framesQuote.pricingVersion ? ` · ${framesQuote.pricingVersion}` : ''}`
-                    : t('Đang tính báo giá…')}
+                    : isQuoting ? t('Đang tính báo giá…') : quoteFailed ? t('Không lấy được báo giá') : t('Chưa có báo giá')}
                 </div>
               </div>
             </div>
@@ -795,8 +800,8 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                     <span style={{ fontSize: 12, color: theme.textDim, fontWeight: 500 }}>{t('Báo giá WanGP')}</span>
                     <div style={{ padding: '8px 10px', border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13, fontWeight: 600 }}>
                       {hasCurrentIngredientQuote && ingredientQuote
-                        ? `$${ingredientQuote.priceUsd.toFixed(4)} USD${ingredientQuote.pricingVersion ? ` · ${ingredientQuote.pricingVersion}` : ''}`
-                        : t('Đang tính báo giá…')}
+                        ? `$${(ingredientQuote.priceUsd * framesQuantity).toFixed(4)} USD${ingredientQuote.pricingVersion ? ` · ${ingredientQuote.pricingVersion}` : ''}`
+                        : isQuoting ? t('Đang tính báo giá…') : quoteFailed ? t('Không lấy được báo giá') : t('Chưa có báo giá')}
                     </div>
                   </div>
                   {hasCurrentIngredientQuote && prompt.trim() && (

@@ -556,8 +556,33 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
             }),
             signal: AbortSignal.timeout(30_000),
           });
-          if (!quoteResponse.ok) throw new Error(await providerError(quoteResponse));
-          const quote = await quoteResponse.json() as Record<string, unknown>;
+          let quote: Record<string, unknown>;
+          if (quoteResponse.ok) {
+            quote = await quoteResponse.json() as Record<string, unknown>;
+          } else {
+            const estimateError = await providerError(quoteResponse);
+            // WanGP's schema/catalog endpoint can fail while its published pricing table
+            // remains available. LTX-2.5 has explicit per-output-second rates there, so
+            // use that authoritative table rather than leaving the UI stuck or inventing
+            // a price. The rounded duration matches WanGP's 24-fps 8n+1 frame selection.
+            if (!/^ltx2_25_/.test(reqModelType)) throw new Error(estimateError);
+            const pricingResponse = await fetchWithProxy(`${base.origin}/v1/pricing`, {
+              headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json', 'User-Agent': 'OpenChatCut/0.2.17' },
+              signal: AbortSignal.timeout(15_000),
+            });
+            if (!pricingResponse.ok) throw new Error(estimateError);
+            const pricing = await pricingResponse.json() as { version?: unknown; models?: Array<{ modality?: unknown; rates?: Array<{ family?: unknown; resolution?: unknown; unit?: unknown; price_usd?: unknown }> }> };
+            const pricingResolution = workerResolution === '1920x1088' ? '1080p' : '720p';
+            const rate = pricing.models?.find((item) => item.modality === 'video')?.rates?.find((item) =>
+              item.family === 'ltx2_5' && item.resolution === pricingResolution && item.unit === 'output_second' &&
+              typeof item.price_usd === 'number' && Number.isFinite(item.price_usd));
+            if (typeof rate?.price_usd !== 'number') throw new Error(estimateError);
+            const billableSeconds = Number((videoLength / 24).toFixed(2));
+            quote = {
+              price_usd: Number((billableSeconds * rate.price_usd).toFixed(5)),
+              pricing_version: typeof pricing.version === 'string' ? pricing.version : undefined,
+            };
+          }
           if (typeof quote.price_usd !== 'number' || !Number.isFinite(quote.price_usd)) {
             throw new Error('WanGP estimate response did not contain a valid price_usd');
           }
