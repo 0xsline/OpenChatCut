@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 export default defineConfig({
   configFile: false,
+  define: { "process.env.NODE_ENV": JSON.stringify("production") },
   base: 'https://edit.baobaooo.com/embed/',
   plugins: [react()],
   publicDir: false,
