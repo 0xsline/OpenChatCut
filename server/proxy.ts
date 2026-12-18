@@ -23,9 +23,12 @@ const HOP_BY_HOP = new Set(['host', 'connection', 'keep-alive', 'proxy-authoriza
 // Browser-only headers that must never reach upstream. Cookies are shared across
 // every localhost port, so a large accumulated cookie jar on a dev machine would
 // otherwise be forwarded verbatim and rejected by provider gateways (431/400).
+// The app's own Origin is not the upstream's origin either: local servers that
+// reject foreign browser origins (e.g. Rapid-MLX) would answer 403 to the relay.
 const NEVER_FORWARD: Record<string, true> = {
   'x-openchatcut-provider': true,
   cookie: true,
+  origin: true,
 };
 
 export interface ProxyRoute {

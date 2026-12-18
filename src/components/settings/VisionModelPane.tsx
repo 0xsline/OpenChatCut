@@ -52,6 +52,7 @@ const PROVIDER_LABELS: Record<LlmProvider, string> = {
   runcrate: 'Runcrate',
   ollama: 'Ollama',
   lmstudio: 'LM Studio',
+  'rapid-mlx': 'Rapid-MLX',
   agnes: 'Agnes AI',
 };
 

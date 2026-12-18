@@ -186,6 +186,13 @@ export const LLM_PROVIDER_PRESETS = [
     defaultModel: 'qwen2.5-coder-7b-instruct',
   },
   {
+    id: 'rapid-mlx',
+    label: 'Rapid-MLX (Local)',
+    protocol: 'openai-compatible',
+    baseUrl: 'http://localhost:8000/v1',
+    defaultModel: 'qwen3.5-4b-4bit',
+  },
+  {
     id: 'agnes',
     label: 'Agnes AI',
     protocol: 'openai-compatible',
@@ -224,7 +231,7 @@ export function requireLlmProvider(value: unknown): LlmProvider {
 
 export function isLocalLlmProvider(provider: unknown): boolean {
   const normalized = normalizeLlmProvider(provider);
-  return normalized === 'ollama' || normalized === 'lmstudio';
+  return normalized === 'ollama' || normalized === 'lmstudio' || normalized === 'rapid-mlx';
 }
 
 export function llmProviderPreset(provider: unknown): LlmProviderPreset {

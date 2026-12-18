@@ -20,10 +20,13 @@ import { MODEL, PROVIDER } from './providerConfig.ts';
 
 assert.equal(normalizeLlmProvider('ollama'), 'ollama');
 assert.equal(normalizeLlmProvider('lmstudio'), 'lmstudio');
+assert.equal(normalizeLlmProvider('rapid-mlx'), 'rapid-mlx');
 assert.equal(isLocalLlmProvider('ollama'), true);
+assert.equal(isLocalLlmProvider('rapid-mlx'), true);
 assert.equal(isLocalLlmProvider('anthropic'), false);
 assert.equal(llmProviderPreset('ollama').baseUrl, 'http://localhost:11434/v1');
 assert.equal(llmProviderPreset('lmstudio').baseUrl, 'http://localhost:1234/v1');
+assert.equal(llmProviderPreset('rapid-mlx').baseUrl, 'http://localhost:8000/v1');
 
 for (const name of [
   'LLM_OLLAMA_API_KEY',
@@ -32,6 +35,9 @@ for (const name of [
   'LLM_LMSTUDIO_API_KEY',
   'LLM_LMSTUDIO_BASE_URL',
   'LLM_LMSTUDIO_MODEL',
+  'LLM_RAPID_MLX_API_KEY',
+  'LLM_RAPID_MLX_BASE_URL',
+  'LLM_RAPID_MLX_MODEL',
 ] as const) {
   assert.ok(KEY_NAMES.includes(name), `${name} must be whitelisted`);
 }
@@ -42,6 +48,9 @@ assert.ok(llmGroup);
 const ollamaPage = llmGroup.vendors.find((page) => page.vendor === 'ollama');
 assert.ok(ollamaPage);
 assert.equal(ollamaPage.fields.find((field) => field.kind === 'secret')?.label, 'API Key（可选）');
+const rapidMlxPage = llmGroup.vendors.find((page) => page.vendor === 'rapid-mlx');
+assert.ok(rapidMlxPage);
+assert.equal(rapidMlxPage.fields.find((field) => field.kind === 'secret')?.label, 'API Key（可选）');
 
 applyAgentModelStatus({}, {});
 assert.deepEqual(getAgentModelSnapshot(), { activeId: '', choices: [], loaded: true });

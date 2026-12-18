@@ -1,5 +1,5 @@
 import modelsDevCatalog from '../assets/model-capabilities/models-dev.json' with { type: 'json' };
-import { LLM_PROVIDER_PRESETS, type LlmProvider } from './llm-providers.js';
+import { LLM_PROVIDER_PRESETS, isLocalLlmProvider, type LlmProvider } from './llm-providers.js';
 import { filterSelectableModels } from './model-retirements.js';
 
 export const MODEL_CAPABILITY_OVERRIDES_KEY = 'AGENT_MODEL_CAPABILITY_OVERRIDES';
@@ -248,7 +248,7 @@ export function findModelCapabilityOverride(
  * with the provider's currently configured model appended when it is not
  * listed (custom/local model ids must stay selectable). Cloud providers
  * with no vision models in the catalog yield an empty list; local providers
- * (Ollama/LM Studio) keep their configured model so local vision models
+ * (Ollama/LM Studio/Rapid-MLX) keep their configured model so local vision models
  * such as llava remain selectable.
  */
 export function listVisionModels(
@@ -266,7 +266,7 @@ export function listVisionModels(
   const ids = filterSelectableModels(
     Object.keys(catalog).filter((id) => (catalog[id]?.input ?? []).includes('image')),
   );
-  if (ids.length === 0 && provider !== 'ollama' && provider !== 'lmstudio') return [];
+  if (ids.length === 0 && !isLocalLlmProvider(provider)) return [];
   if (configuredModel && !ids.includes(configuredModel)) return [...ids, configuredModel];
   return ids;
 }
