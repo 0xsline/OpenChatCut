@@ -20,13 +20,13 @@ assert.equal(imagineArtImageRequest('future-model', 'a cat').model, 'future-mode
 
 const videoInput = validateVideoRequest({
   model: 'imagineart', prompt: 'paper airplane', durationSeconds: 5, ratio: '16:9',
-  resolution: '720p', generateAudio: false,
+  resolution: '720p',
 });
 assert.deepEqual(imagineArtVideoRequest('seedance-2.0', videoInput), {
   model: 'seedance-2.0',
   input: {
     prompt: 'paper airplane', duration: 5, aspect_ratio: '16:9',
-    resolution: '720p', generate_audio: false,
+    resolution: '720P',
   },
 });
 assert.equal(imagineArtVideoRequest('future-model', videoInput).model, 'future-model', 'manually entered model ids pass through');
@@ -37,6 +37,10 @@ assert.throws(
 assert.throws(
   () => validateVideoRequest({ model: 'imagineart', prompt: 'x', durationSeconds: 3 }),
   /between 4 and 15/,
+);
+assert.throws(
+  () => validateVideoRequest({ model: 'imagineart', prompt: 'x', generateAudio: true }),
+  /generateAudio is not supported/,
 );
 
 const options = {
@@ -85,7 +89,7 @@ try {
     model: 'seedance-2.0',
     input: {
       prompt: 'paper airplane', duration: 5, aspect_ratio: '16:9',
-      resolution: '720p', generate_audio: false,
+      resolution: '720P',
     },
   });
   assert.equal(calls[1].url, 'https://imagine.invalid/v1/generations/gen-1/status');

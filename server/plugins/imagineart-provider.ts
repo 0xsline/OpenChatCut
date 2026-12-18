@@ -65,7 +65,7 @@ async function submit(
   return unwrap(await response.json());
 }
 
-async function status(options: ImagineArtOptions, id: string): Promise<Generation> {
+async function status(options: ImagineArtOptions, id: string): Promise<Generation | 'rate-limited'> {
   const response = await fetchWithProxy(
     `${options.imagineArtBaseUrl.replace(/\/$/, '')}/generations/${encodeURIComponent(id)}/status`,
     {
@@ -73,6 +73,13 @@ async function status(options: ImagineArtOptions, id: string): Promise<Generatio
       signal: AbortSignal.timeout(20_000),
     },
   );
+  // A 429 while polling is waited out by the caller: failing here could
+  // make the caller resubmit and pay for a second generation.
+  if (response.status === 429) {
+    const retryAfter = Number(response.headers.get('retry-after'));
+    await wait(Math.min(retryAfter > 0 ? retryAfter * 1000 : 5_000, 60_000));
+    return 'rate-limited';
+  }
   if (!response.ok) throw new Error(await providerError(response));
   return unwrap(await response.json());
 }
@@ -82,6 +89,7 @@ async function poll(options: ImagineArtOptions, id: string, intervalMs: number):
   const deadline = Date.now() + 10 * 60_000;
   while (Date.now() < deadline) {
     const generation = await status(options, id);
+    if (generation === 'rate-limited') continue;
     if (generation.status === 'completed') return generation;
     if (generation.status === 'failed') {
       throw new Error(generation.error ? `ImagineArt generation failed: ${generation.error}` : 'ImagineArt generation failed');
@@ -118,7 +126,7 @@ export function imagineArtImageRequest(
 /** Pure request builder — exported for unit checks. */
 export function imagineArtVideoRequest(
   modelId: string,
-  input: Pick<ValidVideoRequest, 'prompt' | 'durationSeconds' | 'ratio' | 'resolution' | 'generateAudio'>,
+  input: Pick<ValidVideoRequest, 'prompt' | 'durationSeconds' | 'ratio' | 'resolution'>,
 ): { model: string; input: Record<string, unknown> } {
   // Catalog models are suggestions; a manually entered model id passes
   // through and the API validates it before any task is created.
@@ -128,8 +136,9 @@ export function imagineArtVideoRequest(
       prompt: input.prompt,
       duration: input.durationSeconds,
       aspect_ratio: input.ratio,
-      ...(input.resolution ? { resolution: input.resolution.toLowerCase() } : {}),
-      ...(input.generateAudio !== undefined ? { generate_audio: input.generateAudio } : {}),
+      // The catalog spells Seedance resolutions with a capital P
+      // ("720P"); the lowercase form is rejected as an unknown value.
+      ...(input.resolution ? { resolution: input.resolution.toUpperCase() } : {}),
     },
   };
 }

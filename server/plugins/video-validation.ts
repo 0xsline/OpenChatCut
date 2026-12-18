@@ -351,8 +351,10 @@ function validateImagineArt(input: ValidVideoRequest): ValidVideoRequest {
   for (const key of ['seed', 'cameraFixed', 'watermark', 'returnLastFrame', 'executionExpiresAfter', 'priority'] as const) {
     if (input[key] !== undefined) throw new Error(`${key} is not supported by imagineart`);
   }
-  if (input.generateAudio !== undefined && typeof input.generateAudio !== 'boolean') {
-    throw new Error('generateAudio must be a boolean');
+  if (input.generateAudio !== undefined) {
+    // The Seedance models on ImagineArt declare no generate_audio input;
+    // sending it would be rejected as an unknown field.
+    throw new Error('generateAudio is not supported by imagineart');
   }
   if (input.promptOptimizer !== undefined || input.fastPretreatment !== undefined) {
     throw new Error('promptOptimizer/fastPretreatment are supported by hailuo only');

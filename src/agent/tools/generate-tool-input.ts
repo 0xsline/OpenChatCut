@@ -236,9 +236,10 @@ const agnesVideo = (args: GenerateArgs): SubmitVideoArgs => ({
   refImages: list(args.refImages), refAudios: list(args.refAudios), seed: num(args.seed),
 });
 
-// ImagineArt Seedance: text-to-video only — ratio and audio toggle ride along.
+// ImagineArt Seedance: text-to-video only, ratio rides along. No audio
+// toggle: those models declare no generate_audio input.
 const imagineArtVideo = (args: GenerateArgs): SubmitVideoArgs => ({
-  ...videoBase(args, 'imagineart'), ratio: str(args.ratio), generateAudio: bool(args.generateAudio),
+  ...videoBase(args, 'imagineart'), ratio: str(args.ratio),
 });
 
 const geminiOmniVideo = (args: GenerateArgs): SubmitVideoArgs => ({

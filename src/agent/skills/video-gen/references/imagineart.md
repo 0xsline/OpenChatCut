@@ -16,7 +16,8 @@ ImagineArt image generation.
 - **Ratio**: `16:9`, `9:16`, `1:1`, `4:3`, `3:4`, `21:9`, or `adaptive`.
 - **Resolution**: `480p`, `720p`, or `1080p`, per model. Omit to use the
   model default.
-- **Audio**: `generateAudio` toggles the synchronized soundtrack.
+- **Audio**: no `generateAudio` toggle. The Seedance models on ImagineArt
+  declare no such input, so the option is rejected rather than ignored.
 
 A submitted job is polled to completion, and resuming a stored job polls the
 same generation instead of submitting another paid task.
@@ -24,4 +25,4 @@ same generation instead of submitting another paid task.
 ## Prompt guidance
 
 Describe the subject, motion, and camera in one continuous shot. Name the
-soundtrack explicitly when `generateAudio` is on.
+soundtrack explicitly in the prompt when one is wanted.
