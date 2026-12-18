@@ -63,6 +63,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   const [mode, setMode] = useState<'frames' | 'ingredients' | 'style'>(initialMode ?? 'frames');
   const [framesQuantity, setFramesQuantity] = useState<number>(1);
   const [wanConfig, setWanConfig] = useState<WanVideoConfig | null>(null);
+  const [isLoadingWanConfig, setIsLoadingWanConfig] = useState(true);
   const [wanConfigError, setWanConfigError] = useState<string | null>(null);
   const [frameModelType, setFrameModelType] = useState('ltx2_25_22B_distilled');
   const [frameAspect, setFrameAspect] = useState('16:9');
@@ -143,11 +144,12 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
 
   useEffect(() => {
     let active = true;
-    fetch('/generate/video-models').then(async (response) => {
+    fetch('/generate/video-models', { signal: AbortSignal.timeout(120_000) }).then(async (response) => {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'HTTP ' + response.status);
       if (!active) return;
       const config = data as WanVideoConfig;
+      if (!config.frameModels?.length || !config.ingredientModels?.length) throw new Error('Chua tai duoc danh sach model video.');
       setWanConfig(config);
       setWanConfigError(null);
       const im = config.ingredientModels.find((model) => model.modelType === 'ltx2_25_22B_msr') ?? config.ingredientModels[0];
@@ -164,7 +166,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
         if (choice) setFramesResolution(choice.value);
         setFramesDuration(Math.max(fm.minSeconds, Math.min(fm.maxSeconds, 8)));
       }
-    }).catch((err) => { if (active) setWanConfigError(err instanceof Error ? err.message : String(err)); });
+    }).catch((err) => { if (active) setWanConfigError(err instanceof Error ? err.message : String(err)); }).finally(() => { if (active) setIsLoadingWanConfig(false); });
     return () => { active = false; };
   }, []);
   useEffect(() => {
@@ -186,13 +188,13 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     if (choice && choice.value !== framesResolution) setFramesResolution(choice.value);
   }, [frameAspect, selectedFrameModel?.modelType]);
   useEffect(() => {
-    if (mode !== 'frames' || isRendering) return;
+    if (mode !== 'frames' || isRendering || !selectedFrameModel) return;
     const timer = window.setTimeout(() => { void handleGetFrameQuote(); }, 450);
     return () => window.clearTimeout(timer);
   }, [mode, frameQuoteRequestKey]);
 
   useEffect(() => {
-    if (mode !== 'ingredients' || isRendering) return;
+    if (mode !== 'ingredients' || isRendering || !ingredientModel) return;
     const timer = window.setTimeout(() => { void handleGetIngredientQuote(); }, 450);
     return () => window.clearTimeout(timer);
   }, [mode, ingredientQuoteRequestKey, hasImageIngredients]);
@@ -785,7 +787,8 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
           {mode === 'frames' && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 16, padding: 14, border: '1px solid ' + theme.border, borderRadius: 8, background: theme.panelAlt }}>
               <label>{t('Model AI')}
-                <select data-testid="qa-frames-model" value={selectedFrameModel?.modelType ?? ''} onChange={(e) => setFrameModelType(e.target.value)}>
+                <select style={{display:'block',width:'100%',minWidth:0,boxSizing:'border-box',marginTop:6,padding:'7px 8px',border:'1px solid '+theme.border,borderRadius:6,background:theme.panel,color:theme.text,fontSize:12}} data-testid="qa-frames-model" disabled={!wanConfig} value={selectedFrameModel?.modelType ?? ''} onChange={(e) => { setFrameModelType(e.target.value); setFramesQuote(null); setError(null); }}>
+                  {!wanConfig && <option value="">{isLoadingWanConfig ? t('Dang tai model...') : t('Khong tai duoc model')}</option>}
                   {(wanConfig?.frameModels ?? []).map((model) => <option key={model.modelType} value={model.modelType}>{model.name}</option>)}
                 </select>
               </label>
@@ -800,7 +803,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                 </select>
               </label>
               <label>{t('Thời lượng')} · {framesDuration} giây
-                <input data-testid="qa-frames-duration" type="range" min={selectedFrameModel?.minSeconds ?? 1} max={selectedFrameModel?.maxSeconds ?? 30} step={frameDurationStep} value={framesDuration} onChange={(e) => setFramesDuration(Number(e.target.value))} />
+                <input data-testid="qa-frames-duration" type="range" min={selectedFrameModel?.minSeconds ?? 1} max={selectedFrameModel?.maxSeconds ?? 1} disabled={!selectedFrameModel} step={frameDurationStep} value={framesDuration} onChange={(e) => setFramesDuration(Number(e.target.value))} />
                 <small>{frameVideoLength} frames · {selectedFrameModel?.minSeconds}-{selectedFrameModel?.maxSeconds} giây</small>
               </label>
               <label>{t('Số lượng')}
@@ -835,7 +838,8 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
               ))}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginTop: 10 }}>
                 <label>{t('Model')}
-                  <select data-testid="qa-ingredients-model" value={ingredientModel?.modelType ?? ''} onChange={(e) => { setIngredientModelType(e.target.value); setIngredientsPersisted([]); }}>
+                  <select style={{display:'block',width:'100%',minWidth:0,boxSizing:'border-box',marginTop:6,padding:'7px 8px',border:'1px solid '+theme.border,borderRadius:6,background:theme.panel,color:theme.text,fontSize:12}} data-testid="qa-ingredients-model" disabled={!wanConfig} value={ingredientModel?.modelType ?? ''} onChange={(e) => { setIngredientModelType(e.target.value); setIngredientsPersisted([]); setIngredientQuote(null); setError(null); }}>
+                    {!wanConfig && <option value="">{isLoadingWanConfig ? t('Dang tai model...') : t('Khong tai duoc model')}</option>}
                     {(wanConfig?.ingredientModels ?? []).map((model) => <option key={model.modelType} value={model.modelType}>{model.name}</option>)}
                   </select>
                 </label>
@@ -845,7 +849,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                   </select>
                 </label>
                 <label>{t('Thời lượng')} · {ingredientDuration} giây
-                  <input data-testid="qa-ingredients-duration" type="range" min={ingredientModel?.minSeconds ?? 1} max={ingredientModel?.maxSeconds ?? 30} step={ingredientModel ? Math.max(0.1, ingredientModel.frameStep / ingredientModel.fps) : 1} value={ingredientDuration} onChange={(e) => setIngredientDuration(Number(e.target.value))} />
+                  <input data-testid="qa-ingredients-duration" type="range" min={ingredientModel?.minSeconds ?? 1} max={ingredientModel?.maxSeconds ?? 1} disabled={!ingredientModel} step={ingredientModel ? Math.max(0.1, ingredientModel.frameStep / ingredientModel.fps) : 1} value={ingredientDuration} onChange={(e) => setIngredientDuration(Number(e.target.value))} />
                   <small>{ingredientVideoLength} frames · {ingredientModel?.minSeconds}-{ingredientModel?.maxSeconds} giây</small>
                 </label>
                 <label>{t('Số lượng')}<select value={framesQuantity} onChange={(e) => setFramesQuantity(Number(e.target.value))}>{[1, 2, 3, 4].map((q) => <option key={q} value={q}>x{q}</option>)}</select></label>
