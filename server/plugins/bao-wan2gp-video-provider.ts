@@ -45,19 +45,59 @@ export async function generateBaoWan2gpVideo(
   const headers = { Authorization: `Bearer ${options.baoWan2gpApiKey}`, 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' };
   let jobId = existingTaskId?.startsWith('bao-wan2gp:') ? existingTaskId.slice('bao-wan2gp:'.length) : '';
   if (!jobId) {
-    // WanGP LTX-2 uses 24 fps and valid frame counts 8n+1 (frames_minimum=17, frames_steps=8).
-    const frames = Math.max(17, Math.round((input.durationSeconds * 24 - 1) / 8) * 8 + 1);
-    const resolution = String(input.resolution || '1280x704');
-    if (!/^(1280x704|1920x1088)$/.test(resolution)) throw new Error('LTX-2.5 supports 1280×704 or up to 1920×1088 (1080p); 2K/4K are not in this model schema.');
-    const clientRequestId = `openchatcut-${operationId.replace(/[^a-zA-Z0-9._:-]/g, '-')}`;
+    const clientRequestId = 'openchatcut-' + operationId.replace(/[^a-zA-Z0-9._:-]/g, '-');
     const requestedModelType = String(input.settings?.model_type || input.model_type || input.modelType || '').trim();
     const modelType = requestedModelType || options.baoWan2gpModelType || 'ltx2_25_22B_distilled';
-    const isMSRModel = modelType.endsWith('_msr');
-    const imageRefs = isMSRModel && input.refImagePaths.length > 0
-      ? await Promise.all(input.refImagePaths.map(mediaDataUrl))
-      : undefined;
-    const firstFrame = !isMSRModel && input.firstFramePath ? await mediaDataUrl(input.firstFramePath) : undefined;
-    const lastFrame = !isMSRModel && input.lastFramePath ? await mediaDataUrl(input.lastFramePath) : undefined;
+    const schemaResponse = await fetchWithProxy(baseUrl + '/v1/models/' + encodeURIComponent(modelType) + '/schema', {
+      headers: { Authorization: headers.Authorization, Accept: 'application/json', 'User-Agent': headers['User-Agent'] },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!schemaResponse.ok) throw new Error('WanGP model schema unavailable: ' + await errorMessage(schemaResponse));
+    const schemaPayload = await schemaResponse.json() as Record<string, any>;
+    const schema = (schemaPayload.schema ?? schemaPayload) as Record<string, any>;
+    const metadata = schema.metadata ?? {};
+    const imageRoles = metadata.media_inputs?.image ?? {};
+    const fps = Number(metadata.fps) || 24;
+    const frameStep = Number(schema.frames_steps ?? metadata.frames_steps) || 1;
+    const frameOffset = Number(schema.frames_offset) || 0;
+    const frameMin = Number(schema.frames_minimum ?? metadata.frames_minimum) || fps;
+    const frameMax = Number(schema.frames_selection_maximum ?? schema.frames_maximum ?? metadata.frames_maximum) || fps * 8;
+    const isFrames = input.generationMode === 'frames';
+    const isIngredients = input.generationMode === 'ingredients';
+    if (isFrames && (imageRoles.start !== true || imageRoles.end !== true)) throw new Error('Selected WanGP model does not support both start and end frames.');
+    const audioRoles = metadata.media_inputs?.audio ?? {};
+    const videoRoles = metadata.media_inputs?.video ?? {};
+    if (isIngredients && input.refImagePaths.length && !(imageRoles.reference === true || imageRoles.single_reference === true || imageRoles.multiple_references === true)) throw new Error('Selected WanGP model does not support reference images.');
+    if (isIngredients && input.refAudioPaths.length && audioRoles.reference !== true) throw new Error('Selected WanGP model does not support reference audio.');
+    if (isIngredients && input.refVideoPaths.length && videoRoles.reference !== true) throw new Error('Selected WanGP model does not support reference video.');
+    if (isFrames && !input.firstFramePath) throw new Error('First frame is required.');
+    if (isFrames && (input.refImagePaths.length || input.refVideoPaths.length || input.refAudioPaths.length)) throw new Error('Frame anchors cannot be combined with reference ingredients.');
+    if (isIngredients && (input.firstFramePath || input.lastFramePath)) throw new Error('Ingredient mode cannot send start/end frame anchors.');
+    if (isIngredients && input.refVideoPaths.length > 3) throw new Error('This API supports up to three reference videos.');
+    if (isIngredients && input.refAudioPaths.length > 3) throw new Error('This API supports up to three reference audio files.');
+    const declaredReferenceLimit = Number(imageRoles.max_references ?? imageRoles.references_maximum ?? schema.max_image_refs);
+    if (isIngredients && imageRoles.single_reference === true && input.refImagePaths.length !== 1) throw new Error('This model accepts exactly one reference image.');
+    if (isIngredients && Number.isFinite(declaredReferenceLimit) && declaredReferenceLimit > 0 && input.refImagePaths.length > declaredReferenceLimit) throw new Error('Reference image count exceeds this model schema limit.');
+    const ingredientMode = String(input.settings?.video_prompt_type ?? (imageRoles.multiple_references ? 'I' : 'S'));
+    const modeChoices = schema.setting_values?.video_prompt_type?.image_ref_choices?.choices ?? [];
+    const validMode = modeChoices.some((choice: any) => (typeof choice === 'string' ? choice : String(choice.value ?? choice.id ?? '')) === ingredientMode);
+    if (isIngredients && !validMode) throw new Error('Selected reference mode is not supported by this model.');
+    if (isIngredients && ingredientMode.includes('K') && imageRoles.background !== true) throw new Error('This model does not support a background reference.');
+    if (isIngredients && modelType === 'ltx2_25_22B_msr' && input.refImagePaths.length > (ingredientMode.includes('K') ? 5 : 4)) throw new Error('LTX-2.5 MSR supports up to 4 subjects, with an optional background.');
+    if (isIngredients && ingredientMode.includes('K') && input.refImagePaths.length < 2) throw new Error('Background reference mode requires a background and at least one subject.');
+    const resolution = String(input.resolution || '');
+    const allowedResolutions = Array.isArray(schema.resolution_choices) ? schema.resolution_choices.map((choice: any) => String(choice.value)) : [];
+    if (!allowedResolutions.includes(resolution)) throw new Error('Resolution ' + resolution + ' is not supported by ' + modelType);
+    const requestedFrames = Math.ceil((input.durationSeconds * fps - frameOffset) / frameStep) * frameStep + frameOffset;
+    const maximumFrames = metadata.sliding_window === true ? fps * 30 : frameMax;
+    const alignedMaximumFrames = Math.floor((maximumFrames - frameOffset) / frameStep) * frameStep + frameOffset;
+    if (input.durationSeconds * fps > alignedMaximumFrames + frameStep || input.durationSeconds * fps < frameMin - frameStep) throw new Error('Duration is outside the selected model schema limits.');
+    const frames = Math.max(frameMin, Math.min(alignedMaximumFrames, requestedFrames));
+    const imageRefs = isIngredients && input.refImagePaths.length > 0 ? await Promise.all(input.refImagePaths.map(mediaDataUrl)) : undefined;
+    const videoRefs = isIngredients && input.refVideoPaths.length > 0 ? await Promise.all(input.refVideoPaths.map(mediaDataUrl)) : [];
+    const audioRefs = isIngredients && input.refAudioPaths.length > 0 ? await Promise.all(input.refAudioPaths.map(mediaDataUrl)) : [];
+    const firstFrame = isFrames && input.firstFramePath ? await mediaDataUrl(input.firstFramePath) : undefined;
+    const lastFrame = isFrames && input.lastFramePath ? await mediaDataUrl(input.lastFramePath) : undefined;
     const extraSettings = input.settings ?? {};
     const body: Record<string, unknown> = {
       client_request_id: clientRequestId,
@@ -66,8 +106,11 @@ export async function generateBaoWan2gpVideo(
       prompt: input.prompt,
       settings: {
         ...extraSettings, resolution, video_length: frames,
-        ...(imageRefs ? { image_refs: imageRefs, video_prompt_type: input.generationMode === 'ingredients' && extraSettings.video_prompt_type === 'KI' ? 'KI' : 'I' } : {}),
-        ...(firstFrame ? { image_start: firstFrame, image_prompt_type: lastFrame ? 'SE' : 'S' } : {}), ...(lastFrame ? { image_end: lastFrame } : {}),
+        ...(imageRefs ? { image_refs: imageRefs, ...(ingredientMode ? { video_prompt_type: ingredientMode } : {}) } : {}),
+        ...(videoRefs.length ? { video_guide: videoRefs[0], ...(videoRefs[1] ? { video_guide2: videoRefs[1] } : {}), ...(videoRefs[2] ? { video_guide3: videoRefs[2] } : {}) } : {}),
+        ...(audioRefs.length ? { audio_guide: audioRefs[0], ...(audioRefs[1] ? { audio_guide2: audioRefs[1] } : {}), ...(audioRefs[2] ? { audio_guide3: audioRefs[2] } : {}) } : {}),
+        ...(firstFrame ? { image_start: firstFrame, image_prompt_type: lastFrame ? 'SE' : 'S' } : {}),
+        ...(lastFrame ? { image_end: lastFrame } : {}),
       },
       ...(input.dispatchNow === true ? { dispatch_now: true, confirm_gpu_start: true } : {}),
     };

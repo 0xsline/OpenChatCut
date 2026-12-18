@@ -518,6 +518,122 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
   return {
     name: 'openchatcut-video-generation',
     configureServer(server) {
+      let schemaCache: { key: string; expiresAt: number; body: unknown } | null = null;
+      server.middlewares.use('/generate/video-models', async (req, res) => {
+        if (req.method !== 'GET') { sendJson(res, 405, { error: 'method not allowed - use GET' }); return; }
+        try {
+          const apiKey = options.baoWan2gpApiKey || getKey('BAOWAN2GP_API_KEY').trim();
+          if (!apiKey) throw new Error('Bao Wan2GP API is not configured');
+          if (schemaCache && schemaCache.key === apiKey && schemaCache.expiresAt > Date.now()) { sendJson(res, 200, schemaCache.body); return; }
+          const base = new URL(options.baoWan2gpBaseUrl || 'https://taovideoai-api.bao-trangia012.workers.dev');
+          if (base.protocol !== 'https:' || base.hostname !== 'taovideoai-api.bao-trangia012.workers.dev') throw new Error('Invalid WanGP API host');
+          const headers = { Authorization: `Bearer ${apiKey}`, Accept: 'application/json', 'User-Agent': 'OpenChatCut/0.2.17' };
+          const catalogResponse = await fetchWithProxy(`${base.origin}/v1/models`, { headers, signal: AbortSignal.timeout(30_000) });
+          if (!catalogResponse.ok) throw new Error(await providerError(catalogResponse));
+          const catalog = await catalogResponse.json() as { models?: Array<Record<string, unknown>> };
+          const models = (catalog.models ?? []).filter((item) =>
+            item.api_enabled !== false && (Array.isArray(item.outputs) ? item.outputs.includes('video') : item.modality === 'video' || item.output_type === 'video') &&
+            typeof (item.model_type ?? item.id) === 'string');
+          const schemaFor = async (item: Record<string, unknown>): Promise<{ item: Record<string, unknown>; modelType: string; schema: Record<string, any> } | null> => {
+            const modelType = String(item.model_type ?? item.id);
+            for (let attempt = 0; attempt < 4; attempt += 1) {
+              try {
+                const response = await fetchWithProxy(base.origin + '/v1/models/' + encodeURIComponent(modelType) + '/schema', { headers, signal: AbortSignal.timeout(20_000) });
+                if (response.status === 429 && attempt < 3) { await new Promise((resolve) => setTimeout(resolve, 600 * (2 ** attempt))); continue; }
+                if (!response.ok) return null;
+                const data = await response.json() as Record<string, unknown>;
+                const schema = (data.schema && typeof data.schema === 'object' ? data.schema : data) as Record<string, any>;
+                return { item, modelType, schema };
+              } catch { if (attempt === 3) return null; }
+            }
+            return null;
+          };
+          const msrCatalog = models.find((item) => String(item.model_type ?? item.id) === 'ltx2_25_22B_msr')
+            ?? { model_type: 'ltx2_25_22B_msr', name: 'LTX-2.5 MSR' };
+          const schemas: Array<{ item: Record<string, unknown>; modelType: string; schema: Record<string, any> } | null> = [await schemaFor(msrCatalog)];
+          const frameCatalog = models.filter((item) => String(item.model_type ?? item.id) !== 'ltx2_25_22B_msr');
+          for (let offset = 0; offset < frameCatalog.length; offset += 4) {
+            const batch = await Promise.all(frameCatalog.slice(offset, offset + 4).map(schemaFor));
+            schemas.push(...batch);
+          }
+          const frameModels = schemas.filter((entry): entry is NonNullable<typeof entry> => !!entry &&
+            entry.schema.metadata?.media_inputs?.image?.start === true &&
+            entry.schema.metadata?.media_inputs?.image?.end === true)
+            .map(({ item, modelType, schema }) => {
+              const metadata = schema.metadata ?? {};
+              const fps = Number(metadata.fps) || 24;
+              const frameStep = Number(schema.frames_steps ?? metadata.frames_steps) || 1;
+              const frameOffset = Number(schema.frames_offset) || 0;
+              const frameMin = Number(schema.frames_minimum ?? metadata.frames_minimum) || fps;
+              const frameMax = Number(schema.frames_selection_maximum ?? schema.frames_maximum ?? metadata.frames_maximum) || fps * 8;
+              const sliding = metadata.sliding_window === true;
+              const supportedMaxFrames = sliding ? fps * 30 : frameMax;
+              const alignedMaxFrames = Math.floor((supportedMaxFrames - frameOffset) / frameStep) * frameStep + frameOffset;
+              const maxSeconds = Math.min(30, Math.floor(alignedMaxFrames / fps));
+              const choices = Array.isArray(schema.resolution_choices) ? schema.resolution_choices : [];
+              return {
+                modelType, name: String(item.name ?? item.display_name ?? modelType), fps, frameStep, frameOffset, frameMin, frameMax: alignedMaxFrames,
+                minSeconds: Math.max(1, Math.ceil(frameMin / fps)), maxSeconds, slidingWindow: sliding,
+                resolutions: choices.map((choice: any) => ({ label: String(choice.label ?? choice.value), value: String(choice.value), tier: String(choice.tier ?? '') })),
+                supportsStart: true, supportsEnd: true,
+              };
+            });
+          const ingredientModels = schemas.filter((entry): entry is NonNullable<typeof entry> => {
+            if (!entry) return false;
+            const media = entry.schema.metadata?.media_inputs ?? {};
+            const image = media.image ?? {}, audio = media.audio ?? {}, video = media.video ?? {};
+            return image.reference === true || image.single_reference === true || image.multiple_references === true ||
+              audio.reference === true || video.reference === true;
+          }).map(({ item, modelType, schema }) => {
+              const metadata = schema.metadata ?? {};
+              const mediaInputs = metadata.media_inputs ?? {};
+              const imageRoles = mediaInputs.image ?? {};
+              const audioRoles = mediaInputs.audio ?? {};
+              const videoRoles = mediaInputs.video ?? {};
+              const settings = schema.setting_values?.video_prompt_type?.image_ref_choices?.choices ?? [];
+              const audioSettings = schema.setting_values?.audio_prompt_type?.sources?.choices ?? [];
+              const videoSettings = schema.setting_values?.video_prompt_type?.guide_custom_choices?.choices ?? [];
+              const choices = Array.isArray(schema.resolution_choices) ? schema.resolution_choices : [];
+              const fps = Number(metadata.fps) || 24;
+              const frameStep = Number(schema.frames_steps ?? metadata.frames_steps) || 1;
+              const frameOffset = Number(schema.frames_offset) || 0;
+              const frameMin = Number(schema.frames_minimum ?? metadata.frames_minimum) || fps;
+              const declaredMaximum = Number(schema.frames_selection_maximum ?? schema.frames_maximum ?? metadata.frames_maximum) || fps * 8;
+              const maximum = metadata.sliding_window === true ? fps * 30 : declaredMaximum;
+              const frameMax = Math.floor((maximum - frameOffset) / frameStep) * frameStep + frameOffset;
+              const maxReferences = Number(imageRoles.max_references ?? imageRoles.references_maximum ?? schema.max_image_refs);
+              return {
+                modelType, name: String(item.name ?? item.display_name ?? modelType),
+                singleReference: imageRoles.single_reference === true,
+                multipleReferences: imageRoles.multiple_references === true,
+                supportsBackground: imageRoles.background === true,
+                supportsReference: imageRoles.reference === true,
+                supportsAudioReference: audioRoles.reference === true,
+                supportsVideoReference: videoRoles.reference === true,
+                maxReferences: Number.isFinite(maxReferences) && maxReferences > 0 ? Math.floor(maxReferences) : null,
+                maxSubjects: modelType.endsWith('_msr') ? Number((settings.map((choice: any) => typeof choice === 'string' ? choice : String(choice.label ?? '')).join(' ').match(/up to (\d+) subjects?/i) ?? [])[1]) || (modelType === 'ltx2_25_22B_msr' ? 4 : null) : null,
+                maxAudioReferences: audioSettings.reduce((maximum: number, choice: any) => Math.max(maximum, (String(choice.value ?? '').match(/[ABD]/g) ?? []).length), 0) || null,
+                maxVideoReferences: videoSettings.reduce((maximum: number, choice: any) => Math.max(maximum, /three/i.test(String(choice.label)) ? 3 : /two/i.test(String(choice.label)) ? 2 : /one/i.test(String(choice.label)) ? 1 : (String(choice.value ?? '').match(/V/g) ?? []).length + (String(choice.value ?? '').includes('+') ? 1 : 0) + (String(choice.value ?? '').includes('*') ? 1 : 0)), 0) || null,
+                modes: settings.map((choice: any) => typeof choice === 'string'
+                  ? { label: choice, value: choice }
+                  : { label: String(choice.label ?? choice.name ?? choice.value ?? ''), value: String(choice.value ?? choice.id ?? '') }),
+                audioModes: audioSettings.map((choice: any) => ({ label: String(choice.label ?? choice.value ?? ''), value: String(choice.value ?? '') })),
+                videoModes: videoSettings.map((choice: any) => ({ label: String(choice.label ?? choice.value ?? ''), value: String(choice.value ?? '') })),
+                fps, frameStep, frameOffset, frameMin, frameMax,
+                minSeconds: Math.max(1, Math.ceil(frameMin / fps)), maxSeconds: Math.min(30, Math.floor(frameMax / fps)),
+                slidingWindow: metadata.sliding_window === true,
+                resolutions: choices.map((choice: any) => ({ label: String(choice.label ?? choice.value), value: String(choice.value), tier: String(choice.tier ?? '') })),
+              };
+            });
+          const responseBody = { source: 'WanGP model schema', frameModels, ingredientModels };
+          schemaCache = { key: apiKey, expiresAt: Date.now() + 5 * 60_000, body: responseBody };
+          sendJson(res, 200, responseBody);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          server.config.logger.error(`[generate:video-models] ${message}`);
+          sendJson(res, 502, { error: message });
+        }
+      });
       server.middlewares.use('/generate/video-estimate', async (req, res) => {
         if (req.method !== 'POST') { sendJson(res, 405, { error: 'method not allowed — use POST' }); return; }
         try {
@@ -532,15 +648,44 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
           if (base.protocol !== 'https:' || base.hostname !== 'taovideoai-api.bao-trangia012.workers.dev') {
             throw new Error('Bao Wan2GP API base must use the official Bao Studio API host over HTTPS');
           }
-          // Parse optional params from request
           const reqModelType = typeof raw.model_type === 'string' ? raw.model_type : 'ltx2_25_22B_distilled';
-          const reqResolution = typeof raw.resolution === 'string' ? raw.resolution : '720p';
+          const reqResolution = typeof raw.resolution === 'string' ? raw.resolution : '';
           const reqDurationSec = typeof raw.durationSeconds === 'number' ? raw.durationSeconds : (typeof raw.duration_seconds === 'number' ? raw.duration_seconds : 8);
-          // WanGP LTX-2.5 uses 24 fps and frame counts 8n+1 (minimum 17).
-          const videoLength = Math.max(17, Math.round((reqDurationSec * 24 - 1) / 8) * 8 + 1);
-          const workerResolution = reqResolution === '1080p' || reqResolution === '1920x1088' ? '1920x1088' : '1280x704';
-          if (!['720p', '1080p', '1280x704', '1920x1088'].includes(reqResolution)) throw new Error('WanGP LTX-2.5 supports 1280x704 or 1920x1088 only');
-
+          const cachedConfig = schemaCache?.key === apiKey && schemaCache.expiresAt > Date.now() ? schemaCache.body as any : null;
+          const cachedModel = reqModelType === "ltx2_25_22B_msr" ? cachedConfig?.ingredientModels?.find((model: any) => model.modelType === reqModelType) : cachedConfig?.frameModels?.find((model: any) => model.modelType === reqModelType) ?? cachedConfig?.ingredientModels?.find((model: any) => model.modelType === reqModelType);
+          let modelSchema: Record<string, any>;
+          if (cachedModel) {
+            modelSchema = {
+              frames_offset: cachedModel.frameOffset,
+              resolution_choices: cachedModel.resolutions,
+              metadata: {
+                fps: cachedModel.fps, frames_steps: cachedModel.frameStep,
+                frames_minimum: cachedModel.frameMin, frames_maximum: cachedModel.frameMax,
+                sliding_window: cachedModel.slidingWindow,
+              },
+            };
+          } else {
+            const schemaResponse = await fetchWithProxy(base.origin + '/v1/models/' + encodeURIComponent(reqModelType) + '/schema', {
+              headers: { Authorization: 'Bearer ' + apiKey, Accept: 'application/json', 'User-Agent': 'OpenChatCut/0.2.17' },
+              signal: AbortSignal.timeout(20_000),
+            });
+            if (!schemaResponse.ok) throw new Error(await providerError(schemaResponse));
+            const schemaPayload = await schemaResponse.json() as Record<string, any>;
+            modelSchema = (schemaPayload.schema ?? schemaPayload) as Record<string, any>;
+          }
+          const metadata = modelSchema.metadata ?? {};
+          const fps = Number(metadata.fps) || 24;
+          const frameStep = Number(modelSchema.frames_steps ?? metadata.frames_steps) || 1;
+          const frameOffset = Number(modelSchema.frames_offset) || 0;
+          const frameMin = Number(modelSchema.frames_minimum ?? metadata.frames_minimum) || fps;
+          const frameMax = Number(modelSchema.frames_selection_maximum ?? modelSchema.frames_maximum ?? metadata.frames_maximum) || fps * 8;
+          const supportedMaxFrames = metadata.sliding_window === true ? fps * 30 : frameMax;
+          const alignedMaxFrames = Math.floor((supportedMaxFrames - frameOffset) / frameStep) * frameStep + frameOffset;
+          if (!Number.isFinite(reqDurationSec) || reqDurationSec < frameMin / fps || reqDurationSec > alignedMaxFrames / fps) throw new Error('Duration is outside the selected model schema limits');
+          const videoLength = Math.max(frameMin, Math.min(alignedMaxFrames, Math.ceil((reqDurationSec * fps - frameOffset) / frameStep) * frameStep + frameOffset));
+          const workerResolution = reqResolution;
+          const choices = Array.isArray(modelSchema.resolution_choices) ? modelSchema.resolution_choices : [];
+          if (!choices.some((choice: any) => String(choice.value) === workerResolution)) throw new Error('Resolution is not supported by ' + reqModelType);
           const quoteResponse = await fetchWithProxy(`${base.origin}/v1/estimate`, {
             method: 'POST',
             headers: {
@@ -552,7 +697,22 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
             body: JSON.stringify({
               model_type: reqModelType,
               prompt,
-              settings: { resolution: workerResolution, video_length: videoLength },
+              settings: {
+                resolution: workerResolution, video_length: videoLength,
+                ...(Array.isArray(raw.refImagePaths) && raw.refImagePaths.length ? {
+                  image_refs: await Promise.all(raw.refImagePaths.map((path) => mediaDataUrl(String(path)))),
+                } : {}),
+                ...(Array.isArray(raw.refVideoPaths) && raw.refVideoPaths.length ? {
+                  video_guide: await mediaDataUrl(String(raw.refVideoPaths[0])),
+                  ...(raw.refVideoPaths[1] ? { video_guide2: await mediaDataUrl(String(raw.refVideoPaths[1])) } : {}),
+                  ...(raw.refVideoPaths[2] ? { video_guide3: await mediaDataUrl(String(raw.refVideoPaths[2])) } : {}),
+                } : {}),
+                ...(Array.isArray(raw.refAudioPaths) && raw.refAudioPaths.length ? {
+                  audio_guide: await mediaDataUrl(String(raw.refAudioPaths[0])),
+                  ...(raw.refAudioPaths[1] ? { audio_guide2: await mediaDataUrl(String(raw.refAudioPaths[1])) } : {}),
+                  ...(raw.refAudioPaths[2] ? { audio_guide3: await mediaDataUrl(String(raw.refAudioPaths[2])) } : {}),
+                } : {}),
+              },
             }),
             signal: AbortSignal.timeout(30_000),
           });
@@ -572,12 +732,13 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
             });
             if (!pricingResponse.ok) throw new Error(estimateError);
             const pricing = await pricingResponse.json() as { version?: unknown; models?: Array<{ modality?: unknown; rates?: Array<{ family?: unknown; resolution?: unknown; unit?: unknown; price_usd?: unknown }> }> };
-            const pricingResolution = workerResolution === '1920x1088' ? '1080p' : '720p';
+            const selectedChoice = choices.find((choice: any) => String(choice.value) === workerResolution);
+            const pricingResolution = String(selectedChoice?.tier || (/1080|2k|4k/i.test(workerResolution) ? '1080p' : '720p'));
             const rate = pricing.models?.find((item) => item.modality === 'video')?.rates?.find((item) =>
-              item.family === 'ltx2_5' && item.resolution === pricingResolution && item.unit === 'output_second' &&
+              item.family === (reqModelType.startsWith('ltx2_3') ? 'ltx2_3' : reqModelType.startsWith('ltx2_25') ? 'ltx2_5' : 'unknown') && item.resolution === pricingResolution && item.unit === 'output_second' &&
               typeof item.price_usd === 'number' && Number.isFinite(item.price_usd));
             if (typeof rate?.price_usd !== 'number') throw new Error(estimateError);
-            const billableSeconds = Number((videoLength / 24).toFixed(2));
+            const billableSeconds = Number((videoLength / fps).toFixed(2));
             quote = {
               price_usd: Number((billableSeconds * rate.price_usd).toFixed(5)),
               pricing_version: typeof pricing.version === 'string' ? pricing.version : undefined,

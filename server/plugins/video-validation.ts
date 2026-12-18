@@ -99,8 +99,10 @@ function validateSeedanceOptions(input: VideoRequest): void {
 function common(input: VideoRequest, model: ValidVideoRequest['model']): ValidVideoRequest {
   return {
     ...input, model, prompt: String(input.prompt ?? '').trim(), ratio: String(input.ratio ?? '16:9'),
-    durationSeconds: videoSeconds(input.durationSeconds, model === 'hailuo' ? 6 : 5),
-    durationSpecified: input.durationSeconds !== undefined,
+    durationSeconds: model === 'bao-wan2gp'
+      ? Number(input.durationSeconds ?? input.duration_seconds ?? 5)
+      : videoSeconds(input.durationSeconds, model === 'hailuo' ? 6 : 5),
+    durationSpecified: input.durationSeconds !== undefined || input.duration_seconds !== undefined,
     ratioSpecified: input.ratio !== undefined,
     refImagePaths: input.refImagePaths ?? [], refVideoPaths: input.refVideoPaths ?? [], refAudioPaths: input.refAudioPaths ?? [],
   };
@@ -249,22 +251,18 @@ export function validateVideoRequest(input: VideoRequest): ValidVideoRequest {
     const normalized = common(input, 'bao-wan2gp');
     if (!normalized.prompt || normalized.prompt.length > 12000) throw new Error('Bao Wan2GP prompt is required and must be at most 12,000 characters');
     const maximumDuration = 30;
-    if (normalized.durationSeconds < 1 || normalized.durationSeconds > maximumDuration) throw new Error(`Bao WanGP durationSeconds must be between 1 and ${maximumDuration} seconds for this mode`);
-    if (normalized.resolution && !['720p', '1080p', '1280x704', '1920x1088'].includes(normalized.resolution)) throw new Error('WanGP LTX-2.5 supports up to 1920×1088 (1080p); 2K/4K are not in this model schema.');
-    if (normalized.ratio !== '16:9') throw new Error('Bao Wan2GP API currently supports 16:9 only');
-    // Upstream WanGP LTX-2.5 separates frame anchors from MSR reference ingredients:
-    // MSR accepts 1–4 subjects/objects, or 2–5 images with a background first; it rejects S/E frame flags.
+    if (!Number.isFinite(normalized.durationSeconds) || normalized.durationSeconds < 1 || normalized.durationSeconds > maximumDuration) throw new Error(`Bao WanGP durationSeconds must be between 1 and ${maximumDuration} seconds for this mode`);
+
+
     const requestedModelType = String(normalized.model_type || normalized.modelType || normalized.settings?.model_type || '').trim();
-    const isMSRModel = requestedModelType.endsWith('_msr');
     if (normalized.generationMode === 'frames') {
-      if (isMSRModel) throw new Error('WanGP MSR does not support start/end frames; choose an LTX-2.5 frame model.');
       if (!normalized.firstFramePath) throw new Error('Khung hình cần có ảnh bắt đầu.');
       if (normalized.refImagePaths.length || normalized.refVideoPaths.length || normalized.refAudioPaths.length) throw new Error('Khung hình đầu/cuối không thể trộn với nguyên liệu tham chiếu.');
     } else if (normalized.generationMode === 'ingredients') {
-      if (!isMSRModel) throw new Error('WanGP Ingredients requires an MSR model.');
-      if (normalized.firstFramePath || normalized.lastFramePath) throw new Error('MSR Ingredients does not accept start/end frame anchors.');
-      if (normalized.refImagePaths.length < 1 || normalized.refImagePaths.length > 5) throw new Error('LTX-2.5 MSR accepts 1–4 subject/object images, or 2–5 images when the first image is the background.');
-    } else if (!isMSRModel && (normalized.firstFramePath || normalized.lastFramePath || normalized.refImagePaths.length || normalized.refVideoPaths.length || normalized.refAudioPaths.length)) {
+      if (!requestedModelType) throw new Error('Choose a WanGP model that supports reference media.');
+      if (normalized.firstFramePath || normalized.lastFramePath) throw new Error('Ingredient mode cannot use start/end frame anchors.');
+      if (!normalized.refImagePaths.length && !normalized.refVideoPaths.length && !normalized.refAudioPaths.length) throw new Error('Ingredient mode requires at least one reference image, video, or audio file.');
+    } else if (normalized.firstFramePath || normalized.lastFramePath || normalized.refImagePaths.length || normalized.refVideoPaths.length || normalized.refAudioPaths.length) {
       throw new Error('Choose a compatible WanGP model for frame or image references.');
     }
     if (requestedModelType) {
