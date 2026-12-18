@@ -73,7 +73,7 @@ function installFetchWrapper(): void {
   }) as typeof window.fetch;
 }
 
-if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && typeof window.setInterval === 'function' && window.parent) {
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && typeof window.setInterval === 'function') {
   installFetchWrapper();
   if (token) void establishCookie(token);
   window.addEventListener('storage', (event: StorageEvent) => {
@@ -82,13 +82,16 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
     for (const listener of listeners) { try { listener(); } catch { /* Isolate subscribers from bootstrap. */ } }
   });
   window.addEventListener('message', (event: MessageEvent) => {
-    if (event.source !== window.parent || !allowedParentOrigin(event.origin) || event.data?.type !== 'bao-studio-token' || typeof event.data.token !== 'string') return;
+    if (window.parent === window || event.source !== window.parent || !allowedParentOrigin(event.origin) || event.data?.type !== 'bao-studio-token' || typeof event.data.token !== 'string') return;
     if (!event.data.token || event.data.token === token) return;
     token = event.data.token;
     try { window.localStorage?.setItem(TOKEN_KEY, token); } catch { /* Storage is a convenience cache for standalone entry. */ }
     for (const listener of listeners) { try { listener(); } catch { /* Isolate subscribers from bootstrap. */ } }
     void establishCookie(token);
   });
+  if (window.parent === window) {
+    // Embedded entry runs in the Bao Studio shell and receives its token directly.
+  } else {
   let attempts = 0;
   const request = () => {
     if (token || attempts >= 12) { window.clearInterval(timer); return; }
@@ -101,4 +104,5 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
     : allowedParentOrigin(window.location.origin) ? window.location.origin : 'https://ai.baobaooo.com';
   const timer = window.setInterval(request, 500);
   request();
+  }
 }

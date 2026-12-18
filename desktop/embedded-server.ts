@@ -81,6 +81,25 @@ export async function startEmbeddedServer(distDir: string): Promise<EmbeddedServ
   });
   const server = createServer((req, res) => app.handle(req, res));
 
+  // The Bao Studio shell hosts the real editor without an iframe. Permit only
+  // that exact public origin to fetch editor APIs and static ES module assets.
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin === 'https://ai.baobaooo.com') {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, x-bao-tenant-request, x-openchatcut-editor-bootstrap, Range');
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
+      if (req.method === 'OPTIONS') {
+        res.statusCode = 204;
+        res.end();
+        return;
+      }
+    }
+    next();
+  });
+
   // Authorize the renderer request before the proxy can inject the provider key.
   mountAssemblyAiProxy(app);
 
@@ -101,6 +120,19 @@ export async function startEmbeddedServer(distDir: string): Promise<EmbeddedServ
     const fn = typeof hook === 'function' ? hook : hook?.handler;
     await fn?.call(plugin as never, fake);
   }
+
+  // The standalone editor page is retired: users enter through the Edit tab in Bao Studio.
+  app.use((req, res, next) => {
+    const path = (req.url ?? '/').split('?')[0];
+    if ((req.method === 'GET' || req.method === 'HEAD') && path === '/') {
+      res.statusCode = 302;
+      res.setHeader('Location', 'https://ai.baobaooo.com');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end();
+      return;
+    }
+    next();
+  });
 
   // Static cover at the end: uploading assets at runtime takes precedence over dist's build-stage copy
   app.use('/media/uploads', uploadsMiddleware());

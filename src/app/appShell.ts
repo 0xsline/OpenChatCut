@@ -85,16 +85,40 @@ export const emptyProjectDoc = (): ProjectDoc => docFromTimeline(emptyState());
 // Keep the sample timeline out of established users' startup bundle; it is needed only on first run.
 const seedDoc = async (): Promise<ProjectDoc> => docFromTimeline((await import('../editor/initial')).INITIAL);
 
+const EMBED_ROUTE_KEY = 'cc.embedRoute';
+
+function embeddedMode(): boolean {
+  return (window as Window & { __OPENCHATCUT_EMBEDDED__?: boolean }).__OPENCHATCUT_EMBEDDED__ === true;
+}
+
+function routeFromValue(value: string): AppRoute {
+  let clean = value;
+  if (clean.startsWith('#')) clean = clean.slice(1);
+  while (clean.startsWith('/')) clean = clean.slice(1);
+  const parts = clean.split('/');
+  return parts[0] === 'editor' && parts.length > 1
+    ? { name: 'editor', id: decodeURIComponent(parts.slice(1).join('/')) }
+    : { name: 'dashboard' };
+}
+
 function parseHash(): AppRoute {
-  const match = window.location.hash.match(/^#\/editor\/(.+)$/);
-  return match ? { name: 'editor', id: match[1] } : { name: 'dashboard' };
+  if (embeddedMode()) {
+    try { return routeFromValue(window.localStorage.getItem(EMBED_ROUTE_KEY) ?? ''); }
+    catch { return { name: 'dashboard' }; }
+  }
+  return routeFromValue(window.location.hash);
 }
 
 export function navigateTo(hash: string): void {
-  const match = hash.match(/^#\/editor\/(.+)$/);
-  if (match) {
-    saveLastProjectId(match[1]);
+  if (embeddedMode()) {
+    const route = routeFromValue(hash);
+    if (route.name === 'editor') saveLastProjectId(route.id);
+    try { window.localStorage.setItem(EMBED_ROUTE_KEY, route.name === 'editor' ? '#/editor/' + encodeURIComponent(route.id) : '#/'); } catch { /* Session storage is optional. */ }
+    window.dispatchEvent(new Event('openchatcut:routechange'));
+    return;
   }
+  const route = routeFromValue(hash);
+  if (route.name === 'editor') saveLastProjectId(route.id);
   window.location.hash = hash;
 }
 
@@ -199,8 +223,9 @@ export function useAppRoute(): AppRoute {
   const [route, setRoute] = useState<AppRoute>(parseHash);
   useEffect(() => {
     const onHash = () => setRoute(parseHash());
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
+    const eventName = embeddedMode() ? 'openchatcut:routechange' : 'hashchange';
+    window.addEventListener(eventName, onHash);
+    return () => window.removeEventListener(eventName, onHash);
   }, []);
   // Auto-restore last opened project on initial load when user lands on the
   // bare URL (no hash). This makes returning to edit.baobaooo.com show the
@@ -208,6 +233,13 @@ export function useAppRoute(): AppRoute {
   // the user to hunt through the dashboard list every time. Explicit
   // navigation to dashboard (#/) is respected and does not auto-restore.
   useEffect(() => {
+    if (embeddedMode()) {
+      if (route.name === 'dashboard') {
+        const lastId = loadLastProjectId();
+        if (lastId) navigateTo('#/editor/' + lastId);
+      }
+      return;
+    }
     if (window.location.hash === '') {
       const lastId = loadLastProjectId();
       if (lastId) {
