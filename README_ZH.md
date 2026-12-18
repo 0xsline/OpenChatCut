@@ -599,6 +599,18 @@ OPENCHATCUT_EDITOR_URL=https://your-editor.example.com
 
 ---
 
+### Pixel Router 图像与视频生成
+
+在 **设置 → AI 生成 → 生图或生视频 → Pixel Router** 中填写
+[Live API Key](https://pixelrouter.ai/dashboard?tab=keys)，并分别设置每张图和每段视频的美元费用上限。
+两个功能共用密钥，未设置正数上限的功能不会启用。测试连接只查询余额。正式生成按次计费，建议另设密钥总消费上限。
+
+模型默认使用 `auto`，也可以填写[模型 ID](https://pixelrouter.ai/models)。调用 `submit_image` 或
+`submit_video` 时使用 `model: "pixelrouter"`，可用 `pixelRouterModel` 指定本次模型。
+每次只接受一条文本提示，生成一个结果。图像可选 `aspectRatio`、`imageSize`（1K、2K 或 4K），视频可选
+`ratio`、`resolution`、`durationSeconds`，省略则使用模型默认值。不上传本地素材，不支持编辑或自动切换供应商。
+视频任务可通过已保存的任务 ID 恢复。中断后请先检查任务状态，以免重复扣费。
+
 ### Fal.ai 图像与视频生成
 
 Fal.ai 是可选的生成服务，提供明确的图像与视频模型目录。

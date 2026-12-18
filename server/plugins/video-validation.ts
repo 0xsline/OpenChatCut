@@ -1,3 +1,4 @@
+import { checkPixelRouterInput, pixelRouterModel } from '../../shared/pixelrouter.ts';
 import { buildFalCatalogVideoRequest } from './fal-catalog-input.ts';
 import {
   FAL_VIDEO_EDIT_MODELS,
@@ -24,7 +25,8 @@ export interface VideoEditSourceInfo {
 
 export interface VideoRequest {
   operationId?: string;
-  model?: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'agnes-video' | 'fal' | 'gemini-omni';
+  model?: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'agnes-video' | 'pixelrouter' | 'fal' | 'gemini-omni';
+  pixelRouterModel?: string;
   /** Explicit curated Fal model ID; omitted uses the saved Fal default. */
   falModel?: string;
   prompt?: string;
@@ -63,7 +65,7 @@ export interface VideoRequest {
 }
 
 export interface ValidVideoRequest extends Omit<VideoRequest, 'model' | 'prompt' | 'durationSeconds' | 'ratio' | 'refImagePaths' | 'refVideoPaths' | 'refAudioPaths'> {
-  model: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'agnes-video' | 'fal' | 'gemini-omni';
+  model: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'agnes-video' | 'pixelrouter' | 'fal' | 'gemini-omni';
   /** Explicit curated Fal model ID; omitted uses the saved Fal default. */
   falModel?: string;
   prompt: string;
@@ -333,6 +335,13 @@ export function validateVideoRequest(input: VideoRequest): ValidVideoRequest {
   if (input.mode === 'edit' && input.model !== 'fal') {
     throw new Error(`${input.model ?? 'this model'} does not support generative video edit mode; use model:'fal' with an edit falModel (${FAL_VIDEO_EDIT_MODELS.map((model) => model.id).join(', ')})`);
   }
+  if (input.model === 'pixelrouter') {
+    checkPixelRouterInput('video', input);
+    const normalized = common(input, 'pixelrouter');
+    if (!normalized.prompt || normalized.prompt.length > 2000) throw new Error('Pixel Router requires a prompt of up to 2000 characters');
+    if (normalized.durationSeconds < 1) throw new Error('Pixel Router durationSeconds must be positive');
+    return { ...normalized, pixelRouterModel: pixelRouterModel(input.pixelRouterModel) };
+  }
   if (input.model === 'fal') {
     if (input.mode === 'edit') {
       return validateFalVideoEdit(common(input, 'fal'));
@@ -349,7 +358,7 @@ export function validateVideoRequest(input: VideoRequest): ValidVideoRequest {
     return normalized;
   }
   if (input.model !== 'seedance2' && input.model !== 'kling' && input.model !== 'hailuo' && input.model !== 'byteplus' && input.model !== 'grok-imagine-video' && input.model !== 'ofox' && input.model !== 'agnes-video' && input.model !== 'gemini-omni') {
-    throw new Error('model must be seedance2, kling, hailuo, byteplus, grok-imagine-video, ofox, agnes-video, gemini-omni, or fal');
+    throw new Error('model must be seedance2, kling, hailuo, byteplus, grok-imagine-video, ofox, agnes-video, gemini-omni, pixelrouter, or fal');
   }
   if (input.model === 'hailuo' && input.ratio !== undefined) throw new Error('hailuo does not accept ratio; framing follows the first frame when present');
   const normalized = common(input, input.model);
@@ -373,9 +382,9 @@ export function falVideoCatalogInput(input: ValidVideoRequest) {
   };
 }
 
-/** Restore omitted model defaults when revalidating a persisted Fal job. */
+/** Restore omitted model defaults when revalidating a persisted job. */
 export function validateSavedVideoRequest(saved: VideoRequest & { durationSpecified?: boolean; ratioSpecified?: boolean }): ValidVideoRequest {
-  return validateVideoRequest(saved.model === 'fal' ? {
+  return validateVideoRequest(saved.model === 'fal' || saved.model === 'pixelrouter' ? {
     ...saved,
     durationSeconds: saved.durationSpecified === false ? undefined : saved.durationSeconds,
     ratio: saved.ratioSpecified === false ? undefined : saved.ratio,

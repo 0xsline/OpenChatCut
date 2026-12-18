@@ -26,6 +26,8 @@ const {
 const EXPECTED_PAGES = [
   ...LLM_PROVIDER_PRESETS.map((preset) => `llm/${preset.id}`),
   'image/openai', 'image/gemini', 'image/minimax', 'image/wavespeed', 'image/byteplus', 'image/xai', 'image/agnes',
+  'jev/typesafe', 'jev/liquid', 'jev/cloudflare', 'jev/openrouter',
+  'image/pixelrouter', 'video/pixelrouter',
   'image/fal', 'video/fal', 'video/gemini-omni', 'transcription/local',
   'sound/elevenlabs', 'sound/sonilo',
   'voice/elevenlabs', 'voice/openai', 'voice/gemini', 'voice/mistral', 'voice/cartesia',

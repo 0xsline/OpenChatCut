@@ -1,7 +1,7 @@
 ---
 name: image-gen
 description: |
-  AI image generation via Fal.ai, gpt-image-2, nano-banana, MiniMax image-01, xAI Grok Imagine, and Agnes Image. Use when the user wants to generate or create an image / picture / still.
+  AI image generation via Pixel Router, Fal.ai, gpt-image-2, nano-banana, MiniMax image-01, xAI Grok Imagine, and Agnes Image. Use when the user wants to generate or create an image / picture / still.
 user-invocable: true
 ---
 
@@ -13,6 +13,7 @@ Generate AI images via `submit_image` (configured provider keys only). Prefer on
 
 | Model | Reference | Strengths | Max refs |
 | --- | --- | --- | --- |
+| `pixelrouter` | Saved model, `pixelRouterModel: "auto"` or exact `publisher/model` ID | One text prompt, optional `aspectRatio` and `imageSize` (1K, 2K, 4K), count 1. Never raise the saved USD limit or retry a paid job as a new request. | 0 |
 | `fal` + `falModel` | [references/fal.md](references/fal.md) | Explicit Fal catalog; see tool schema for per-model limits | Model-specific |
 | `gpt-image-2` | [references/gpt-image-2.md](references/gpt-image-2.md) | Best text rendering, strongest prompt adherence | 16 |
 | `nano-banana` | [references/nano-banana.md](references/nano-banana.md) | Strongest reference-image fidelity | 14 |

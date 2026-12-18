@@ -11,6 +11,8 @@ import { generateImage } from 'ai';
 import { createOpenAI } from '@ai-sdk/openai';
 
 import { uploadDir } from '../media-dir.ts';
+import { checkPixelRouterInput } from '../../shared/pixelrouter.ts';
+import { generatePixelRouter, pixelRouterInput } from './pixelrouter.ts';
 import { fetchGeneratedResult } from './result-download.ts';
 import {
   callAgnesImageProvider,
@@ -63,6 +65,7 @@ interface ImagePluginOptions {
 
 interface ImageRequest {
   model?: string;
+  pixelRouterModel?: string;
   falModel?: string;
   prompt?: string;
   aspectRatio?: string;
@@ -84,7 +87,8 @@ interface ImageRequest {
 }
 
 export interface ValidImageRequest {
-  model: 'gpt-image-2' | 'nano-banana' | 'image-01' | 'wavespeed' | 'byteplus' | 'grok-imagine' | 'agnes-image' | 'fal';
+  model: 'gpt-image-2' | 'nano-banana' | 'image-01' | 'wavespeed' | 'byteplus' | 'grok-imagine' | 'agnes-image' | 'pixelrouter' | 'fal';
+  pixelRouterInput?: ReturnType<typeof pixelRouterInput>;
   falModel?: string;
   falInput?: FalCatalogInput;
   prompt: string;
@@ -154,6 +158,12 @@ function rejectForeignImageOptions(input: ImageRequest, model: ValidImageRequest
 /** Pure request validation — exported for unit checks. */
 export function validateImageRequest(input: ImageRequest): ValidImageRequest {
   const model = String(input.model ?? 'gpt-image-2');
+  if (model === 'pixelrouter') {
+    checkPixelRouterInput('image', input);
+    const request = pixelRouterInput('image', input);
+    return { model, pixelRouterInput: request, prompt: request.prompt, count: 1, referencePaths: [],
+      aspectRatio: input.aspectRatio, imageSize: input.imageSize ?? '1K', quality: 'high', outputFormat: 'png' };
+  }
   if (model === 'fal') {
     if (!input.falModel?.trim()) throw new Error('Choose a Fal image model in Settings or specify falModel');
     for (const key of ['width', 'height', 'quality', 'maskPath', 'background', 'moderation', 'inputFidelity', 'outputFormat', 'outputCompression', 'seed', 'promptOptimizer'] as const) {
@@ -408,6 +418,7 @@ export function imageGenerationPlugin(options: ImagePluginOptions): Plugin {
         if (req.method !== 'POST') { sendJson(res, 405, { error: 'method not allowed — use POST' }); return; }
         try {
           const raw = await readJson(req);
+          if (raw.model === 'pixelrouter') raw.pixelRouterModel ??= getKey('PIXEL_ROUTER_IMAGE_MODEL') || 'auto';
           if (raw.model === 'fal' && !raw.falModel) raw.falModel = getKey('FAL_IMAGE_MODEL').trim() || undefined;
           const input = validateImageRequest(raw);
           const {
@@ -417,11 +428,13 @@ export function imageGenerationPlugin(options: ImagePluginOptions): Plugin {
           } = input;
           const [width, height] = input.width != null && input.height != null
             ? [input.width, input.height]
-            : model === 'fal' ? [0, 0]
+            : model === 'fal' || model === 'pixelrouter' ? [0, 0]
               : model === 'agnes-image' ? agnesImagePixels(imageSize, aspectRatio ?? '1:1')
                 : dimensions(aspectRatio!, imageSize);
           let images: ProviderImage[];
-          if (model === 'fal') {
+          if (model === 'pixelrouter') {
+            images = [{ url: await generatePixelRouter(input.pixelRouterInput!) }];
+          } else if (model === 'fal') {
             images = await generateFalCatalogImage(input.falInput!);
           } else if (model === 'nano-banana') {
             if (!options.geminiApiKey) throw new Error('Nano Banana is not configured. Set GEMINI_API_KEY in .env.local.');
@@ -465,7 +478,7 @@ export function imageGenerationPlugin(options: ImagePluginOptions): Plugin {
           }
           const paths = await Promise.all(images.map((image) => saveImage(image, model === 'gpt-image-2' ? outputFormat : 'png')));
           const reportDimensions = model !== 'image-01' || input.width != null;
-          const imageDimensions = model === 'fal'
+          const imageDimensions = model === 'fal' || model === 'pixelrouter'
             ? (images[0].width && images[0].height ? { width: images[0].width, height: images[0].height } : {})
             : reportDimensions ? { width, height } : {};
           sendJson(res, 200, { paths, ...imageDimensions });

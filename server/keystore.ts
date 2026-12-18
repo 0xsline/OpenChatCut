@@ -3,6 +3,7 @@
 // profile's private settings file. Secret values never appear in responses; the
 // browser sees booleans only (keyStatus / caps). NON_SECRET_NAMES allows model ids
 // and vendor routing in keyStatus().models so the settings UI can edit them.
+import { PIXEL_ROUTER_LIMIT, pixelRouterModel, validPixelRouterLimit } from "../shared/pixelrouter.ts";
 import { readFile } from "node:fs/promises";
 import { atomicWriteFile } from "./plugins/project-store-durable.ts";
 import { AI_SDK_BASE_URL_FORMAT, resolveLlmBaseUrl } from "./llm-config.ts";
@@ -35,6 +36,18 @@ const envSeeded = new Set<string>(); // which keys came from .env.local / proces
 
 function normalizeStoredValue(name: string, raw: unknown, loading = false): string {
   const value = String(raw ?? "").trim();
+  if (value && name.startsWith("PIXEL_ROUTER_")) {
+    try {
+      if (name === PIXEL_ROUTER_LIMIT.image || name === PIXEL_ROUTER_LIMIT.video) {
+        if (!validPixelRouterLimit(value)) throw new Error("Pixel Router requires a positive USD limit");
+      } else if (name === "PIXEL_ROUTER_IMAGE_MODEL" || name === "PIXEL_ROUTER_VIDEO_MODEL") {
+        return pixelRouterModel(value);
+      }
+    } catch (error) {
+      if (loading) return "";
+      throw error;
+    }
+  }
   return name === MODEL_CAPABILITY_OVERRIDES_KEY && value
     ? serializeModelCapabilityOverrides(parseModelCapabilityOverrides(decodePersistedEnvValue(value), {
       ignoreUnavailableProviders: loading,
@@ -155,6 +168,7 @@ export function computeCaps(): Caps {
       has("MINIMAX_API_KEY") ||
       has("WAVESPEED_API_KEY") ||
       has("BYTEPLUS_API_KEY") ||
+      (has("PIXEL_ROUTER_LIVE_KEY") && has("PIXEL_ROUTER_IMAGE_MAX_USD")) ||
       has("FAL_KEY") ||
       has("AGNES_IMAGE_API_KEY") ||
       has("LLM_XAI_OAUTH_API_KEY") ||
@@ -172,6 +186,7 @@ export function computeCaps(): Caps {
       (getKey("PREFERRED_VOICE_VENDOR") === "cartesia" && has("CARTESIA_API_KEY")),
     video:
       has("SEEDANCE_API_KEY") || has("KLING_API_KEY") || has("MINIMAX_API_KEY") || has("BYTEPLUS_API_KEY")
+      || (has("PIXEL_ROUTER_LIVE_KEY") && has("PIXEL_ROUTER_VIDEO_MAX_USD"))
       || has("LLM_OFOX_API_KEY") || has("FAL_KEY") || has("AGNES_VIDEO_API_KEY") || has("GEMINI_API_KEY")
       || has("LLM_XAI_OAUTH_API_KEY") || has("LLM_XAI_API_KEY"),
     music: has("MUREKA_API_KEY") || has("MINIMAX_API_KEY") || has("ATLASCLOUD_API_KEY") || has("SONILO_API_KEY"),

@@ -128,6 +128,13 @@ const minimaxProbe: ProbeDef = {
   }),
   postCheck: minimaxPostCheck,
 };
+const pixelRouterProbe: ProbeDef = {
+  needs: [['PIXEL_ROUTER_LIVE_KEY']],
+  run: (get) => fetchWithProxy('https://pixelrouter.ai/v1/balance', {
+    signal: t(), redirect: 'error', headers: bearer(get('PIXEL_ROUTER_LIVE_KEY')),
+  }),
+  postCheck: (body) => JSON.parse(body).sandbox === false ? null : 'Pixel Router requires a live API key',
+};
 const atlasMusicProbe: ProbeDef = {
   needs: [['ATLASCLOUD_API_KEY']],
   run: async (get) => {
@@ -285,6 +292,7 @@ export const PROBES: Record<string, ProbeDef> = {
     models: parseModelCatalog,
   },
   // Fal has no read-only auth endpoint; Gemini Omni reuses the cheap model list.
+  'image/pixelrouter': pixelRouterProbe, 'video/pixelrouter': pixelRouterProbe,
   'image/fal': falProbe, 'video/fal': falProbe, 'video/gemini-omni': geminiMediaProbe, 'transcription/local': localAsrProbe,
   'image/wavespeed': {
     needs: [['WAVESPEED_API_KEY']],

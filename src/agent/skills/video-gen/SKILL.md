@@ -1,7 +1,7 @@
 ---
 name: video-gen
 description: |
-  AI video generation via Fal.ai, Seedance 2.0, Kling, MiniMax Hailuo, xAI Grok Imagine, Google Gemini Omni, OFox, and Agnes Video. Use when the user wants to generate a video clip — text-to-video, image-to-video, first/last-frame transitions, reference-guided generation, multi-shot, or generatively editing / extending an existing clip.
+  AI video generation via Pixel Router, Fal.ai, Seedance 2.0, Kling, MiniMax Hailuo, xAI Grok Imagine, Google Gemini Omni, OFox, and Agnes Video. Use when the user wants to generate a video clip — text-to-video, image-to-video, first/last-frame transitions, reference-guided generation, multi-shot, or generatively editing / extending an existing clip.
 user-invocable: true
 ---
 
@@ -17,6 +17,7 @@ Any time the user wants to generate a video clip — text-to-video, image-to-vid
 
 | Model | Reference | Strengths |
 | --- | --- | --- |
+| `pixelrouter` | Saved model, `pixelRouterModel: "auto"` or exact `publisher/model` ID | Text only. Optional `durationSeconds`, `resolution` and `ratio`. No frames, references or edits. Never raise the saved USD limit or retry a paid job as a new request. |
 | `fal` + `falModel` | [references/fal.md](references/fal.md) | Explicit Fal catalog; see tool schema for per-model limits |
 | `seedance2` | [references/seedance2.md](references/seedance2.md) | Default when configured. Multimodal refs, first/last, edit/extend/bridge, 2–15s, 480p/720p/1080p/4k, audio/seed/camera/watermark/last-frame/task controls. |
 | `kling` | [references/kling.md](references/kling.md) | Technical camera/performance; Omni multi-shot; images ≤7 (≤4 with one feature `refVideos`); std/pro; 3–15s. |

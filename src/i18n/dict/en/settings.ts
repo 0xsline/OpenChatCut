@@ -79,6 +79,9 @@ export default {
   '可灵 Kling': 'Kling',
   'MiniMax 海螺': 'MiniMax Hailuo',
   '本地磁盘': 'Local Disk',
+  '仅支持文本提示。每次生成都会扣费，须先设置单次费用上限。留空模型使用 auto，或填写发布者/模型 ID。': 'Text prompts only. Live generations are billed. Set a per-generation limit to enable them. Leave the model blank for auto or enter a publisher/model ID.',
+  '未启用': 'disabled',
+  '单次费用上限 (USD)': 'Max per generation (USD)',
   '选择 Fal.ai 作为默认厂商，然后选择模型。聊天中指定的模型优先于此默认值。': 'Select Fal.ai as the default provider, then choose a model. An explicit model request in chat overrides this default.',
 
   // ── capability group hint ──

@@ -1,3 +1,4 @@
+import { checkPixelRouterInput } from '../../../shared/pixelrouter';
 import type { SubmitImageArgs } from '../../generate/image';
 import type { SubmitMusicArgs } from '../../generate/music';
 import type { SubmitSoundArgs } from '../../generate/sound';
@@ -34,6 +35,10 @@ export function buildSubmitImageArgs(args: GenerateArgs): SubmitImageArgs {
     model, falModel: str(args.falModel), prompt: String(args.prompt ?? ''), name: String(args.name ?? ''), aspectRatio,
     referenceAssetIds: references, count: num(args.count),
   };
+  if (model === 'pixelrouter') {
+    checkPixelRouterInput('image', args);
+    return { ...shared, pixelRouterModel: str(args.pixelRouterModel), imageSize: args.imageSize as SubmitImageArgs['imageSize'] };
+  }
   if (model === 'fal') {
     for (const key of ['width', 'height', 'quality', 'maskAssetId', 'background', 'moderation', 'inputFidelity', 'outputFormat', 'outputCompression', 'seed', 'promptOptimizer']) {
       if (args[key] !== undefined) throw new Error(`${key} is not supported by the Fal image integration`);
@@ -312,13 +317,17 @@ const falVideo = (args: GenerateArgs): SubmitVideoArgs => {
 };
 
 const VIDEO_STRATEGIES = {
+  pixelrouter: (args: GenerateArgs) => {
+    checkPixelRouterInput('video', args);
+    return { ...videoBase(args, 'pixelrouter'), pixelRouterModel: str(args.pixelRouterModel), ratio: str(args.ratio) };
+  },
   fal: falVideo, seedance2: seedanceVideo, kling: klingVideo, hailuo: hailuoVideo,
   byteplus: byteplusVideo, 'grok-imagine-video': grokVideo, ofox: ofoxVideo,
   'agnes-video': agnesVideo, 'gemini-omni': geminiOmniVideo,
 } as const;
 export function buildSubmitVideoArgs(args: GenerateArgs): SubmitVideoArgs {
   const model = args.model === undefined ? 'seedance2' : args.model;
-  if (model !== 'seedance2' && model !== 'kling' && model !== 'hailuo' && model !== 'byteplus' && model !== 'grok-imagine-video' && model !== 'ofox' && model !== 'agnes-video' && model !== 'fal' && model !== 'gemini-omni') {
+  if (model !== 'seedance2' && model !== 'kling' && model !== 'hailuo' && model !== 'byteplus' && model !== 'grok-imagine-video' && model !== 'ofox' && model !== 'agnes-video' && model !== 'pixelrouter' && model !== 'fal' && model !== 'gemini-omni') {
     throw new Error('Unsupported video model; select an available provider before submitting or rerunning.');
   }
   if (args.mode === 'edit' && model !== 'fal') {

@@ -73,6 +73,18 @@ const byteplusPage = (cap: string, modelField: SettingsField, title = 'BytePlus 
   ],
 });
 
+const pixelRouterPage = (cap: 'image' | 'video'): SettingsVendorPage => ({
+  key: `${cap}/pixelrouter`, vendor: 'pixelrouter', title: 'Pixel Router',
+  note: '仅支持文本提示。每次生成都会扣费，须先设置单次费用上限。留空模型使用 auto，或填写发布者/模型 ID。',
+  fields: [
+    secret('PIXEL_ROUTER_LIVE_KEY', 'Live API Key'),
+    modelText(cap === 'image' ? 'PIXEL_ROUTER_IMAGE_MODEL' : 'PIXEL_ROUTER_VIDEO_MODEL',
+      cap === 'image' ? '生图模型' : '视频模型', 'auto'),
+    modelText(cap === 'image' ? 'PIXEL_ROUTER_IMAGE_MAX_USD' : 'PIXEL_ROUTER_VIDEO_MAX_USD',
+      '单次费用上限 (USD)', '未启用'),
+  ],
+});
+
 const falPage = (cap: 'image' | 'video'): SettingsVendorPage => ({
   key: `${cap}/fal`, vendor: 'fal', title: 'Fal.ai',
   note: '选择 Fal.ai 作为默认厂商，然后选择模型。聊天中指定的模型优先于此默认值。',
@@ -129,6 +141,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { key: 'image', title: '生图', hint: 'submit_image · 文生图 / 图生图，任一厂商即可。',
         route: routeSelect('PREFERRED_IMAGE_VENDOR', [
           { value: 'fal', label: 'Fal.ai' },
+          { value: 'pixelrouter', label: 'Pixel Router' },
           { value: 'gpt-image-2', label: 'OpenAI gpt-image' },
           { value: 'nano-banana', label: 'Gemini Nano Banana' },
           { value: 'image-01', label: 'MiniMax' },
@@ -148,6 +161,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
             modelText('GEMINI_IMAGE_MODEL', '生图模型', 'gemini-3.1-flash-image'),
           ] },
           falPage('image'),
+          pixelRouterPage('image'),
           minimaxPage('image', modelPicker('MINIMAX_IMAGE_MODEL', '生图模型', 'image-01', ['image-01', 'image-01-live'])),
           { key: 'image/wavespeed', vendor: 'wavespeed', title: 'WaveSpeed', fields: [
             secret('WAVESPEED_API_KEY', 'API Key'),
@@ -174,6 +188,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { key: 'video', title: '生视频', hint: 'submit_video · 文 / 图生视频，任一厂商即可。',
         route: routeSelect('PREFERRED_VIDEO_VENDOR', [
           { value: 'fal', label: 'Fal.ai' },
+          { value: 'pixelrouter', label: 'Pixel Router' },
           { value: 'seedance2', label: 'Seedance' },
           { value: 'kling', label: '可灵' },
           { value: 'hailuo', label: 'MiniMax 海螺' },
@@ -185,6 +200,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
         ]),
         vendors: [
           falPage('video'),
+          pixelRouterPage('video'),
           { key: 'video/seedance', vendor: 'seedance', title: 'Seedance · 火山', fields: [
             secret('SEEDANCE_API_KEY', 'API Key'),
             text('SEEDANCE_BASE_URL', 'Base URL', '默认 https://ark.cn-beijing.volces.com/api/v3'),
@@ -425,6 +441,10 @@ export function vendorConfigured(
     const names = llmProviderConfigNames(page.vendor);
     return Boolean(status.models[names.model]?.trim());
   }
+  if (page.vendor === 'pixelrouter') {
+    const limit = page.fields.find((field) => field.name.endsWith('_MAX_USD'));
+    return Boolean(status.keys.PIXEL_ROUTER_LIVE_KEY?.configured && limit && status.keys[limit.name]?.configured);
+  }
   const secrets = page.fields.filter((f) => f.kind === 'secret');
   if (secrets.length === 0) return page.fields.some((f) => Boolean(status.keys[f.name]?.configured));
   return secrets.every((f) => Boolean(status.keys[f.name]?.configured));
@@ -482,7 +502,9 @@ export function selectOptionLabel(
   status: KeyStatusResponse | null, field: SettingsField, opt: SelectOption,
 ): string {
   if (!field.name.startsWith('PREFERRED_') || opt.value === '') return t(opt.label);
-  const needs = ROUTE_NEEDS[opt.value];
+  const needs = opt.value === 'pixelrouter'
+    ? [['PIXEL_ROUTER_LIVE_KEY', field.name === 'PREFERRED_IMAGE_VENDOR' ? 'PIXEL_ROUTER_IMAGE_MAX_USD' : 'PIXEL_ROUTER_VIDEO_MAX_USD']]
+    : ROUTE_NEEDS[opt.value];
   const has = (n: string): boolean => Boolean(status?.keys[n]?.configured);
   const ok = Boolean(needs?.some((group) => group.every(has)));
   return ok ? t(opt.label) : t('{name}（未配置）', { name: t(opt.label) });

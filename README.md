@@ -608,6 +608,23 @@ Clients must send `Authorization: Bearer <token>`. The current bridge is designe
 
 ---
 
+### Pixel Router image and video generation
+
+In **Settings → AI Generation → Image or Video → Pixel Router**, enter a
+[live API key](https://pixelrouter.ai/dashboard?tab=keys) and a positive maximum
+in USD per generation. The key is shared. Each media type stays off until you
+set its own limit. The connection test reads the balance without generating media.
+Each successful live generation is billed separately, so use a key with a
+spending limit to bound total spend.
+
+Use `auto` or copy a [model ID](https://pixelrouter.ai/models) into Settings.
+For one request, use `model: "pixelrouter"` and optionally `pixelRouterModel`
+in `submit_image` or `submit_video`. This integration accepts one text prompt
+per output. Images accept `aspectRatio` and `imageSize` (1K, 2K or 4K). Videos accept `ratio`,
+`resolution` and `durationSeconds`. Omit controls for model defaults. Local
+references, edits and provider fallback are disabled. Video jobs resume from
+the saved receipt. If interrupted, check the job before requesting a new one.
+
 ### Fal.ai image and video generation
 
 Fal.ai is an optional generation provider with an explicit image/video model catalog.

@@ -1,3 +1,4 @@
+import { generatePixelRouter, pixelRouterInput, pixelRouterLimit } from './pixelrouter.ts';
 import { generateFalVideo } from './fal-client.ts';
 import { getKey } from '../keystore.ts';
 import { proxyDispatcher } from '../outbound-proxy.ts';
@@ -377,7 +378,14 @@ async function runVideoOperation(
   const checkpoint = generationResultCheckpoint(storedResultUrls, expectedResultCount, providerTaskId);
   let urls = checkpoint.urls;
   if (!checkpoint.complete) {
-    if (providerTaskId?.startsWith('fal:') || (!providerTaskId && input.model === 'fal')) {
+    if (input.model === 'pixelrouter') {
+      const request = pixelRouterInput('video', {
+        prompt: input.prompt, pixelRouterModel: input.pixelRouterModel, resolution: input.resolution,
+        ratio: input.ratioSpecified ? input.ratio : undefined,
+        durationSeconds: input.durationSpecified ? input.durationSeconds : undefined,
+      });
+      urls = [await generatePixelRouter(request, { operationId, register: registerProviderTask, providerTaskId })];
+    } else if (providerTaskId?.startsWith('fal:') || (!providerTaskId && input.model === 'fal')) {
       urls = requireGenerationResultUrls([await generateFalVideo(input, registerProviderTask, providerTaskId)], expectedResultCount);
     } else if (input.model === 'seedance2' || input.model === 'byteplus') {
       const generated = await generateSeedance(input, seedanceConfig(input.model, options), registerProviderTask, providerTaskId);
@@ -421,7 +429,7 @@ async function runVideoOperation(
   return download();
 }
 export function videoGenerationPlugin(options: VideoOptions): Plugin {
-  for (const provider of ['seedance2', 'kling', 'hailuo', 'byteplus', 'grok-imagine-video', 'ofox', 'agnes-video', 'fal', 'gemini-omni'] as const) {
+  for (const provider of ['seedance2', 'kling', 'hailuo', 'byteplus', 'grok-imagine-video', 'ofox', 'agnes-video', 'pixelrouter', 'fal', 'gemini-omni'] as const) {
     registerGenerationJobResumer('submit_video', provider, async (
       snapshot: GenerationJobSnapshot,
       _update,
@@ -451,8 +459,12 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
         if (req.method !== 'POST') { sendJson(res, 405, { error: 'method not allowed — use POST' }); return; }
         try {
           const raw = await readJson(req);
+          if (raw.model === 'pixelrouter') {
+            pixelRouterLimit('video');
+            raw.pixelRouterModel ??= getKey('PIXEL_ROUTER_VIDEO_MODEL') || 'auto';
+          }
           if (raw.model === 'fal' && !raw.falModel && raw.mode !== 'edit') raw.falModel = getKey('FAL_VIDEO_MODEL').trim() || undefined;
-          const input = validateVideoRequest(await materializeVideoReferences(raw));
+          const input = validateVideoRequest(raw.model === 'pixelrouter' ? raw : await materializeVideoReferences(raw));
           // Persist the resolved choice so settings changes cannot redirect a retry.
           if (input.model === 'fal') raw.falModel = input.falModel;
           if (input.model === 'fal' && input.mode === 'edit' && !getKey('FAL_KEY').trim()) {
