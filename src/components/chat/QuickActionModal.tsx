@@ -26,6 +26,14 @@ interface IngredientModelSchema extends FrameModelSchema {
   modes: Array<{ label: string; value: string }>; audioModes: Array<{ label: string; value: string }>; videoModes: Array<{ label: string; value: string }>;
 }
 interface WanVideoConfig { frameModels: FrameModelSchema[]; ingredientModels: IngredientModelSchema[] }
+const WAN_CONFIG_KEY = 'bao.quickaction.video-model-config:v1';
+function readWanConfigCache(): WanVideoConfig | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(WAN_CONFIG_KEY) || 'null');
+    if (!raw?.config || Date.now() - Number(raw.savedAt) > 24 * 60 * 60_000) return null;
+    return raw.config as WanVideoConfig;
+  } catch { return null; }
+}
 interface QuickActionModalProps {
   action: QuickAction;
   assets: AssetRef[];
@@ -62,8 +70,8 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   const [renderStatus, setRenderStatus] = useState<string | null>(null);
   const [mode, setMode] = useState<'frames' | 'ingredients' | 'style'>(initialMode ?? 'frames');
   const [framesQuantity, setFramesQuantity] = useState<number>(1);
-  const [wanConfig, setWanConfig] = useState<WanVideoConfig | null>(null);
-  const [isLoadingWanConfig, setIsLoadingWanConfig] = useState(true);
+  const [wanConfig, setWanConfig] = useState<WanVideoConfig | null>(() => readWanConfigCache());
+  const [isLoadingWanConfig, setIsLoadingWanConfig] = useState(() => !readWanConfigCache());
   const [wanConfigError, setWanConfigError] = useState<string | null>(null);
   const [frameModelType, setFrameModelType] = useState('ltx2_25_22B_distilled');
   const [frameAspect, setFrameAspect] = useState('16:9');
@@ -151,6 +159,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
       const config = data as WanVideoConfig;
       if (!config.frameModels?.length || !config.ingredientModels?.length) throw new Error('Chua tai duoc danh sach model video.');
       setWanConfig(config);
+      try { localStorage.setItem(WAN_CONFIG_KEY, JSON.stringify({ savedAt: Date.now(), config })); } catch { /* cache is optional */ }
       setWanConfigError(null);
       const im = config.ingredientModels.find((model) => model.modelType === 'ltx2_25_22B_msr') ?? config.ingredientModels[0];
       if (im) {
@@ -166,7 +175,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
         if (choice) setFramesResolution(choice.value);
         setFramesDuration(Math.max(fm.minSeconds, Math.min(fm.maxSeconds, 8)));
       }
-    }).catch((err) => { if (active) setWanConfigError(err instanceof Error ? err.message : String(err)); }).finally(() => { if (active) setIsLoadingWanConfig(false); });
+    }).catch((err) => { if (active && !wanConfig) setWanConfigError(err instanceof Error ? err.message : String(err)); }).finally(() => { if (active) setIsLoadingWanConfig(false); });
     return () => { active = false; };
   }, []);
   useEffect(() => {
