@@ -87,6 +87,7 @@ export async function startEmbeddedServer(distDir: string): Promise<EmbeddedServ
     const origin = req.headers.origin;
     if (origin === 'https://ai.baobaooo.com/#tab=edit') {
       res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, x-bao-tenant-request, x-openchatcut-editor-bootstrap, Range');

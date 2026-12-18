@@ -31,7 +31,7 @@ function installApiBridge(token: string): () => void {
       if (token) headers.set('Authorization', `Bearer ${token}`);
       if (method !== 'GET' && method !== 'HEAD') headers.set('x-bao-tenant-request', '1');
       const target = request ? new Request(sourceUrl, request) : sourceUrl;
-      return originalFetch(target, { ...init, headers });
+      return originalFetch(target, { ...init, headers, credentials: 'include' });
     } catch { return originalFetch(input, init); }
   }) as typeof window.fetch;
   return () => { window.fetch = originalFetch; };
@@ -43,6 +43,7 @@ function installMediaBridge(): void {
     if (!(element instanceof HTMLMediaElement) && !(element instanceof HTMLImageElement) && !(element instanceof HTMLSourceElement)) return;
     const value = element.getAttribute('src');
     if (!value || !value.startsWith('/media/')) return;
+    element.crossOrigin = 'use-credentials';
     element.setAttribute('src', API_ORIGIN + value);
   };
   mediaObserver = new MutationObserver((records) => {
