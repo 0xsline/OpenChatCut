@@ -88,7 +88,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   // framePrompt: chỉ prompt người dùng nhập, KHÔNG bao gồm style hay ingredients
   const framePrompt = prompt.trim();
   const frameVideoLength = Math.max(17, Math.round((framesDuration * 24 - 1) / 8) * 8 + 1);
-  const frameQuoteRequestKey = JSON.stringify({ prompt: framePrompt, quantity: framesQuantity, modelType: 'ltx2_25_22B_distilled', resolution: framesResolution, videoLength: frameVideoLength });
+  const frameQuoteRequestKey = JSON.stringify({ quantity: framesQuantity, modelType: 'ltx2_25_22B_distilled', resolution: framesResolution, videoLength: frameVideoLength });
   const hasCurrentFrameQuote = framesQuote?.requestKey === frameQuoteRequestKey;
 
   const ingredientPrompt = [
@@ -96,20 +96,20 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     ingredients.length > 0 ? `Thành phần cần giữ nhất quán: ${ingredients.map((i) => `@${i.label}`).join(', ')}` : '',
   ].filter(Boolean).join('\n');
   const ingredientVideoLength = Math.max(17, Math.round((framesDuration * 24 - 1) / 8) * 8 + 1);
-  const ingredientQuoteRequestKey = JSON.stringify({ prompt: ingredientPrompt, quantity: framesQuantity, modelType: 'ltx2_25_22B_msr', resolution: framesResolution, videoLength: ingredientVideoLength });
+  const ingredientQuoteRequestKey = JSON.stringify({ quantity: framesQuantity, modelType: 'ltx2_25_22B_msr', resolution: framesResolution, videoLength: ingredientVideoLength });
   const hasCurrentIngredientQuote = ingredientQuote?.requestKey === ingredientQuoteRequestKey;
   const hasBackgroundIngredient = ingredients.some((i) => i.kind === 'background' && i.asset);
   const hasImageIngredients = ingredients.some((i) => ['background', 'image', 'character'].includes(i.kind) && i.asset);
 
 
   useEffect(() => {
-    if (mode !== 'frames' || !framePrompt || isRendering) return;
+    if (mode !== 'frames' || isRendering) return;
     const timer = window.setTimeout(() => { void handleGetFrameQuote(); }, 450);
     return () => window.clearTimeout(timer);
   }, [mode, frameQuoteRequestKey]);
 
   useEffect(() => {
-    if (mode !== 'ingredients' || !ingredientPrompt.trim() || !hasImageIngredients || isRendering) return;
+    if (mode !== 'ingredients' || isRendering) return;
     const timer = window.setTimeout(() => { void handleGetIngredientQuote(); }, 450);
     return () => window.clearTimeout(timer);
   }, [mode, ingredientQuoteRequestKey, hasImageIngredients]);
@@ -167,11 +167,11 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   };
 
   const handleGetFrameQuote = async () => {
-    if (!framePrompt.trim()) return;
+
     setIsQuoting(true);
     setError(null);
     try {
-      const quote = await requestFrameQuote(framePrompt);
+      const quote = await requestFrameQuote(framePrompt || 'Video generation estimate');
       setFramesQuote({ priceUsd: quote.price_usd, pricingVersion: quote.pricing_version, requestKey: frameQuoteRequestKey });
     } catch (quoteError) {
       setFramesQuote(null);
@@ -195,11 +195,11 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   };
 
   const handleGetIngredientQuote = async () => {
-    if (!ingredientPrompt.trim()) return;
+
     setIsQuoting(true);
     setError(null);
     try {
-      const quote = await requestIngredientQuote(ingredientPrompt);
+      const quote = await requestIngredientQuote(ingredientPrompt || 'Video generation estimate');
       setIngredientQuote({ priceUsd: quote.price_usd, pricingVersion: quote.pricing_version, requestKey: ingredientQuoteRequestKey });
     } catch (quoteError) {
       setIngredientQuote(null);
@@ -733,9 +733,6 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                     : t('Đang tính báo giá…')}
                 </div>
               </div>
-              <p style={{ gridColumn: '1 / -1', margin: 0, fontSize: 11, color: theme.textDim }}>
-                {t(' · ảnh đầu bắt buộc, ảnh cuối tuỳ chọn. Độ dài được chuẩn hoá theo schema 8n+1 khung hình; tối đa 30 giây, tỷ lệ 16:9.')}
-              </p>
             </div>
           )}
 
@@ -867,7 +864,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
           {/* Step 1: Select Assets */}
           <div style={{ marginBottom: 24 }}>
             <h4 style={{ margin: '0 0 12px', fontSize: 14, fontWeight: 600, color: theme.textDim }}>
-              {t('')} (1 {t('bắt buộc')} · 1 {t('tuỳ chọn')})
+              {t('Ảnh đầu / ảnh cuối')}
             </h4>
             <div style={{ display: 'grid', gridTemplateColumns: `repeat(${config?.needsAssets ?? 1}, 1fr)`, gap: 12 }}>
               {Array.from({ length: mode === 'frames' ? 2 : (config?.needsAssets ?? 1) }, (_, i) => {
@@ -893,7 +890,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                           {t('Chọn từ máy')}
                         </button>
                         <p style={{ margin: '8px 0 0', fontSize: 11, color: theme.textDim, textAlign: 'center' }}>
-                          
+
                         </p>
                       </>
                     )}
@@ -934,10 +931,8 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
               <textarea data-testid="qa-prompt-input" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={6} style={{
                 width: '100%', padding: 12, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13, fontFamily: 'monospace', resize: 'vertical', boxSizing: 'border-box',
               }} placeholder={t('Mô tả video bạn muốn tạo — hành động, bối cảnh, ánh sáng, phong cách...')} />
-              <p style={{ margin: '10px 0 0', fontSize: 12, color: theme.textDim }}>{t(' bên dưới, yêu cầu mới được gửi vào hàng đợi WanGP và có thể phát sinh phí theo giá API.')}</p>
-              <p style={{ margin: '10px 0 0', fontSize: 12, color: theme.textDim }}>{t(' · ảnh đầu bắt buộc, ảnh cuối tuỳ chọn. Độ dài được chuẩn hoá theo schema 8n+1 khung hình; tối đa 30 giây, tỷ lệ 16:9.')}</p>
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
-                
+
                 <button data-testid="qa-frame-submit" onClick={() => handleRenderVideo()} disabled={isRendering || !prompt.trim() || !canGenerate || !hasCurrentFrameQuote} style={{
                   padding: '8px 16px', background: theme.accent, border: 'none', borderRadius: 6, color: theme.onAccent, cursor: (isRendering || !prompt.trim() || !canGenerate || !hasCurrentFrameQuote) ? 'not-allowed' : 'pointer', fontSize: 12, fontWeight: 500,
                 }}>{isRendering ? t('⏳ Đang chờ job WanGP…') : hasCurrentFrameQuote && framesQuote ? t('✅ Xác nhận $ {amount} USD · gửi x{n} job', { amount: (framesQuote.priceUsd * framesQuantity).toFixed(4), n: framesQuantity }) : t('🚀 Gửi job WanGP vào hàng đợi · x{n}', { n: framesQuantity })}</button>
