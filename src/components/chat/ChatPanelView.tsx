@@ -61,8 +61,8 @@ function ChatHeader({ controller }: { controller: ChatPanelController }) {
       </span>
     </div>
     <AgentRunInspector projectId={props.projectId} />
-    <button type="button" onClick={agent.clearHistory} disabled={agent.running} title={t('清空对话')}
-      style={{ background: 'none', border: 'none', color: theme.textDim, cursor: agent.running ? 'default' : 'pointer', opacity: agent.running ? 0.4 : 1, padding: 2, lineHeight: 0 }}>
+    <button type="button" onClick={agent.clearHistory} title={t('清空对话')}
+      style={{ background: 'none', border: 'none', color: theme.textDim, cursor: 'pointer', opacity: agent.running ? 0.4 : 1, padding: 2, lineHeight: 0 }}>
       <Icon name="trash" size={14} />
     </button>
     <button type="button" onClick={props.onToggleCollapse} title={t('收起 OpenChatCut Agent')}
@@ -215,7 +215,7 @@ function readSelectedVisualStyle(projectId: string) {
 }
 
 function QuickActionSelect({ controller }: { controller: ChatPanelController }) {
-  const { props, agent, composer, t, references } = controller;
+  const { props, composer, t, references } = controller;
   const [modalAction, setModalAction] = useState<QuickAction | null>(null);
   const [modalInitialMode, setModalInitialMode] = useState<'frames' | 'ingredients' | 'style'>('frames');
   const [selectedVisualStyle, setSelectedVisualStyle] = useState(() => readSelectedVisualStyle(props.projectId));
@@ -268,26 +268,26 @@ function QuickActionSelect({ controller }: { controller: ChatPanelController }) 
     <>
       {selectedVisualStyle && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-          <button type="button" onClick={openStyleModal} disabled={agent.running}
+          <button type="button" onClick={openStyleModal}
             title={t('Bấm để đổi phong cách')}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: 'calc(100% - 40px)', padding: '5px 10px', border: `0.5px solid ${theme.accent}`, borderRadius: 999, background: theme.panelAlt, color: theme.text, fontSize: 12, cursor: agent.running ? 'default' : 'pointer' }}>
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: 'calc(100% - 40px)', padding: '5px 10px', border: `0.5px solid ${theme.accent}`, borderRadius: 999, background: theme.panelAlt, color: theme.text, fontSize: 12, cursor: 'pointer' }}>
             <span aria-hidden="true">🎨</span>
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selectedVisualStyle.name}</span>
           </button>
-          <button type="button" onClick={clearVisualStyle} disabled={agent.running}
+          <button type="button" onClick={clearVisualStyle}
             aria-label={t('Bỏ phong cách đã chọn')} title={t('Bỏ phong cách đã chọn')}
-            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, flexShrink: 0, padding: 0, border: `0.5px solid ${theme.border}`, borderRadius: 999, background: theme.panelAlt, color: theme.textDim, fontSize: 15, lineHeight: 1, cursor: agent.running ? 'default' : 'pointer' }}>×</button>
+            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, flexShrink: 0, padding: 0, border: `0.5px solid ${theme.border}`, borderRadius: 999, background: theme.panelAlt, color: theme.textDim, fontSize: 15, lineHeight: 1, cursor: 'pointer' }}>×</button>
         </div>
       )}
       <div role="tablist" aria-label={t('Chế độ tạo video')} style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-        <button type="button" role="tab" data-testid="qa-entry-frames" onClick={() => openGenerateModal('frames')} disabled={agent.running}
-          style={{ flex: 1, minHeight: 36, padding: '6px 4px', border: `0.5px solid ${theme.border}`, borderRadius: 8, background: theme.panelAlt, color: theme.text, fontSize: 12, fontWeight: 600, cursor: agent.running ? 'default' : 'pointer' }}>{t('🖼️ Khung hình')}</button>
-        <button type="button" role="tab" data-testid="qa-entry-ingredients" onClick={() => openGenerateModal('ingredients')} disabled={agent.running}
-          style={{ flex: 1, minHeight: 36, padding: '6px 4px', border: `0.5px solid ${theme.border}`, borderRadius: 8, background: theme.panelAlt, color: theme.text, fontSize: 12, fontWeight: 600, cursor: agent.running ? 'default' : 'pointer' }}>{t('🧩 Thành phần')}</button>
-        <button type="button" role="tab" data-testid="qa-entry-style" onClick={openStyleModal} disabled={agent.running}
-          style={{ flex: 1, minHeight: 36, padding: '6px 4px', border: `0.5px solid ${theme.border}`, borderRadius: 8, background: theme.panelAlt, color: theme.text, fontSize: 12, fontWeight: 600, cursor: agent.running ? 'default' : 'pointer' }}>{t('🎬 Không AI (99 Style)')}</button>
+        <button type="button" role="tab" data-testid="qa-entry-frames" onClick={() => openGenerateModal('frames')}
+          style={{ flex: 1, minHeight: 36, padding: '6px 4px', border: `0.5px solid ${theme.border}`, borderRadius: 8, background: theme.panelAlt, color: theme.text, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>{t('🖼️ Khung hình')}</button>
+        <button type="button" role="tab" data-testid="qa-entry-ingredients" onClick={() => openGenerateModal('ingredients')}
+          style={{ flex: 1, minHeight: 36, padding: '6px 4px', border: `0.5px solid ${theme.border}`, borderRadius: 8, background: theme.panelAlt, color: theme.text, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>{t('🧩 Thành phần')}</button>
+        <button type="button" role="tab" data-testid="qa-entry-style" onClick={openStyleModal}
+          style={{ flex: 1, minHeight: 36, padding: '6px 4px', border: `0.5px solid ${theme.border}`, borderRadius: 8, background: theme.panelAlt, color: theme.text, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>{t('🎬 Không AI (99 Style)')}</button>
       </div>
-      <select aria-label={t('快速操作')} value="" disabled={agent.running}
+      <select aria-label={t('快速操作')} value=""
         onChange={handleActionChange}
         style={{ width: '100%', marginBottom: 8, border: `0.5px solid ${theme.border}`, borderRadius: 6, padding: '6px 8px', background: theme.panelAlt, color: theme.text, fontSize: 12 }}>
         <option value="">{t('快速操作…')}</option>
