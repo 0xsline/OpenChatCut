@@ -6,6 +6,7 @@ import { generateAgentText } from '../../agent/client';
 import type { QuickAction } from './chatPanelPresets';
 import { VIDEO_STYLE_CATEGORIES, VIDEO_STYLES } from '../../library/videoStyleCatalog';
 import wanCatalog from '../../library/wanVideoCatalog.json';
+import { publishedVideoRate } from '../../library/wanVideoPricing';
 import './QuickActionModal.css';
 
 interface AssetRef {
@@ -125,8 +126,23 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     ? Math.max(selectedFrameModel.frameMin, Math.min(selectedFrameModel.frameMax, Math.ceil((framesDuration * selectedFrameModel.fps - selectedFrameModel.frameOffset) / selectedFrameModel.frameStep) * selectedFrameModel.frameStep + selectedFrameModel.frameOffset))
     : Math.max(17, Math.round((framesDuration * 24 - 1) / 8) * 8 + 1);
   const frameResolutions = selectedFrameModel?.resolutions ?? [];
-  const frameAspectForResolution = (choice?: FrameModelSchema['resolutions'][number]) =>
-    choice?.label.match(/\b\d{1,2}:\d{1,2}\b/)?.[0] ?? '';
+  const frameAspectForResolution = (choice?: FrameModelSchema['resolutions'][number]) => {
+    const named = choice?.label.match(/\b\d{1,2}:\d{1,2}\b/)?.[0];
+    if (named) return named;
+    const dimensions = choice?.value.match(/^(\d+)x(\d+)$/i);
+    if (!dimensions) return '';
+    const width = Number(dimensions[1]), height = Number(dimensions[2]);
+    if (!width || !height) return '';
+    const standard = ['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9'];
+    const close = standard.find((ratio) => {
+      const [w, h] = ratio.split(':').map(Number);
+      return Math.abs(width / height - w / h) / (w / h) < 0.025;
+    });
+    if (close) return close;
+    const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
+    const divisor = gcd(width, height);
+    return String(width / divisor) + ':' + String(height / divisor);
+  };
   const selectedFrameResolution = frameResolutions.find((item) => item.value === framesResolution);
   const selectedFrameAspect = frameAspectForResolution(selectedFrameResolution) || frameAspect;
   const frameAspects = Array.from(new Set(frameResolutions.map((item) => frameAspectForResolution(item)).filter(Boolean)));
@@ -136,6 +152,9 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   const hasCurrentFrameQuote = framesQuote?.requestKey === frameQuoteRequestKey;
   const ingredientPrompt = prompt.trim() + (ingredients.length ? ' Ingredients: ' + ingredients.map((i) => i.label).join(', ') : '');
   const ingredientModel = wanConfig?.ingredientModels.find((model) => model.modelType === ingredientModelType) ?? wanConfig?.ingredientModels[0];
+  const ingredientAspect = frameAspectForResolution(ingredientModel?.resolutions.find((item) => item.value === ingredientResolution));
+  const ingredientAspects = Array.from(new Set((ingredientModel?.resolutions ?? []).map(frameAspectForResolution).filter(Boolean)));
+  const ingredientResolutions = (ingredientModel?.resolutions ?? []).filter((item) => !ingredientAspect || frameAspectForResolution(item) === ingredientAspect);
   const ingredientVideoLength = ingredientModel
     ? Math.max(ingredientModel.frameMin, Math.min(ingredientModel.frameMax, Math.ceil((ingredientDuration * ingredientModel.fps - ingredientModel.frameOffset) / ingredientModel.frameStep) * ingredientModel.frameStep + ingredientModel.frameOffset))
     : Math.max(17, Math.round((ingredientDuration * 24 - 1) / 8) * 8 + 1);
@@ -172,7 +191,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
           throw new Error('WanGP không trả về danh sách model hợp lệ.');
         }
         if (cancelled) return;
-        setWanConfig(payload);
+        setWanConfig({ ...payload, pricing: payload.pricing ?? (wanCatalog as WanVideoConfig).pricing });
         setWanConfigVerified(true);
         try { localStorage.setItem(WAN_CONFIG_KEY, JSON.stringify({ config: payload, savedAt: Date.now() })); } catch { /* local cache is optional */ }
         const frameDefault = payload.frameModels.find((model) => model.modelType === frameModelType) ?? payload.frameModels[0];
@@ -219,13 +238,13 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   }, [selectedFrameModel?.modelType, frameAspects.join(','), frameAspect]);
 
   useEffect(() => {
-    if (mode !== 'frames' || isRendering || !selectedFrameModel || !wanConfigVerified) return;
+    if (mode !== 'frames' || isRendering || !selectedFrameModel) return;
     const timer = window.setTimeout(() => { void handleGetFrameQuote(); }, 450);
     return () => window.clearTimeout(timer);
   }, [mode, frameQuoteRequestKey, wanConfigVerified]);
 
   useEffect(() => {
-    if (mode !== 'ingredients' || isRendering || !ingredientModel || !wanConfigVerified) return;
+    if (mode !== 'ingredients' || isRendering || !ingredientModel) return;
     const timer = window.setTimeout(() => { void handleGetIngredientQuote(); }, 450);
     return () => window.clearTimeout(timer);
   }, [mode, ingredientQuoteRequestKey, hasImageIngredients, wanConfigVerified]);
@@ -263,6 +282,11 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     }
   };
 
+  const publishedQuote = (modelType: string, modelName: string, resolution: string, frames: number, fps: number) => {
+    const rate = publishedVideoRate(wanConfig?.pricing, modelType, modelName, resolution);
+    if (rate == null || !Number.isFinite(fps) || fps <= 0) throw new Error('Chưa có giá công bố cho cấu hình này.');
+    return { price_usd: Math.round(frames / fps * rate * 100000) / 100000, pricing_version: wanConfig?.pricing?.version };
+  };
   const requestWanEstimate = async (body: Record<string, unknown>) => {
     const response = await fetch('/generate/video-estimate', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -274,13 +298,17 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     return { price_usd: result.price_usd, pricing_version: result.pricing_version };
   };
   const requestFrameQuote = async (estimatePrompt: string) => {
-    if (!wanConfigVerified) throw new Error('Đang xác minh schema model WanGP. Vui lòng đợi một chút.');
-    return requestWanEstimate({
-      prompt: estimatePrompt || 'Video generation estimate',
-      model_type: selectedFrameModel?.modelType ?? frameModelType,
-      resolution: framesResolution,
-      durationSeconds: framesDuration,
-    });
+    try {
+      if (!wanConfigVerified) throw new Error('Schema đang dùng bản tải sẵn');
+      return await requestWanEstimate({
+        prompt: estimatePrompt || 'Video generation estimate',
+        model_type: selectedFrameModel?.modelType ?? frameModelType,
+        resolution: framesResolution,
+        durationSeconds: framesDuration,
+      });
+    } catch {
+      return publishedQuote(selectedFrameModel?.modelType ?? frameModelType, selectedFrameModel?.name ?? '', framesResolution, frameVideoLength, selectedFrameModel?.fps ?? 24);
+    }
   };
   const handleGetFrameQuote = async () => {
 
@@ -300,16 +328,20 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   };
 
   const requestIngredientQuote = async (estimatePrompt: string) => {
-    if (!wanConfigVerified) throw new Error('Đang xác minh schema model WanGP. Vui lòng đợi một chút.');
-    return requestWanEstimate({
-      prompt: estimatePrompt || 'Video generation estimate',
-      model_type: ingredientModel?.modelType ?? ingredientModelType,
-      resolution: ingredientResolution,
-      durationSeconds: ingredientDuration,
-      refImagePaths: ingredientReferencePaths,
-      refVideoPaths: ingredientVideoReferencePaths,
-      refAudioPaths: ingredientAudioReferencePaths,
-    });
+    try {
+      if (!wanConfigVerified) throw new Error('Schema đang dùng bản tải sẵn');
+      return await requestWanEstimate({
+        prompt: estimatePrompt || 'Video generation estimate',
+        model_type: ingredientModel?.modelType ?? ingredientModelType,
+        resolution: ingredientResolution,
+        durationSeconds: ingredientDuration,
+        refImagePaths: ingredientReferencePaths,
+        refVideoPaths: ingredientVideoReferencePaths,
+        refAudioPaths: ingredientAudioReferencePaths,
+      });
+    } catch {
+      return publishedQuote(ingredientModel?.modelType ?? ingredientModelType, ingredientModel?.name ?? '', ingredientResolution, ingredientVideoLength, ingredientModel?.fps ?? 24);
+    }
   };
   const handleGetIngredientQuote = async () => {
 
@@ -816,13 +848,13 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
           {mode === 'frames' && (
             <div className="qa-frame-controls">
               <label className="qa-frame-field qa-frame-model">{t('Model AI')}
-                <select data-testid="qa-frames-model" disabled={!wanConfig || isLoadingWanConfig || !wanConfigVerified} value={selectedFrameModel?.modelType ?? ''} onChange={(e) => { setFrameModelType(e.target.value); setFramesQuote(null); setError(null); }}>
+                <select data-testid="qa-frames-model" disabled={!wanConfig?.frameModels.length} value={selectedFrameModel?.modelType ?? ''} onChange={(e) => { setFrameModelType(e.target.value); setFramesQuote(null); setError(null); }}>
                   {!wanConfig && <option value="">{isLoadingWanConfig ? t('Dang tai model...') : t('Khong tai duoc model')}</option>}
                   {(wanConfig?.frameModels ?? []).map((model) => <option key={model.modelType} value={model.modelType}>{model.name}</option>)}
                 </select>
               </label>
               <label className="qa-frame-field">{t('Tỷ lệ khung hình')}
-                <select value={frameAspect} disabled={!wanConfigVerified} onChange={(e) => {
+                <select value={frameAspect} disabled={!selectedFrameModel} onChange={(e) => {
                   const aspect = e.target.value;
                   setFrameAspect(aspect);
                   const choice = frameResolutions.find((item) => frameAspectForResolution(item) === aspect);
@@ -832,7 +864,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                 </select>
               </label>
               <label className="qa-frame-field">{t('Độ phân giải')}
-                <select data-testid="qa-frames-resolution" value={framesResolution} disabled={!wanConfigVerified} onChange={(e) => {
+                <select data-testid="qa-frames-resolution" value={framesResolution} disabled={!selectedFrameModel} onChange={(e) => {
                   const choice = frameResolutions.find((item) => item.value === e.target.value);
                   setFramesResolution(e.target.value);
                   if (choice) setFrameAspect(frameAspectForResolution(choice) || frameAspect);
@@ -841,7 +873,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                 </select>
               </label>
               <label className="qa-frame-field">{t('Thời lượng yêu cầu')} · {framesDuration} giây
-                <input data-testid="qa-frames-duration" type="range" min={selectedFrameModel?.minSeconds ?? 1} max={selectedFrameModel?.maxSeconds ?? 1} disabled={!selectedFrameModel || !wanConfigVerified} step={frameDurationStep} value={framesDuration} onChange={(e) => setFramesDuration(Number(e.target.value))} />
+                <input data-testid="qa-frames-duration" type="range" min={selectedFrameModel?.minSeconds ?? 1} max={selectedFrameModel?.maxSeconds ?? 1} disabled={!selectedFrameModel} step={frameDurationStep} value={framesDuration} onChange={(e) => setFramesDuration(Number(e.target.value))} />
                 <small style={{ display:'block', color:theme.textDim, fontSize:11 }}>{t('WanGP sẽ dựng')} {frameVideoLength} {t('khung')} · {frameOutputSeconds.toFixed(2)}s · {selectedFrameModel?.minSeconds}-{selectedFrameModel?.maxSeconds}s</small>
               </label>
               <label className="qa-frame-field">{t('Số lượng job')}
@@ -849,101 +881,103 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                   {[1, 2, 3, 4].map((q) => <option key={q} value={q}>x{q}</option>)}
                 </select>
               </label>
-              <div className="qa-frame-price"><div><span style={{ color:theme.textDim, fontSize:12 }}>{t('Báo giá trực tiếp từ WanGP')}</span><small>{selectedFrameModel?.name} · {selectedFrameResolution?.value ?? framesResolution} ({selectedFrameAspect}){selectedFrameResolution?.tier ? ' · ' + selectedFrameResolution.tier : ''} · {frameOutputSeconds.toFixed(2)}s × {framesQuantity}</small></div><strong data-testid="qa-frames-estimate">
+              <div className="qa-frame-price"><div><span style={{ color:theme.textDim, fontSize:12 }}>{t('Chi phí ước tính WanGP')}</span><small>{selectedFrameModel?.name} · {selectedFrameResolution?.value ?? framesResolution} ({selectedFrameAspect}){selectedFrameResolution?.tier ? ' · ' + selectedFrameResolution.tier : ''} · {frameOutputSeconds.toFixed(2)}s × {framesQuantity}</small></div><strong data-testid="qa-frames-estimate">
                 {hasCurrentFrameQuote && framesQuote ? '$' + (framesQuote.priceUsd * framesQuantity).toFixed(4) + ' USD' : isQuoting ? t('Đang tính báo giá…') : quoteFailed ? t('Không lấy được báo giá') : t('Đang chờ báo giá')}
               </strong></div>
               <p className="qa-frame-status" role="status">
-                {isLoadingWanConfig ? t('Đang cập nhật giới hạn từ schema WanGP…') : wanConfigVerified ? t('Thông số đã đồng bộ với schema WanGP mới nhất. API key chỉ cần khi gửi job.') : t('Chưa xác minh được model.')}
+                {isLoadingWanConfig ? t('Đang cập nhật giới hạn từ schema WanGP…') : wanConfigVerified ? t('Thông số đã đồng bộ với schema WanGP mới nhất. API key chỉ cần khi gửi job.') : t('Đang dùng cấu hình và bảng giá tải sẵn. API sẽ kiểm tra khi gửi job.')}
               </p>
-              {wanConfigError && <p role="alert" className="qa-frame-status">{t('Không cập nhật được model từ WanGP')}: {wanConfigError}</p>}
+              {wanConfigError && <p className="qa-frame-status">{t('Chưa cập nhật được cấu hình mới. Đang dùng bảng giá đã lưu.')}</p>}
             </div>
           )}
           {mode === 'ingredients' && (
-            <div style={{ marginBottom: 16, padding: 14, border: '1px solid ' + theme.border, borderRadius: 8, background: theme.panelAlt }}>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-                {ingredientModel?.supportsBackground && hasDedicatedBackgroundMode && <button data-testid="qa-ingredient-add-background" onClick={() => handleIngredientPick( background)}>{t("Bối cảnh")}</button>}
-                {ingredientModel?.supportsReference && <button data-testid="qa-ingredient-add-image" onClick={() => handleIngredientPick(image)}>{ingredientModeLabel}</button>}
-                {ingredientModel?.supportsAudioReference && <button data-testid="qa-ingredient-add-voice" onClick={() => handleIngredientPick('voice')}>{t('＋ Âm thanh tham chiếu')}</button>}
-                {ingredientModel?.supportsVideoReference && <button data-testid="qa-ingredient-add-video" onClick={() => handleIngredientPick('video')}>{t('＋ Video tham chiếu')}</button>}
-              </div>
-              <input ref={ingredientInputRef} type="file" style={{ display: 'none' }}
-                accept={pendingIngredientKind === 'voice' ? 'audio/*' : pendingIngredientKind === 'video' ? 'video/*' : 'image/*'}
-                onChange={handleIngredientFile} />
-              {ingredients.filter((item) => ['background', 'character', 'image', 'voice', 'video'].includes(item.kind)).map((item) => (
-                <div key={item.id} data-testid={'qa-ingredient-' + item.kind} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, padding: 8, border: '1px solid ' + theme.border, borderRadius: 6, background: theme.panel }}>
-                  {item.asset?.kind === 'image' && <img src={item.asset.thumbnail || item.asset.src} alt="" style={{ width: 42, height: 42, objectFit: 'cover', borderRadius: 4 }} />}
-                  <span style={{ flex: 1, fontSize: 12, color: theme.text }}>{item.label}</span>
-                  <button aria-label={t('Xoá {name}', { name: item.label })} onClick={() => setIngredientsPersisted((prev) => prev.filter((entry) => entry.id !== item.id))}>×</button>
+            <div className="qa-workspace">
+              <section className="qa-section">
+                <h4>{t('Thành phần tham chiếu')}</h4>
+                <p>{t('Thêm ảnh, video hoặc âm thanh mà model hỗ trợ.')}{ingredientModel?.supportsReference ? ' · ' + ingredientModeLabel : ''}</p>
+                <div className="qa-add-actions">
+                  {ingredientModel?.supportsBackground && hasDedicatedBackgroundMode && <button onClick={() => handleIngredientPick('background')} data-testid="qa-ingredient-add-background">{t('+ Bối cảnh')}</button>}
+                  {ingredientModel?.supportsReference && <button onClick={() => handleIngredientPick('image')} data-testid="qa-ingredient-add-image">{t('+ Ảnh tham chiếu')}</button>}
+                  {ingredientModel?.supportsAudioReference && <button onClick={() => handleIngredientPick('voice')} data-testid="qa-ingredient-add-voice">{t('+ Âm thanh')}</button>}
+                  {ingredientModel?.supportsVideoReference && <button onClick={() => handleIngredientPick('video')} data-testid="qa-ingredient-add-video">{t('+ Video')}</button>}
                 </div>
-              ))}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginTop: 10 }}>
-                <label>{t('Model')}
-                  <select style={{display:'block',width:'100%',minWidth:0,boxSizing:'border-box',marginTop:6,padding:'7px 8px',border:'1px solid '+theme.border,borderRadius:6,background:theme.panel,color:theme.text,fontSize:12}} data-testid="qa-ingredients-model" disabled={!wanConfig} value={ingredientModel?.modelType ?? ''} onChange={(e) => { setIngredientModelType(e.target.value); setIngredientsPersisted([]); setIngredientQuote(null); setError(null); }}>
-                    {!wanConfig && <option value="">{isLoadingWanConfig ? t('Dang tai model...') : t('Khong tai duoc model')}</option>}
-                    {(wanConfig?.ingredientModels ?? []).map((model) => <option key={model.modelType} value={model.modelType}>{model.name}</option>)}
-                  </select>
+                <input ref={ingredientInputRef} type="file" hidden accept={pendingIngredientKind === 'voice' ? 'audio/*' : pendingIngredientKind === 'video' ? 'video/*' : 'image/*'} onChange={handleIngredientFile} />
+                {ingredients.length === 0 && <div className="qa-empty">{t('Chưa có thành phần tham chiếu')}</div>}
+                <div className="qa-ingredient-list">{ingredients.map((item) => (
+                  <div className="qa-ingredient-item" key={item.id} data-testid={'qa-ingredient-' + item.kind}>
+                    {item.asset?.kind === 'image' && <img src={item.asset.thumbnail || item.asset.src} alt="" />}
+                    <span>{item.label}</span>
+                    <button aria-label={t('Xoá {name}', { name: item.label })} onClick={() => setIngredientsPersisted((prev) => prev.filter((entry) => entry.id !== item.id))}>×</button>
+                  </div>
+                ))}</div>
+              </section>
+              <section className="qa-section">
+                <h4>{t('Cấu hình video')}</h4>
+                <div className="qa-frame-controls">
+                  <label className="qa-frame-field qa-frame-model">{t('Model AI')}
+                    <select data-testid="qa-ingredients-model" value={ingredientModel?.modelType ?? ''} onChange={(e) => { setIngredientModelType(e.target.value); setIngredientsPersisted([]); setIngredientQuote(null); setError(null); }}>
+                      {(wanConfig?.ingredientModels ?? []).map((model) => <option key={model.modelType} value={model.modelType}>{model.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="qa-frame-field">{t('Tỷ lệ khung hình')}
+                    <select value={ingredientAspect} onChange={(e) => {
+                      const choice = ingredientModel?.resolutions.find((item) => frameAspectForResolution(item) === e.target.value);
+                      if (choice) setIngredientResolution(choice.value);
+                    }}>{ingredientAspects.map((aspect) => <option key={aspect} value={aspect}>{aspect}</option>)}</select>
+                  </label>
+                  <label className="qa-frame-field">{t('Độ phân giải')}
+                    <select data-testid="qa-ingredients-resolution" value={ingredientResolution} onChange={(e) => setIngredientResolution(e.target.value)}>
+                      {ingredientResolutions.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}{choice.tier ? ' · ' + choice.tier : ''}</option>)}
+                    </select>
+                  </label>
+                  <label className="qa-frame-field">{t('Thời lượng yêu cầu')} · {ingredientDuration} giây
+                    <input data-testid="qa-ingredients-duration" type="range" min={ingredientModel?.minSeconds ?? 1} max={ingredientModel?.maxSeconds ?? 1} disabled={!ingredientModel} step={1} value={ingredientDuration} onChange={(e) => setIngredientDuration(Number(e.target.value))} />
+                    <small>{ingredientVideoLength} {t('khung')} · {(ingredientVideoLength / (ingredientModel?.fps ?? 24)).toFixed(2)}s</small>
+                  </label>
+                  <label className="qa-frame-field">{t('Số lượng job')}
+                    <select value={framesQuantity} onChange={(e) => setFramesQuantity(Number(e.target.value))}>{[1, 2, 3, 4].map((q) => <option key={q} value={q}>x{q}</option>)}</select>
+                  </label>
+                </div>
+                {ingredientModel && <p data-testid="qa-ingredients-capabilities">{t('Giới hạn model')} · {ingredientModel.supportsReference ? t('Ảnh tham chiếu') : ''}{ingredientModel.maxReferences ? ' · ' + ingredientModel.maxReferences : ''}{ingredientModel.supportsVideoReference ? ' · Video' : ''}{ingredientModel.supportsAudioReference ? ' · Âm thanh' : ''}</p>}
+              </section>
+              <section className="qa-section">
+                <label className="qa-frame-field">{t('Prompt video')}
+                  <textarea data-testid="qa-ingredients-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4} placeholder={t('Mô tả chuyển động, bối cảnh và ánh sáng...')} />
                 </label>
-                <label>{t('Độ phân giải')}
-                  <select data-testid="qa-ingredients-resolution" value={ingredientResolution} onChange={(e) => setIngredientResolution(e.target.value)}>
-                    {(ingredientModel?.resolutions ?? []).map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
-                  </select>
-                </label>
-                <label>{t('Thời lượng')} · {ingredientDuration} giây
-                  <input data-testid="qa-ingredients-duration" type="range" min={ingredientModel?.minSeconds ?? 1} max={ingredientModel?.maxSeconds ?? 1} disabled={!ingredientModel} step={ingredientModel ? Math.max(0.1, ingredientModel.frameStep / ingredientModel.fps) : 1} value={ingredientDuration} onChange={(e) => setIngredientDuration(Number(e.target.value))} />
-                  <small>{ingredientVideoLength} frames · {ingredientModel?.minSeconds}-{ingredientModel?.maxSeconds} giây</small>
-                </label>
-                <label>{t('Số lượng')}<select value={framesQuantity} onChange={(e) => setFramesQuantity(Number(e.target.value))}>{[1, 2, 3, 4].map((q) => <option key={q} value={q}>x{q}</option>)}</select></label>
-              </div>
-              {ingredientModel && <p data-testid="qa-ingredients-capabilities" style={{ fontSize: 11, color: theme.textDim }}>
-                {t('Giới hạn model')}: {ingredientModel.supportsReference ? 'ảnh ' + (ingredientModel.maxReferences ?? 'theo schema') : ''}{ingredientModel.supportsVideoReference ? ' · video tối đa ' + (ingredientModel.maxVideoReferences ?? 3) : ''}{ingredientModel.supportsAudioReference ? ' · âm thanh tối đa ' + (ingredientModel.maxAudioReferences ?? 3) : ''}{ingredientModel.supportsBackground ? ' · có bối cảnh' : ''}
-              </p>}
-              <label style={{ display: 'block', marginTop: 14, marginBottom: 8 }}>{t('Prompt video')}</label>
-              <textarea data-testid="qa-ingredients-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4} style={{ width: '100%', padding: 10, border: '1px solid ' + theme.border, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13, fontFamily: 'monospace', resize: 'vertical', boxSizing: 'border-box' }} placeholder={t('Mô tả video bạn muốn tạo từ các thành phần trên...')} />
-              <div style={{ marginTop: 16, padding: 12, border: '1px solid ' + theme.border, borderRadius: 8, background: theme.panelAlt }}>
-                <span>{t('Báo giá WanGP')}</span>
-                <div data-testid="qa-ingredients-estimate">{hasCurrentIngredientQuote && ingredientQuote ? '$' + (ingredientQuote.priceUsd * framesQuantity).toFixed(4) + ' USD' : isQuoting ? t('Đang tính báo giá…') : quoteFailed ? t('Không lấy được báo giá') : t('Chưa có báo giá')}</div>
-                {hasCurrentIngredientQuote && prompt.trim() && ingredientCountValid && <button data-testid="qa-ingredients-submit" onClick={() => handleRenderVideo()} disabled={isRendering}>{isRendering ? t('⏳ Đang chờ job WanGP…') : t('✅ Gửi job WanGP vào hàng đợi')}</button>}
-              </div>
-              {wanConfigError && <p role="alert">{wanConfigError}</p>}
+                <div className="qa-frame-price">
+                  <div><span>{t('Chi phí ước tính WanGP')}</span><small>{ingredientModel?.name} · {ingredientResolution} · {ingredientAspect} × {framesQuantity}</small></div>
+                  <strong data-testid="qa-ingredients-estimate">{hasCurrentIngredientQuote && ingredientQuote ? '$' + (ingredientQuote.priceUsd * framesQuantity).toFixed(4) + ' USD' : isQuoting ? t('Đang tính báo giá…') : t('Chưa có báo giá')}</strong>
+                </div>
+                <button className="qa-primary" data-testid="qa-ingredients-submit" onClick={() => handleRenderVideo()} disabled={isRendering || !hasCurrentIngredientQuote || !prompt.trim() || !ingredientCountValid}>{t('Gửi job WanGP vào hàng đợi')}</button>
+                {error && <p role="alert">{error}</p>}
+              </section>
             </div>
           )}
 
           {mode === 'style' && (
-            <div style={{ marginBottom: 16 }}>
-              <p style={{ margin: '0 0 12px', fontSize: 13, color: theme.textDim }}>{t('Chế độ Style Video: chọn 1 trong 99 phong cách, áp dụng vào chat. Bàn và chốt nội dung trước; khi bạn yêu cầu dựng, agent tạo hoạt ảnh và đồ họa bằng code. Luồng này không gửi job Wan2GP hay GPU trả phí.')}</p>
-              <label style={{ display: 'block', fontSize: 12, color: theme.textDim, marginBottom: 12 }}>
-                {t('Danh mục phong cách')}
-                <select
-                  data-testid="qa-style-category"
-                  aria-label="Danh mục Video Style (Quick Action)"
-                  value={styleCategory}
-                  onChange={(e) => {
-                    const category = e.target.value;
-                    setStyleCategory(category);
-                    const first = VIDEO_STYLES.find((item) => item.category === category);
-                    if (first) setVisualStyleId(first.id);
-                  }}
-                  style={{ display: 'block', width: '100%', marginTop: 6, padding: 8, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13 }}
-                >
-                  {VIDEO_STYLE_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
-                </select>
-              </label>
-              <label style={{ display: 'block', fontSize: 12, color: theme.textDim }}>
-                {t('Phong cách hình ảnh')}
-                <select
-                  data-testid="qa-style-select"
-                  aria-label="Phong cách hình ảnh (99 Video Styles)"
-                  value={visualStyleId}
-                  onChange={(e) => setVisualStyleId(e.target.value)}
-                  style={{ display: 'block', width: '100%', marginTop: 6, padding: 8, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13 }}
-                >
-                  <option value="">{t('Chưa chọn')}</option>
-                  {VIDEO_STYLES.filter((item) => item.category === styleCategory).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
-              </label>
-              {selectedStyle && <p style={{ margin: '10px 0 0', fontSize: 12, color: theme.textDim }}><strong style={{ color: theme.text }}>{selectedStyle.name}</strong>{' · '}{selectedStyle.look}</p>}
-              <button data-testid="qa-style-create-tab" onClick={handleSaveStyleMode} disabled={!visualStyleId} style={{ padding: '9px 18px', border: 'none', borderRadius: 6, background: visualStyleId && !styleBusy ? theme.accent : theme.border, color: visualStyleId && !styleBusy ? theme.onAccent : theme.textDim, cursor: visualStyleId && !styleBusy ? 'pointer' : 'not-allowed', fontSize: 13, fontWeight: 700 }}>{t('Dùng style này trong chat')}</button>
-              {error && <p role="alert" style={{ color: theme.danger, fontSize: 12 }}>{error}</p>}
+            <div className="qa-workspace">
+              <section className="qa-section">
+                <h4>{t('Chọn phong cách video')}</h4>
+                <p>{t('Chọn một trong 99 phong cách để đưa vào chat. Video được dựng khi bạn yêu cầu.')}</p>
+                <div className="qa-frame-controls">
+                  <label className="qa-frame-field">{t('Danh mục phong cách')}
+                    <select data-testid="qa-style-category" value={styleCategory} onChange={(e) => {
+                      const category = e.target.value;
+                      setStyleCategory(category);
+                      setVisualStyleId(VIDEO_STYLES.find((item) => item.category === category)?.id ?? '');
+                    }}>{VIDEO_STYLE_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}</select>
+                  </label>
+                  <label className="qa-frame-field">{t('Phong cách hình ảnh')}
+                    <select data-testid="qa-style-select" value={visualStyleId} onChange={(e) => setVisualStyleId(e.target.value)}>
+                      <option value="">{t('Chưa chọn')}</option>
+                      {VIDEO_STYLES.filter((item) => item.category === styleCategory).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </select>
+                  </label>
+                </div>
+                {selectedStyle && <div className="qa-style-preview"><strong>{selectedStyle.name}</strong><p>{selectedStyle.look}</p></div>}
+                <button className="qa-primary" data-testid="qa-style-create-tab" onClick={handleSaveStyleMode} disabled={!visualStyleId || styleBusy}>{t('Dùng style này trong chat')}</button>
+                {error && <p role="alert">{error}</p>}
+              </section>
             </div>
           )}
 
@@ -1020,8 +1054,8 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
               }} placeholder={t('Mô tả video bạn muốn tạo — hành động, bối cảnh, ánh sáng, phong cách...')} />
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
 
-                <button data-testid="qa-frame-submit" onClick={() => handleRenderVideo()} disabled={isRendering || !prompt.trim() || !canGenerate || !hasCurrentFrameQuote || !wanConfigVerified} style={{
-                  padding: '8px 16px', background: theme.accent, border: 'none', borderRadius: 6, color: theme.onAccent, cursor: (isRendering || !prompt.trim() || !canGenerate || !hasCurrentFrameQuote || !wanConfigVerified) ? 'not-allowed' : 'pointer', fontSize: 12, fontWeight: 500,
+                <button data-testid="qa-frame-submit" onClick={() => handleRenderVideo()} disabled={isRendering || !prompt.trim() || !canGenerate || !hasCurrentFrameQuote} style={{
+                  padding: '8px 16px', background: theme.accent, border: 'none', borderRadius: 6, color: theme.onAccent, cursor: (isRendering || !prompt.trim() || !canGenerate || !hasCurrentFrameQuote) ? 'not-allowed' : 'pointer', fontSize: 12, fontWeight: 500,
                 }}>{isRendering ? t('⏳ Đang chờ job WanGP…') : hasCurrentFrameQuote && framesQuote ? t('✅ Xác nhận $ {amount} USD · gửi x{n} job', { amount: (framesQuote.priceUsd * framesQuantity).toFixed(4), n: framesQuantity }) : t('🚀 Gửi job WanGP vào hàng đợi · x{n}', { n: framesQuantity })}</button>
               </div>
               {renderStatus && <p data-testid="qa-render-status" role="status" style={{ margin: '12px 0 0', color: theme.accent, fontSize: 12 }}>{renderStatus}</p>}
