@@ -8,6 +8,7 @@ import { folderPath } from './mediaPoolFormat';
 import { MediaPoolToolbar, type MediaToolbarMenu } from './MediaPoolToolbar';
 import type { SemanticMatch } from './semantic-search/types';
 import { filterMediaAssets, type MediaSortKey, type MediaTypeFilter } from './mediaPoolFilter';
+import { NetworkImportDialog } from './NetworkImportDialog';
 import { MobileUploadDialog } from './MobileUploadDialog';
 import type { MobileUploadRecord } from './mobileUploadApi';
 import { MissingMediaBanner, MusicModelsNotice, RelinkAllDialog } from './MediaPoolOverlays';
@@ -103,7 +104,8 @@ export function MediaPoolPanel({
   const [assetDeleteState, setAssetDeleteState] = useState<MediaAssetDeleteState | null>(null);
   const [semanticResults, setSemanticResults] = useState<SemanticMatch[] | null>(null);
   const [semanticOpenRequest, setSemanticOpenRequest] = useState(0);
-  const [mobileUploadOpen, setMobileUploadOpen] = useState(false);
+  const [networkScope, setNetworkScope] = useState<string | null>(null);
+  const [phoneScope, setPhoneScope] = useState<string | null>(null);
   const { transcriptEntries, viewerAsset, openTranscriptViewer, closeTranscriptViewer, stepViewer } = useTranscriptViewer(assets);
   const relink = useMediaPoolRelink({
     assets,
@@ -360,7 +362,8 @@ export function MediaPoolPanel({
         onPickFolder={canPickDirectory ? () => void pickDirectory(currentFolderId) : undefined}
         onWatchFolder={canWatchDirectory ? () => void startWatch() : undefined} onStopWatch={() => void stopWatch()}
         watchingFolder={activeWatch?.directoryName ?? null} watchBusy={watchBusy}
-        onMobileUpload={(restoreFocus) => { modalFocus.remember(restoreFocus); setMobileUploadOpen(true); }}
+        onNetworkImport={(restoreFocus) => { modalFocus.remember(restoreFocus); setNetworkScope(semanticScopeId); }}
+        onMobileUpload={(restoreFocus) => { modalFocus.remember(restoreFocus); setPhoneScope(semanticScopeId); }}
         onAddSolid={() => onAddSolid?.()}
         onCreateFolder={createFolder}
         onViewChange={() => setView(toggleMediaView)}
@@ -446,7 +449,7 @@ export function MediaPoolPanel({
           currentFolderId, view, sort, type, setPosition: setBlankMenuPos,
           paste: onPasteAssets, setSelected,
           openSemanticSearch: () => setSemanticOpenRequest((value) => value + 1),
-          openMobileUpload: () => setMobileUploadOpen(true),
+          openMobileUpload: () => setPhoneScope(semanticScopeId),
           inputRef, createFolder: () => createFolder(() => undefined),
           setView, setSort, setType,
         }}
@@ -482,7 +485,13 @@ export function MediaPoolPanel({
         onPickFolder={relinkFromFolder}
         onRelink={startRelink}
       />
-      {mobileUploadOpen && <MobileUploadDialog onClose={() => { setMobileUploadOpen(false); modalFocus.restore(); }} onImport={onImportMobile} />}
+      {networkScope === semanticScopeId && <NetworkImportDialog
+        close={() => { setNetworkScope(null); modalFocus.restore(); }}
+        pick={(files) => void pickFiles(files, currentFolderId, true)}
+        directory={canPickDirectory ? () => void pickDirectory(currentFolderId, true) : undefined}
+        receive={(file) => void pickFiles([file], currentFolderId)}
+      />}
+      {phoneScope === semanticScopeId && <MobileUploadDialog onClose={() => { setPhoneScope(null); modalFocus.restore(); }} onImport={onImportMobile} />}
     </div>
   );
 }

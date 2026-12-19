@@ -126,6 +126,12 @@ export default {
   '上传已取消': 'Upload canceled',
   '文件过大，无法上传': 'File too large to upload',
   // Phone-to-desktop media transfer
+  'NAS、SMB 与云盘': 'NAS, SMB and cloud drives',
+  '先在系统中连接 NAS 或 SMB 共享，或将云盘文件同步到本机。然后在文件选择器中找到该位置。': 'Mount a NAS or SMB share or sync your cloud files to this device, then select that location in the file picker.',
+  '云盘媒体直链': 'Direct cloud media URL',
+  '使用允许跨域读取的 HTTPS 媒体直链，单个文件最多 512 MB。': 'Use a direct HTTPS media link that allows cross-origin access. Maximum 512 MB.',
+  '无法读取文件。请检查直链、格式和大小，或改从同步文件夹导入。': 'Check the direct link, format and size or import from a synced folder.',
+  '下载并导入': 'Download and import',
   '手机传素材': 'Upload from phone',
   '扫码后从手机选择视频、图片或音频': 'Scan to choose video, images, or audio from your phone',
   '正在建立局域网上传通道…': 'Opening a local network upload channel…',
