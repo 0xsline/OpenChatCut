@@ -1089,7 +1089,7 @@
     },
     {
       "name": "view_asset_frames",
-      "description": "Inspect SOURCE media as a labeled sheet or individual frames; these coordinates never refer to the composed timeline. Pass assetId for the full pool source, or itemId to constrain sampling to that placed clip’s visible source window (srcInFrame + playbackRate aware). sourceTimesMs, frames, seconds, and fromSeconds/toSeconds are all SOURCE-MEDIA coordinates. With itemId, samples are clamped to its visible source window. Use for source selection/quality inspection; use view_timeline_frames for composed timeline proof. Audio has no frames. Default broad scan = 6 source-window midpoints, max 8. Reuse the contact sheet instead of repeatedly sampling the same range. Finalized uploaded video prefers ffmpeg; blob/image/MG paths use browser or Remotion rendering.",
+      "description": "Inspect SOURCE media as a labeled sheet or individual frames; these coordinates never refer to the composed timeline. Pass assetId for the full pool source, or itemId to constrain sampling to that placed clip’s visible source window (srcInFrame + playbackRate aware). sourceTimesMs, frames, seconds, and fromSeconds/toSeconds are all SOURCE-MEDIA coordinates. With itemId, samples are clamped to its visible source window. Use for source selection/quality inspection; use view_timeline_frames for composed timeline proof. Audio has no frames. Default scan takes 6 video samples and may add up to 2 distinct title or ending frames for narrow portrait footage. Set count for a fixed budget. Reuse the contact sheet instead of repeatedly sampling the same range. Finalized uploaded video prefers ffmpeg; blob/image/MG paths use browser or Remotion rendering.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -1153,7 +1153,7 @@
             "type": "number",
             "minimum": 1,
             "maximum": 8,
-            "description": "Even source-window midpoints (default 6 for video, max 8)."
+            "description": "Source sample budget (1–8). Omit for an adaptive video overview."
           },
           "fromSeconds": {
             "type": "number",
@@ -6097,7 +6097,7 @@
     },
     {
       "name": "view_asset_frames",
-      "description": "Inspect SOURCE media as a labeled sheet or individual frames; these coordinates never refer to the composed timeline. Pass assetId for the full pool source, or itemId to constrain sampling to that placed clip’s visible source window (srcInFrame + playbackRate aware). sourceTimesMs, frames, seconds, and fromSeconds/toSeconds are all SOURCE-MEDIA coordinates. With itemId, samples are clamped to its visible source window. Use for source selection/quality inspection; use view_timeline_frames for composed timeline proof. Audio has no frames. Default broad scan = 6 source-window midpoints, max 8. Reuse the contact sheet instead of repeatedly sampling the same range. Finalized uploaded video prefers ffmpeg; blob/image/MG paths use browser or Remotion rendering.",
+      "description": "Inspect SOURCE media as a labeled sheet or individual frames; these coordinates never refer to the composed timeline. Pass assetId for the full pool source, or itemId to constrain sampling to that placed clip’s visible source window (srcInFrame + playbackRate aware). sourceTimesMs, frames, seconds, and fromSeconds/toSeconds are all SOURCE-MEDIA coordinates. With itemId, samples are clamped to its visible source window. Use for source selection/quality inspection; use view_timeline_frames for composed timeline proof. Audio has no frames. Default scan takes 6 video samples and may add up to 2 distinct title or ending frames for narrow portrait footage. Set count for a fixed budget. Reuse the contact sheet instead of repeatedly sampling the same range. Finalized uploaded video prefers ffmpeg; blob/image/MG paths use browser or Remotion rendering.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -6161,7 +6161,7 @@
             "type": "number",
             "minimum": 1,
             "maximum": 8,
-            "description": "Even source-window midpoints (default 6 for video, max 8)."
+            "description": "Source sample budget (1–8). Omit for an adaptive video overview."
           },
           "fromSeconds": {
             "type": "number",
