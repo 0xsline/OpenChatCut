@@ -1,5 +1,7 @@
 // TH dictionary (field fragmentation, key = Chinese original text). Data files are exempt from the upper limit of row count.
 export default {
+  '连接成功 · 鉴权通过': 'เชื่อมต่อและยืนยันตัวตนสำเร็จ',
+  '生成会消耗 PixelDojo 点数。参考图会上传至 PixelDojo。': 'การสร้างใช้เครดิต PixelDojo และจะอัปโหลดภาพอ้างอิงไปยัง PixelDojo',
   '当前版本号：{version}': 'เวอร์ชันปัจจุบัน: {version}',
   '检查更新': 'ตรวจหาอัปเดต',
   '检查中…': 'กำลังตรวจ…',

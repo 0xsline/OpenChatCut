@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added / 新增
 
+- **PixelDojo** — 使用同一个 API 密钥生成或编辑图片，并通过文字或首帧生成视频。PixelDojo supports image generation, reference edits, text-to-video and first-frame animation with one API key.
+
 - **AI 审片 (Cut Review)** — 新增内置 `cut-review` 工作流：用画面抽帧、音频试听（`listen_media`）与 `verify_export` 技术 QA，按时间线锚点输出有证据的审片报告，并可把修复落成最小编辑操作。支持可配置抽帧频率/分辨率与切点检查（#317, #318, #319）。
   Built-in `cut-review` workflow: evidence-based review with configurable frame sampling, optional audio listening (`listen_media`), export QA and time-anchored findings; merges the vision/audio tooling from #317–#319.
 - **生成式局部改片** — `submit_video` 新增 `mode: "edit"`：按源素材/片段与时间范围调用 Fal 的 Kling O3 Edit 或 Wan 2.7 Edit，结果作为候选 take 入库，不覆盖原素材。来源信息保留在资产 props 中。

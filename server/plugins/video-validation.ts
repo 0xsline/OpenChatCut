@@ -24,7 +24,7 @@ export interface VideoEditSourceInfo {
 
 export interface VideoRequest {
   operationId?: string;
-  model?: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'agnes-video' | 'fal' | 'gemini-omni';
+  model?: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'pixeldojo-video' | 'agnes-video' | 'fal' | 'gemini-omni';
   /** Explicit curated Fal model ID; omitted uses the saved Fal default. */
   falModel?: string;
   prompt?: string;
@@ -63,7 +63,7 @@ export interface VideoRequest {
 }
 
 export interface ValidVideoRequest extends Omit<VideoRequest, 'model' | 'prompt' | 'durationSeconds' | 'ratio' | 'refImagePaths' | 'refVideoPaths' | 'refAudioPaths'> {
-  model: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'agnes-video' | 'fal' | 'gemini-omni';
+  model: 'seedance2' | 'kling' | 'hailuo' | 'byteplus' | 'grok-imagine-video' | 'ofox' | 'pixeldojo-video' | 'agnes-video' | 'fal' | 'gemini-omni';
   /** Explicit curated Fal model ID; omitted uses the saved Fal default. */
   falModel?: string;
   prompt: string;
@@ -347,6 +347,16 @@ export function validateVideoRequest(input: VideoRequest): ValidVideoRequest {
     const normalized = common(input, 'fal');
     buildFalCatalogVideoRequest(falVideoCatalogInput(normalized));
     return normalized;
+  }
+  if (input.model === 'pixeldojo-video') {
+    const video = common(input, input.model);
+    if (!video.prompt || video.durationSeconds < 1 || video.durationSeconds > 20) throw new Error('PixelDojo needs a prompt and 1–20 seconds');
+    if (!['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3'].includes(video.ratio)
+        || (video.resolution && !['720p', '1080p'].includes(video.resolution))) throw new Error('Unsupported PixelDojo dimensions');
+    if (video.lastFramePath || video.refImagePaths.length || video.refVideoPaths.length || video.refAudioPaths.length
+        || video.mode || video.refVideoMode || video.shotType || video.multiPrompts?.length) throw new Error('PixelDojo supports only a first frame');
+    rejectSeedanceOptions(video);
+    return video;
   }
   if (input.model !== 'seedance2' && input.model !== 'kling' && input.model !== 'hailuo' && input.model !== 'byteplus' && input.model !== 'grok-imagine-video' && input.model !== 'ofox' && input.model !== 'agnes-video' && input.model !== 'gemini-omni') {
     throw new Error('model must be seedance2, kling, hailuo, byteplus, grok-imagine-video, ofox, agnes-video, gemini-omni, or fal');

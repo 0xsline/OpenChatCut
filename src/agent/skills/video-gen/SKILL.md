@@ -24,6 +24,7 @@ Any time the user wants to generate a video clip — text-to-video, image-to-vid
 | `grok-imagine-video` | [references/grok-imagine-video.md](references/grok-imagine-video.md) | xAI Grok Imagine. Text-to-video only; 1–15s; 480p/720p/1080p; audio track included. |
 | `gemini-omni` | [references/gemini-omni.md](references/gemini-omni.md) | Google Gemini Omni Flash (`GEMINI_API_KEY`). T2V / I2V / first+last / ≤6 refImages; 16:9\|9:16; 360p–4k; 3–15 s (first+last 3–10). |
 | `ofox` | [references/ofox.md](references/ofox.md) | OFox multi-model gateway (Seedance/Wan and more behind one key). Text/image-to-video, first+last frame, up to 9 image refs; 2–30s with per-model API limits; 480p/720p/1080p per model. |
+| `pixeldojo-video` | [references/pixeldojo-video.md](references/pixeldojo-video.md) | Text or one first frame, 1–20 seconds at 720p or 1080p |
 | `agnes-video` | [references/agnes-video.md](references/agnes-video.md) | Agnes Video 2.5 Flash. Text, first and/or last frame, or up to 5 images plus 3 audios. 4–12s, 720p only. Frames and references cannot be combined. |
 
 **IMPORTANT:** Before generating, READ the chosen model's reference for capabilities, input channels, modes, prompt structure, and model-specific behavior. Never invent params the reference forbids.
@@ -52,7 +53,7 @@ Briefly tell the user what you will generate before submitting.
 
 | Param | Values | Default |
 | --- | --- | --- |
-| `model` | `seedance2`, `kling`, `hailuo`, `grok-imagine-video`, `gemini-omni`, `ofox`, `agnes-video`, `fal` | the model named in capabilities |
+| `model` | `seedance2`, `kling`, `hailuo`, `grok-imagine-video`, `gemini-omni`, `ofox`, `pixeldojo-video`, `agnes-video`, `fal` | the model named in capabilities |
 | `durationSeconds` | model-specific | seedance/kling ~5; **hailuo 6 or 10** (1080p → 6 only); **grok 1–15**; **gemini-omni 3–15 (first+last 3–10; omit for 10)**; **ofox 2–30 (per-model API limits)**; **agnes 4–12 (default 5)** |
 | `ratio` | see model docs | 16:9 (seedance/kling/grok/ofox); **gemini-omni 16:9\|9:16 only**; **ignored on hailuo** |
 | `resolution` | `360p`, `480p`, `512p`, `720p`, `1080p`, `4k` | provider-specific; hailuo adds 512p for Hailuo-02; grok: 480p/720p/1080p; gemini-omni: 360p/720p/1080p/4k |

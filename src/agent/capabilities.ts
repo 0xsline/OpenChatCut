@@ -98,6 +98,7 @@ const CAP_PROVIDERS: Partial<Record<CapabilityKey, ProviderRow[]>> = {
     { label: 'WaveSpeed', arg: 'wavespeed', argKey: 'model', need: [['WAVESPEED_API_KEY']] },
     { label: 'BytePlus', arg: 'byteplus', argKey: 'model', need: [['BYTEPLUS_API_KEY']] },
     { label: 'xAI Grok', arg: 'grok-imagine', argKey: 'model', need: [['LLM_XAI_OAUTH_API_KEY'], ['LLM_XAI_API_KEY']] },
+    { label: 'PixelDojo', arg: 'pixeldojo-image', argKey: 'model', need: [['PIXELDOJO_API_KEY']] },
     { label: 'Agnes Image', arg: 'agnes-image', argKey: 'model', need: [['AGNES_IMAGE_API_KEY']] },
   ],
   voice: [
@@ -121,6 +122,7 @@ const CAP_PROVIDERS: Partial<Record<CapabilityKey, ProviderRow[]>> = {
     { label: 'xAI Grok', arg: 'grok-imagine-video', argKey: 'model', need: [['LLM_XAI_OAUTH_API_KEY'], ['LLM_XAI_API_KEY']] },
     { label: 'Gemini Omni', arg: 'gemini-omni', argKey: 'model', need: [['GEMINI_API_KEY']] },
     { label: 'BytePlus', arg: 'byteplus', argKey: 'model', need: [['BYTEPLUS_API_KEY']] },
+    { label: 'PixelDojo', arg: 'pixeldojo-video', argKey: 'model', need: [['PIXELDOJO_API_KEY']] },
     { label: 'Agnes Video', arg: 'agnes-video', argKey: 'model', need: [['AGNES_VIDEO_API_KEY']] },
   ],
   music: [

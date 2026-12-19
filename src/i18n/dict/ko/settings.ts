@@ -1,5 +1,7 @@
 // KO dictionary (field fragmentation mirroring dict/en, key = Chinese original text).
 export default {
+  '连接成功 · 鉴权通过': '연결 및 인증 성공',
+  '生成会消耗 PixelDojo 点数。参考图会上传至 PixelDojo。': '생성 시 PixelDojo 크레딧이 사용됩니다. 참조 이미지는 PixelDojo에 업로드됩니다.',
   '当前版本号：{version}': '현재 버전: {version}',
   '检查更新': '업데이트 확인',
   '检查中…': '확인 중…',

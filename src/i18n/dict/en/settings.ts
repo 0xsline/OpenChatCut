@@ -1,6 +1,8 @@
 // EN dictionary (field fragmentation, key = Chinese original text). Data files are exempt from the upper limit of row count.
 // Override: components/settings/* + shortcuts/ShortcutsDialog + media/MediaCleanupDialog.
 export default {
+  '连接成功 · 鉴权通过': 'Connected and authenticated',
+  '生成会消耗 PixelDojo 点数。参考图会上传至 PixelDojo。': 'Generation uses PixelDojo credits. Reference images are uploaded to PixelDojo.',
   '决策模型': 'Decision models',
   '决策服务': 'Decision providers',
   '当前决策服务': 'Active decision provider',

@@ -10,10 +10,7 @@ import { getKey, KEY_NAMES, type KeyName } from './keystore.ts';
 import { r2Probe } from './r2.ts';
 import { mediaDirProbe, mediaDirPostCheck, mediaDirOkText } from './media-dir.ts';
 import { keenableProbe } from './key-probes-keenable.ts';
-import {
-  AI_SDK_BASE_URL_FORMAT,
-  resolveLlmBaseUrl,
-} from './llm-config.ts';
+import { AI_SDK_BASE_URL_FORMAT, resolveLlmBaseUrl } from './llm-config.ts';
 import {
   LLM_PROVIDER_PRESETS,
   isLocalLlmProvider,
@@ -25,14 +22,8 @@ import { versionedApiBaseUrl } from './plugins/media-provider-config.ts';
 import { resolveDoubaoSpeaker } from './plugins/voice-providers.ts';
 import { xaiOauthAccessToken } from './xai-oauth-session.ts';
 import {
-  classifyStatus,
-  doubaoPostCheck,
-  minimaxPostCheck,
-  networkMessage,
-  parseModelCatalog,
-  parseOpperChatModelCatalog,
-  parseTextModelCatalog,
-  type ProbeResult,
+  classifyStatus, doubaoPostCheck, minimaxPostCheck, networkMessage,
+  parseModelCatalog, parseOpperChatModelCatalog, parseTextModelCatalog, type ProbeResult,
 } from './key-probe-result.ts';
 import { PROBE_TIMEOUT_MS, runDataDirProbe, runProxyProbe } from './key-probe-local.ts';
 import { falProbe, jevProbe, localAsrProbe } from './key-probe-media.ts';
@@ -251,6 +242,11 @@ const soniloProbe: ProbeDef = { needs: [['SONILO_API_KEY']],
     { signal: t(), headers: bearer(get('SONILO_API_KEY')) }) };
 
 
+const pixelDojoProbe: ProbeDef = {
+  needs: [['PIXELDOJO_API_KEY']],
+  run: (get) => fetchWithProxy('https://pixeldojo.ai/api/v1/credits', { signal: t(), headers: bearer(get('PIXELDOJO_API_KEY')), redirect: 'error' }),
+};
+
 /** page key (same name as the vendor page key of settingsSchema) → detection definition.*/
 export const PROBES: Record<string, ProbeDef> = {
   'jev/typesafe': jevProbe,
@@ -274,6 +270,7 @@ export const PROBES: Record<string, ProbeDef> = {
   'image/minimax': minimaxProbe,
   'image/byteplus': byteplusProbe,
   'image/xai': xaiMediaProbe,
+  'image/pixeldojo': pixelDojoProbe,
   'image/agnes': {
     needs: [['AGNES_IMAGE_API_KEY']],
     run: (get) => fetchWithProxy(`${base(get, 'AGNES_IMAGE_BASE_URL', 'https://apihub.agnes-ai.com/v1')}/models`, {
@@ -349,6 +346,7 @@ export const PROBES: Record<string, ProbeDef> = {
   'video/hailuo': minimaxProbe,
   'video/byteplus': byteplusProbe,
   'video/xai': xaiMediaProbe,
+  'video/pixeldojo': pixelDojoProbe,
   'video/agnes': {
     needs: [['AGNES_VIDEO_API_KEY']],
     run: (get) => fetchWithProxy(`${base(get, 'AGNES_VIDEO_BASE_URL', 'https://apihub.agnes-ai.com/v1')}/models`, {

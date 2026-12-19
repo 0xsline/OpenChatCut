@@ -43,6 +43,7 @@ export function buildSubmitImageArgs(args: GenerateArgs): SubmitImageArgs {
   if (model === 'image-01') {
     return { ...shared, width, height, seed: num(args.seed), promptOptimizer: bool(args.promptOptimizer) };
   }
+  if (model === 'pixeldojo-image') return shared;
   if (model === 'nano-banana' || model === 'agnes-image') {
     return { ...shared, imageSize: args.imageSize as SubmitImageArgs['imageSize'] };
   }
@@ -314,11 +315,12 @@ const falVideo = (args: GenerateArgs): SubmitVideoArgs => {
 const VIDEO_STRATEGIES = {
   fal: falVideo, seedance2: seedanceVideo, kling: klingVideo, hailuo: hailuoVideo,
   byteplus: byteplusVideo, 'grok-imagine-video': grokVideo, ofox: ofoxVideo,
+  'pixeldojo-video': (args: GenerateArgs) => ({ ...videoBase(args, 'pixeldojo-video'), ratio: str(args.ratio) }),
   'agnes-video': agnesVideo, 'gemini-omni': geminiOmniVideo,
 } as const;
 export function buildSubmitVideoArgs(args: GenerateArgs): SubmitVideoArgs {
   const model = args.model === undefined ? 'seedance2' : args.model;
-  if (model !== 'seedance2' && model !== 'kling' && model !== 'hailuo' && model !== 'byteplus' && model !== 'grok-imagine-video' && model !== 'ofox' && model !== 'agnes-video' && model !== 'fal' && model !== 'gemini-omni') {
+  if (model !== 'seedance2' && model !== 'kling' && model !== 'hailuo' && model !== 'byteplus' && model !== 'grok-imagine-video' && model !== 'ofox' && model !== 'pixeldojo-video' && model !== 'agnes-video' && model !== 'fal' && model !== 'gemini-omni') {
     throw new Error('Unsupported video model; select an available provider before submitting or rerunning.');
   }
   if (args.mode === 'edit' && model !== 'fal') {

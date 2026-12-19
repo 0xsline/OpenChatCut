@@ -1,3 +1,4 @@
+import { pixelDojoImage } from './pixeldojo-provider.ts';
 import { generateFalCatalogImage } from './fal-client.ts';
 import { getKey } from '../keystore.ts';
 import { buildFalCatalogImageRequest, type FalCatalogInput } from './fal-catalog-input.ts';
@@ -84,7 +85,7 @@ interface ImageRequest {
 }
 
 export interface ValidImageRequest {
-  model: 'gpt-image-2' | 'nano-banana' | 'image-01' | 'wavespeed' | 'byteplus' | 'grok-imagine' | 'agnes-image' | 'fal';
+  model: 'gpt-image-2' | 'nano-banana' | 'image-01' | 'wavespeed' | 'byteplus' | 'grok-imagine' | 'pixeldojo-image' | 'agnes-image' | 'fal';
   falModel?: string;
   falInput?: FalCatalogInput;
   prompt: string;
@@ -169,7 +170,7 @@ export function validateImageRequest(input: ImageRequest): ValidImageRequest {
       referencePaths: input.referencePaths ?? [], aspectRatio: input.aspectRatio ?? '16:9',
       imageSize: input.imageSize ?? '1K', quality: 'high', outputFormat: 'png' };
   }
-  if (model !== 'gpt-image-2' && model !== 'nano-banana' && model !== 'image-01' && model !== 'wavespeed' && model !== 'byteplus' && model !== 'grok-imagine' && model !== 'agnes-image') {
+  if (model !== 'gpt-image-2' && model !== 'nano-banana' && model !== 'image-01' && model !== 'wavespeed' && model !== 'byteplus' && model !== 'grok-imagine' && model !== 'pixeldojo-image' && model !== 'agnes-image') {
     throw new Error(`unsupported model ${model}`);
   }
   const prompt = String(input.prompt ?? '').trim();
@@ -186,12 +187,17 @@ export function validateImageRequest(input: ImageRequest): ValidImageRequest {
   } else if (!SIZES.has(imageSize)) throw new Error(`unsupported image size ${imageSize}`);
   if (!QUALITIES.has(quality)) throw new Error(`unsupported quality ${quality}`);
   const referencePaths = input.referencePaths ?? [];
-  const referenceLimit = model === 'nano-banana' ? 14 : model === 'gpt-image-2' ? 16 : model === 'image-01' ? 1 : model === 'agnes-image' ? 8 : 0;
+  const referenceLimit = model === 'nano-banana' ? 14 : model === 'gpt-image-2' ? 16 : model === 'image-01' ? 1 : model === 'pixeldojo-image' ? 5 : model === 'agnes-image' ? 8 : 0;
   // wavespeed and byteplus (Seedream) are text-to-image only in this integration; no reference-image support yet.
   if (referencePaths.length > referenceLimit) {
     throw new Error(`too many reference images for ${model}`);
   }
   rejectForeignImageOptions(input, model);
+  if (model === 'pixeldojo-image') {
+    if (count !== 1 || dimensions.width || !aspectRatio || !['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'].includes(aspectRatio)) {
+      throw new Error('PixelDojo needs one image with a supported aspect ratio');
+    }
+  }
   if (model === 'image-01') {
     if (prompt.length > 1500) throw new Error('image-01 prompt must be at most 1500 characters');
     if (count > 9) throw new Error('image-01 supports at most 9 images per call');
@@ -421,7 +427,9 @@ export function imageGenerationPlugin(options: ImagePluginOptions): Plugin {
               : model === 'agnes-image' ? agnesImagePixels(imageSize, aspectRatio ?? '1:1')
                 : dimensions(aspectRatio!, imageSize);
           let images: ProviderImage[];
-          if (model === 'fal') {
+          if (model === 'pixeldojo-image') {
+            images = await pixelDojoImage(prompt, aspectRatio!, referencePaths);
+          } else if (model === 'fal') {
             images = await generateFalCatalogImage(input.falInput!);
           } else if (model === 'nano-banana') {
             if (!options.geminiApiKey) throw new Error('Nano Banana is not configured. Set GEMINI_API_KEY in .env.local.');
@@ -465,7 +473,7 @@ export function imageGenerationPlugin(options: ImagePluginOptions): Plugin {
           }
           const paths = await Promise.all(images.map((image) => saveImage(image, model === 'gpt-image-2' ? outputFormat : 'png')));
           const reportDimensions = model !== 'image-01' || input.width != null;
-          const imageDimensions = model === 'fal'
+          const imageDimensions = model === 'fal' || model === 'pixeldojo-image'
             ? (images[0].width && images[0].height ? { width: images[0].width, height: images[0].height } : {})
             : reportDimensions ? { width, height } : {};
           sendJson(res, 200, { paths, ...imageDimensions });
