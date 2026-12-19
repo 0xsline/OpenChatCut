@@ -723,7 +723,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
       const response = await fetch('/upload', { method: 'POST', body: formData });
       const result = await response.json();
       if (result.path) {
-        const labels: Record<string, string> = { background: t('Bối cảnh'), character: t('Nhân vật'), image: t('Sản phẩm'), voice: t('Giọng nói'), video: t('Video') };
+        const labels: Record<string, string> = { background: t('Bối cảnh'), character: t('Nhân vật'), image: t('Ảnh tham chiếu'), voice: t('Giọng nói'), video: t('Video') };
         const asset: AssetRef = {
           id: `ing-${Date.now()}`, name: file.name,
           kind: kind === 'video' ? 'video' : kind === 'voice' ? 'audio' : 'image',
@@ -895,21 +895,33 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
               <section className="qa-section">
                 <h4>{t('Thành phần tham chiếu')}</h4>
                 <p>{t('Thêm ảnh, video hoặc âm thanh mà model hỗ trợ.')}{ingredientModel?.supportsReference ? ' · ' + ingredientModeLabel : ''}</p>
-                <div className="qa-add-actions">
-                  {ingredientModel?.supportsBackground && hasDedicatedBackgroundMode && <button onClick={() => handleIngredientPick('background')} data-testid="qa-ingredient-add-background">{t('+ Bối cảnh')}</button>}
-                  {ingredientModel?.supportsReference && <button onClick={() => handleIngredientPick('image')} data-testid="qa-ingredient-add-image">{t('+ Ảnh tham chiếu')}</button>}
-                  {ingredientModel?.supportsAudioReference && <button onClick={() => handleIngredientPick('voice')} data-testid="qa-ingredient-add-voice">{t('+ Âm thanh')}</button>}
-                  {ingredientModel?.supportsVideoReference && <button onClick={() => handleIngredientPick('video')} data-testid="qa-ingredient-add-video">{t('+ Video')}</button>}
-                </div>
                 <input ref={ingredientInputRef} type="file" hidden accept={pendingIngredientKind === 'voice' ? 'audio/*' : pendingIngredientKind === 'video' ? 'video/*' : 'image/*'} onChange={handleIngredientFile} />
-                {ingredients.length === 0 && <div className="qa-empty">{t('Chưa có thành phần tham chiếu')}</div>}
-                <div className="qa-ingredient-list">{ingredients.map((item) => (
-                  <div className="qa-ingredient-item" key={item.id} data-testid={'qa-ingredient-' + item.kind}>
-                    {item.asset?.kind === 'image' && <img src={item.asset.thumbnail || item.asset.src} alt="" />}
-                    <span>{item.label}</span>
-                    <button aria-label={t('Xoá {name}', { name: item.label })} onClick={() => setIngredientsPersisted((prev) => prev.filter((entry) => entry.id !== item.id))}>×</button>
-                  </div>
-                ))}</div>
+                <div className="qa-reference-grid">
+                  {([
+                    ...(ingredientModel?.supportsBackground && hasDedicatedBackgroundMode ? [{ kind: 'background' as const, label: t('Bối cảnh'), limit: 1 }] : []),
+                    ...(ingredientModel?.supportsReference ? [{ kind: 'image' as const, label: t('Ảnh tham chiếu'), limit: ingredientModel.maxSubjects ?? ingredientModel.maxReferences ?? (ingredientModel.singleReference ? 1 : null) }] : []),
+                    ...(ingredientModel?.supportsVideoReference ? [{ kind: 'video' as const, label: t('Video'), limit: ingredientModel.maxVideoReferences }] : []),
+                    ...(ingredientModel?.supportsAudioReference ? [{ kind: 'voice' as const, label: t('Âm thanh'), limit: ingredientModel.maxAudioReferences }] : []),
+                  ]).map(({ kind, label, limit }) => {
+                    const entries = ingredients.filter((item) => item.kind === kind || (kind === 'image' && item.kind === 'character'));
+                    const slotCount = limit ?? entries.length + 1;
+                    return <div className="qa-reference-group" key={kind}>
+                      <h5>{label}{limit != null ? ' · ' + entries.length + '/' + limit : ''}</h5>
+                      <div className="qa-reference-slots">
+                        {Array.from({ length: Math.max(slotCount, entries.length) }, (_, index) => {
+                          const item = entries[index];
+                          return item ? <div className="qa-reference-slot qa-reference-filled" key={item.id}>
+                            {item.asset?.kind === 'image' ? <img src={item.asset.thumbnail || item.asset.src} alt="" /> : <span>{label}</span>}
+                            <span className="qa-reference-name" title={item.asset?.name}>{item.asset?.name ?? item.label}</span>
+                            <button className="qa-reference-remove" aria-label={t('Xoá {name}', { name: item.label })} onClick={() => setIngredientsPersisted((prev) => prev.filter((entry) => entry.id !== item.id))}>×</button>
+                          </div> : <button className="qa-reference-slot qa-reference-upload" key={kind + index} data-testid={'qa-ingredient-add-' + kind} onClick={() => handleIngredientPick(kind)}>
+                            <span aria-hidden="true">＋</span><small>{t('Tải lên')} {label.toLowerCase()} {index + 1}</small>
+                          </button>;
+                        })}
+                      </div>
+                    </div>;
+                  })}
+                </div>
               </section>
               <section className="qa-section">
                 <h4>{t('Cấu hình video')}</h4>

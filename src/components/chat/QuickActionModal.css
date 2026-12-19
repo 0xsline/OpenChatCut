@@ -120,3 +120,15 @@
 .cc-quick-action-modal .qa-ingredient-item { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid rgba(160,170,190,.25); border-radius: 9px; }
 .cc-quick-action-modal .qa-ingredient-item img { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; }
 .cc-quick-action-modal .qa-frame-field textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 12px; border: 1px solid rgba(160,170,190,.3); border-radius: 9px; background: rgba(125,135,155,.06); color: inherit; font: inherit; resize: vertical; }
+
+.cc-quick-action-modal .qa-reference-grid { display: grid; gap: 16px; margin-top: 14px; }
+.cc-quick-action-modal .qa-reference-group h5 { margin: 0 0 8px; font-size: 13px; font-weight: 650; }
+.cc-quick-action-modal .qa-reference-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(120px, 100%), 1fr)); gap: 9px; }
+.cc-quick-action-modal .qa-reference-slot { position: relative; min-width: 0; min-height: 100px; border-radius: 10px; border: 1px dashed rgba(160,170,190,.45); color: inherit; background: rgba(125,135,155,.08); overflow: hidden; }
+.cc-quick-action-modal .qa-reference-upload { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer; padding: 10px; }
+.cc-quick-action-modal .qa-reference-upload span { font-size: 24px; line-height: 1; }
+.cc-quick-action-modal .qa-reference-upload:hover { border-color: #ef7935; background: rgba(239,121,53,.09); }
+.cc-quick-action-modal .qa-reference-filled { display: flex; flex-direction: column; align-items: center; border-style: solid; }
+.cc-quick-action-modal .qa-reference-filled img { width: 100%; height: 85px; object-fit: cover; }
+.cc-quick-action-modal .qa-reference-name { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; padding: 4px; }
+.cc-quick-action-modal .qa-reference-remove { position: absolute; right: 4px; top: 4px; border: 0; border-radius: 50%; background: #242424; color: white; width: 23px; height: 23px; cursor: pointer; }
