@@ -1,21 +1,52 @@
 import type { ServerRunEventStream } from './serverRunFetchEventStream';
 import { serverRunRecoveryDelay } from './serverRunRecovery';
 
+export const SERVER_RUN_IDLE_LIMIT_MS = 180_000;
+
 /** Owns the browser fetch event stream and reconnect timer for one hook instance. */
 export class ServerRunEventSession {
   private source: ServerRunEventStream | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private epoch = 0;
   private recoveryAttempt = 0;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private watchedRun: string | null = null;
+  private lastProgressAt = 0;
+  private onIdle: (() => void) | null = null;
   private readonly reconnect: (runId: string) => void;
 
   constructor(reconnect: (runId: string) => void) {
     this.reconnect = reconnect;
   }
 
-  beginConnection(): number {
+  beginConnection(runId?: string, onIdle?: () => void): number {
     this.close();
+    if (runId && onIdle) {
+      if (this.watchedRun !== runId) {
+        this.watchedRun = runId;
+        this.lastProgressAt = Date.now();
+      }
+      this.onIdle = onIdle;
+      this.armIdleTimer();
+    }
     return this.epoch;
+  }
+
+  private armIdleTimer(): void {
+    clearTimeout(this.idleTimer ?? undefined);
+    if (!this.onIdle || !this.watchedRun) return;
+    const remaining = Math.max(0, SERVER_RUN_IDLE_LIMIT_MS - (Date.now() - this.lastProgressAt));
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      this.onIdle?.();
+    }, remaining);
+  }
+
+  markProgress(): void {
+    if (!this.watchedRun) return;
+    this.lastProgressAt = Date.now();
+    this.recoveryAttempt = 0;
+    this.armIdleTimer();
   }
 
   isCurrent(epoch: number): boolean {
@@ -27,6 +58,8 @@ export class ServerRunEventSession {
     this.source?.close();
     this.source = null;
     this.clearReconnectTimer();
+    clearTimeout(this.idleTimer ?? undefined);
+    this.idleTimer = null;
   }
 
   attach(source: ServerRunEventStream, epoch: number): boolean {
@@ -62,11 +95,16 @@ export class ServerRunEventSession {
   }
 
   markOpened(source: ServerRunEventStream): void {
-    if (this.source === source) this.resetRecovery();
+    // An open connection is not evidence that the run made progress.
+    void source;
   }
 
   resetRecovery(): void {
     this.recoveryAttempt = 0;
+    this.watchedRun = null;
+    this.onIdle = null;
+    clearTimeout(this.idleTimer ?? undefined);
+    this.idleTimer = null;
   }
 
   private clearReconnectTimer(): void {
