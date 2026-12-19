@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import { useT } from './i18n/locale';
 import {
   syncAgentBackends,
-  useAgentBackendSync,
   useAppRoute,
   useProjects,
 } from './app/appShell';
@@ -16,7 +15,6 @@ import { useUiScaleShortcuts } from './hooks/useUiScaleShortcuts';
 export default function App() {
   const t = useT();
   const route = useAppRoute();
-  useAgentBackendSync();
   // No warmup where the editor can't open (insecure context, see editorAccess).
   useInferenceWarmup(route.name === 'editor' && window.isSecureContext);
   useUiScaleShortcuts();
