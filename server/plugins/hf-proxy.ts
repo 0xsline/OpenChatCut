@@ -16,7 +16,7 @@ import {
   openContainedVerifiedFile,
 } from './hf-integrity.ts';
 import {
-  downloadFromSource, throwIfDownloadAborted, MAX_CACHE_FILE_BYTES,
+  downloadFromSource, throwIfDownloadAborted, MAX_CACHE_FILE_BYTES, ModelFileNotFoundError,
   type CurlContext, type DownloadModelFileOptions, type ProxyTarget,
 } from './hf-download-transport.ts';
 export { mergeDownloadedParts, settlePartDownloadRound } from './hf-download-transport.ts';
@@ -64,6 +64,7 @@ const SOURCES: ReadonlyArray<{ name: string; url: (target: ProxyTarget) => strin
 const absentSourcesByModel = new Map<string, Set<string>>();
 
 function sourceMissingOnError(error: unknown): boolean {
+  if (error instanceof ModelFileNotFoundError) return true;
   if (!(error instanceof Error)) return false;
   const message = error.message;
   // curl `--fail` exits 22 on any HTTP error; a genuine mirror absence surfaces

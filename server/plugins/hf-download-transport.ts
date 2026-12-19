@@ -18,6 +18,8 @@ export interface DownloadModelFileOptions {
 
 export interface CurlContext extends DownloadModelFileOptions { progress: Map<string, number> }
 
+export class ModelFileNotFoundError extends Error {}
+
 function downloadAborted(signal?: AbortSignal): Error {
   const error = signal?.reason instanceof Error ? signal.reason : new Error('Model download cancelled');
   error.name = 'AbortError';
@@ -56,7 +58,9 @@ function curlArgs(
   ];
   if (range) args.push('-r', range);
   else args.push('-C', '-');
-  args.push('-o', out, url);
+  // With --retry, some curl builds exit successfully even after --fail reports
+  // a 404. The file goes to disk, so stdout can carry the final HTTP status.
+  args.push('--write-out', '%{http_code}', '-o', out, url);
   return args;
 }
 
@@ -67,7 +71,9 @@ function runCurl(
   throwIfDownloadAborted(context.signal);
   const args = curlArgs(url, out, range, maxBytes, noProxy);
   return new Promise<void>((resolve, reject) => {
-    const child = spawn('curl', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn('curl', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let status = '';
+    child.stdout.on('data', (chunk: Buffer) => { status += String(chunk); });
     let stderr = '';
     let settled = false;
     const timer = context.onProgress
@@ -94,7 +100,11 @@ function runCurl(
     child.once('error', (error) => finish(error));
     child.once('close', (code) => {
       if (context.signal?.aborted) finish(downloadAborted(context.signal));
-      else if (code === 0) finish();
+      else if ((code === 0 || code === 22) && status.trim() === '404') {
+        finish(new ModelFileNotFoundError('model download failed (HTTP 404)'));
+      } else if (code === 0 && Number(status) >= 400) {
+        finish(new Error(`model download failed (HTTP ${status.trim()})`));
+      } else if (code === 0) finish();
       else finish(new Error(`model download failed (curl exit ${code}): ${stderr.slice(-300)}`));
     });
   });
@@ -110,6 +120,7 @@ async function downloadSingle(
       await runCurl(url, tmpPath, undefined, context.expectedBytes ?? MAX_CACHE_FILE_BYTES, context, noProxy);
       return;
     } catch (error) {
+      if (error instanceof ModelFileNotFoundError) throw error;
       lastError = error;
     }
   }
@@ -208,6 +219,7 @@ async function downloadParallel(url: string, size: number, tmpPath: string, cont
       lastError = await settlePartDownloadRound(parts.map((part) => (
         () => runCurl(url, part.file, part.range, part.bytes, context)
       )));
+      if (lastError instanceof ModelFileNotFoundError) throw lastError;
       if (!lastError) break;
     }
     if (lastError) throw lastError;

@@ -19,6 +19,7 @@ import {
   type ProxyTarget,
 } from './hf-proxy';
 import { openVerifiedFile } from './hf-integrity';
+import { downloadFromSource } from './hf-download-transport.ts';
 
 const RHYTHM_REVISION = '4e971bd43753023e1bf961c34a0cb74985cfcb88';
 const CLAP_REVISION = 'c28f2883575e590e04d3146ff0713c2448d691ba';
@@ -216,6 +217,16 @@ await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 const address = server.address();
 assert(address && typeof address === 'object');
 try {
+  // Exercise curl against a deterministic 404 even when the external mirror is unavailable.
+  let attempts = 0;
+  const missingUrl = `http://127.0.0.1:${address.port}${rhythmPath}`;
+  server.on('request', (req) => { if (req.url === rhythmPath) attempts++; });
+  await assert.rejects(downloadFromSource(
+    { name: 'modelscope', url: () => missingUrl },
+    downloadTarget, join(directory, 'missing.part'), { progress: new Map() },
+  ), sourceMissingOnError);
+  assert.equal(attempts, 1, 'a confirmed missing file should immediately fall through to the next source');
+
   const asrGet = await fetch(`http://127.0.0.1:${address.port}${asrPath}`);
   assert.equal(asrGet.status, 200);
   assert.equal(await asrGet.text(), fixture.toString());
