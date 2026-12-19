@@ -588,6 +588,18 @@ export function ResultsPanel({ active, onClose, onAddVideoFileToTimeline, projec
             <span style={{ fontSize: 12, color: 'var(--cc-text-muted)' }}>
               Bắt đầu {fmtTime(entry.startedAt)} · Kết thúc {fmtTime(entry.finishedAt)} · Thời gian tạo {fmtElapsedMs(entry.elapsedMs)}
             </span>
+            {entry.renderEngine === 'local-code' && entry.targetPath?.startsWith('/media/uploads/') && (
+              <div style={{ display: 'grid', gap: 6, marginTop: 4 }}>
+                <video
+                  aria-label={`Xem video ${entry.label}`}
+                  controls
+                  preload="metadata"
+                  src={entry.targetPath}
+                  style={{ width: '100%', maxHeight: 320, borderRadius: 8, background: '#000' }}
+                />
+                <a href={entry.targetPath} download={entry.label} style={{ ...btn, width: 'fit-content', textDecoration: 'none' }}>Tải MP4</a>
+              </div>
+            )}
             {entry.detail && <span style={{ fontSize: 12, color: 'var(--cc-text-muted)' }}>Thông số xuất: {entry.detail}</span>}
             {(entry.engineLabel || entry.renderEngine) && (
               <span style={{ fontSize: 12, color: 'var(--cc-text-muted)' }}>
