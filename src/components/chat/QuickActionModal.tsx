@@ -5,6 +5,7 @@ import { Icon } from '../icons';
 import { generateAgentText } from '../../agent/client';
 import type { QuickAction } from './chatPanelPresets';
 import { VIDEO_STYLE_CATEGORIES, VIDEO_STYLES } from '../../library/videoStyleCatalog';
+import wanCatalog from '../../library/wanVideoCatalog.json';
 
 interface AssetRef {
   id: string;
@@ -25,7 +26,7 @@ interface IngredientModelSchema extends FrameModelSchema {
   maxReferences: number | null; maxSubjects: number | null; maxAudioReferences: number | null; maxVideoReferences: number | null;
   modes: Array<{ label: string; value: string }>; audioModes: Array<{ label: string; value: string }>; videoModes: Array<{ label: string; value: string }>;
 }
-interface WanVideoConfig { frameModels: FrameModelSchema[]; ingredientModels: IngredientModelSchema[] }
+interface WanVideoConfig { frameModels: FrameModelSchema[]; ingredientModels: IngredientModelSchema[]; pricing?: {version?: string; models?: Array<{modality:string; rates:Array<{family:string;resolution:string;unit:string;price_usd:number}>}>} }
 const WAN_CONFIG_KEY = 'bao.quickaction.video-model-config:v1';
 function readWanConfigCache(): WanVideoConfig | null {
   try {
@@ -70,8 +71,8 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   const [renderStatus, setRenderStatus] = useState<string | null>(null);
   const [mode, setMode] = useState<'frames' | 'ingredients' | 'style'>(initialMode ?? 'frames');
   const [framesQuantity, setFramesQuantity] = useState<number>(1);
-  const [wanConfig, setWanConfig] = useState<WanVideoConfig | null>(() => readWanConfigCache());
-  const [isLoadingWanConfig, setIsLoadingWanConfig] = useState(() => !readWanConfigCache());
+  const [wanConfig, setWanConfig] = useState<WanVideoConfig | null>(() => wanCatalog as WanVideoConfig);
+  const [isLoadingWanConfig, setIsLoadingWanConfig] = useState(false);
   const [wanConfigError, setWanConfigError] = useState<string | null>(null);
   const [frameModelType, setFrameModelType] = useState('ltx2_25_22B_distilled');
   const [frameAspect, setFrameAspect] = useState('16:9');
@@ -151,32 +152,12 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     ingredientBackgroundCount <= (ingredientModel?.supportsBackground ? 1 : 0) && ingredientReferenceTotal > 0;
 
   useEffect(() => {
-    let active = true;
-    fetch('/generate/video-models', { signal: AbortSignal.timeout(120_000) }).then(async (response) => {
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'HTTP ' + response.status);
-      if (!active) return;
-      const config = data as WanVideoConfig;
-      if (!config.frameModels?.length || !config.ingredientModels?.length) throw new Error('Chua tai duoc danh sach model video.');
-      setWanConfig(config);
-      try { localStorage.setItem(WAN_CONFIG_KEY, JSON.stringify({ savedAt: Date.now(), config })); } catch { /* cache is optional */ }
-      setWanConfigError(null);
-      const im = config.ingredientModels.find((model) => model.modelType === 'ltx2_25_22B_msr') ?? config.ingredientModels[0];
-      if (im) {
-        setIngredientModelType(im.modelType);
-        const choice = im.resolutions.find((item) => /1280x704|720p/i.test(item.value + ' ' + item.label)) ?? im.resolutions[0];
-        if (choice) setIngredientResolution(choice.value);
-        setIngredientDuration(Math.max(im.minSeconds, Math.min(im.maxSeconds, 8)));
-      }
-      const fm = config.frameModels.find((model) => model.modelType === frameModelType) ?? config.frameModels[0];
-      if (fm) {
-        setFrameModelType(fm.modelType);
-        const choice = fm.resolutions.find((item) => /1280x704|720p/i.test(item.value + ' ' + item.label)) ?? fm.resolutions[0];
-        if (choice) setFramesResolution(choice.value);
-        setFramesDuration(Math.max(fm.minSeconds, Math.min(fm.maxSeconds, 8)));
-      }
-    }).catch((err) => { if (active && !wanConfig) setWanConfigError(err instanceof Error ? err.message : String(err)); }).finally(() => { if (active) setIsLoadingWanConfig(false); });
-    return () => { active = false; };
+    const config = wanCatalog as WanVideoConfig;
+    setWanConfig(config);
+    const im = config.ingredientModels.find((model) => model.modelType === 'ltx2_25_22B_msr') ?? config.ingredientModels[0];
+    if (im) { setIngredientModelType(im.modelType); if (im.resolutions[0]) setIngredientResolution(im.resolutions[0].value); setIngredientDuration(Math.max(im.minSeconds, Math.min(im.maxSeconds, 8))); }
+    const fm = config.frameModels.find((model) => model.modelType === frameModelType) ?? config.frameModels[0];
+    if (fm) { setFrameModelType(fm.modelType); if (fm.resolutions[0]) setFramesResolution(fm.resolutions[0].value); setFramesDuration(Math.max(fm.minSeconds, Math.min(fm.maxSeconds, 8))); }
   }, []);
   useEffect(() => {
     if (!selectedFrameModel) return;
@@ -241,26 +222,19 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     }
   };
 
-  const requestFrameQuote = async (prompt: string) => {
-    const response = await fetch('/generate/video-estimate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        prompt,
-        model_type: selectedFrameModel?.modelType ?? frameModelType,
-        resolution: framesResolution,
-        ratio: frameAspect,
-        video_length: frameVideoLength,
-        duration_seconds: framesDuration,
-      }),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || data.ok !== true || typeof data.price_usd !== 'number') {
-      throw new Error(data.error || `WanGP estimate failed (HTTP ${response.status})`);
-    }
-    return data as { price_usd: number; pricing_version?: string };
+  const quoteFromSavedTable = (modelType: string, resolution: string, durationSeconds: number) => {
+    const family = modelType.startsWith('ltx2_25') ? 'ltx2_5' : modelType.startsWith('ltx2_3') ? 'ltx2_3' : modelType.startsWith('minimax_h3') ? 'minimax_h3' : '';
+    const table = wanConfig?.pricing?.models?.find((item) => item.modality === 'video');
+    const tier = /2160|4k/i.test(resolution) ? '2160p' : /1440|2k/i.test(resolution) ? '1440p' : /1080|1920x/i.test(resolution) ? '1080p' : /480/i.test(resolution) ? '480p' : /540/i.test(resolution) ? '540p' : '720p';
+    const rate = table?.rates?.find((item) => item.family === family && item.resolution === tier && item.unit === 'output_second');
+    if (!rate || !Number.isFinite(rate.price_usd)) return null;
+    return { price_usd: Number((durationSeconds * rate.price_usd).toFixed(5)), pricing_version: wanConfig?.pricingVersion };
   };
-
+  const requestFrameQuote = async (_prompt: string) => {
+    const quote = quoteFromSavedTable(selectedFrameModel?.modelType ?? frameModelType, framesResolution, frameVideoLength / (selectedFrameModel?.fps ?? 24));
+    if (!quote) throw new Error('Chua co gia cong bo cho model va do phan giai nay.');
+    return quote;
+  };
   const handleGetFrameQuote = async () => {
 
     setIsQuoting(true);
@@ -278,19 +252,11 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     }
   };
 
-  const requestIngredientQuote = async (prompt: string) => {
-    const response = await fetch('/generate/video-estimate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, model_type: ingredientModel?.modelType, resolution: ingredientResolution, duration_seconds: ingredientDuration, video_length: ingredientVideoLength, refImagePaths: ingredientReferencePaths, refVideoPaths: ingredientVideoReferencePaths, refAudioPaths: ingredientAudioReferencePaths, settings: ingredientMode ? { video_prompt_type: ingredientMode } : {} }),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || data.ok !== true || typeof data.price_usd !== 'number') {
-      throw new Error(data.error || `WanGP estimate failed (HTTP ${response.status})`);
-    }
-    return data as { price_usd: number; pricing_version?: string };
+  const requestIngredientQuote = async (_prompt: string) => {
+    const quote = quoteFromSavedTable(ingredientModel?.modelType ?? ingredientModelType, ingredientResolution, ingredientVideoLength / (ingredientModel?.fps ?? 24));
+    if (!quote) throw new Error('Chua co gia cong bo cho model va do phan giai nay.');
+    return quote;
   };
-
   const handleGetIngredientQuote = async () => {
 
     setIsQuoting(true);
