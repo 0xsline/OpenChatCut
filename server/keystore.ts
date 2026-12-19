@@ -3,7 +3,7 @@
 // profile's private settings file. Secret values never appear in responses; the
 // browser sees booleans only (keyStatus / caps). NON_SECRET_NAMES allows model ids
 // and vendor routing in keyStatus().models so the settings UI can edit them.
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { atomicWriteFile } from "./plugins/project-store-durable.ts";
 import { AI_SDK_BASE_URL_FORMAT, resolveLlmBaseUrl } from "./llm-config.ts";
 import { decodePersistedEnvValue, mergeEnvText } from "./env-text.ts";
@@ -264,7 +264,14 @@ export async function setKeys(patch: Record<string, unknown>): Promise<void> {
   );
   const isolated = isIsolatedDevProfile(ACTIVE_PROFILE);
   const merged = mergeEnvText(existing, clean, isolated);
-  await atomicWriteFile(ENV_PATH, merged, { mode: 0o600 });
+  // Startup mirrors OAuth state. Replacing an unchanged .env.local causes
+  // Vite to restart and repeat this write. Keep in-memory updates below.
+  const empty = existing === "" && merged === "\n";
+  const needsPrivateMode = merged === existing && existing.trim() !== "" && process.platform !== "win32"
+    && ((await stat(ENV_PATH)).mode & 0o777) !== 0o600;
+  if (!empty && (merged !== existing || needsPrivateMode)) {
+    await atomicWriteFile(ENV_PATH, merged, { mode: 0o600 });
+  }
   for (const [name, v] of clean) {
     if (v) {
       store.set(name, v);
