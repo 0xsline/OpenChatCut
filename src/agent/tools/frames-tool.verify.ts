@@ -2,7 +2,14 @@
 import assert from 'node:assert/strict';
 import { sourceWindowForTimelineRange } from '../../editor/sourceLimit';
 import { constrainSourceFrameArgs, explicitSourceTimesMs, renderStillBudgetMs } from './frames-tool';
+import { pickFrames } from './frames-pick';
 import { FRAMES_TOOL_SCHEMAS } from './schemas/frames-tool';
+
+assert.deepEqual(
+  pickFrames({ fromSeconds: 1, toSeconds: 16 / 15, count: 4 }, 90, 15, 4),
+  [15],
+  'the last midpoint of a one-frame window cannot cross a cut',
+);
 
 const window = sourceWindowForTimelineRange(
   { srcInFrame: 10, playbackRate: 2 },

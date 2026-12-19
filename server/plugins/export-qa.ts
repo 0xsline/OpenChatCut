@@ -1,13 +1,16 @@
+import { frameMime } from '../../shared/observation-grid.ts';
 import type { Plugin } from 'vite';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isSafeUploadName, resolveUploadFile } from '../media-dir.ts';
 import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
-import { formatTimeLabel, tileContactSheet } from '../frame-grid.ts';
+import { formatTimeLabel } from '../frame-grid.ts';
+import { readVideoSample } from '../last-video-frame.ts';
+import { observationSheet } from '../observation-grid.ts';
 import {
   assessExportQuality,
   parseExportQaLog,
@@ -178,10 +181,10 @@ async function buildCutEvidence(
         const sampleSeconds = Math.max(0, Math.min(durationSeconds - 0.001, cut + (side === 'before' ? -offset : offset)));
         const output = join(work, `cut-${cutIndex}-${side}.jpg`);
         try {
-          await extractFrame(file, sampleSeconds, output);
+          const jpeg = await readVideoSample(file, output, sampleSeconds, at => extractFrame(file, at, output));
           samples.push({ cutSeconds: cut, sampleSeconds, side });
           cells.push({
-            jpeg: await readFile(output),
+            jpeg,
             label: `cut ${cutIndex + 1} ${side === 'before' ? 'before' : 'after'} · ${formatTimeLabel(Math.round(sampleSeconds * 1000))}`,
           });
         } catch {
@@ -190,7 +193,7 @@ async function buildCutEvidence(
       }
     }
     if (!cells.length) return { samples };
-    const sheet = await tileContactSheet(cells, { cols: 2, cellWidth: 360 });
+    const sheet = await observationSheet(cells, { cols: 2, cellWidth: 360 });
     return { base64: sheet.toString('base64'), samples };
   } finally {
     await rm(work, { recursive: true, force: true }).catch(() => {});
@@ -260,7 +263,7 @@ export function exportQaPlugin(): Plugin {
             src: body.src,
             report,
             evidence: {
-              mediaType: evidence.base64 ? 'image/jpeg' : undefined,
+              mediaType: evidence.base64 ? frameMime(evidence.base64) : undefined,
               base64: evidence.base64,
               samples: evidence.samples,
             },

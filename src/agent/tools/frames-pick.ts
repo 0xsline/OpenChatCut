@@ -8,7 +8,7 @@ export const MAX_FRAMES = 8;
 export function evenMidpoints(total: number, count: number): number[] {
   const n = Math.max(1, Math.min(MAX_FRAMES, Math.round(count)));
   const t = Math.max(1, total);
-  return Array.from({ length: n }, (_, i) => Math.round(((i + 0.5) / n) * t));
+  return Array.from({ length: n }, (_, i) => Math.min(Math.ceil(t) - 1, Math.round(((i + 0.5) / n) * t)));
 }
 
 /** Resolve which frames to render: sourceTimesMs → frames → seconds → range midpoints → full midpoints. */

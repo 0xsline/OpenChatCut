@@ -10,6 +10,7 @@
 //
 // Every failure degrades to the existing strip-to-text behavior — a broken
 // vision call never blocks the agent.
+import { frameMime } from '../../shared/observation-grid.ts';
 import { generateText } from 'ai';
 import type { ModelMessage, UserContent } from 'ai';
 import { getLanguageModel } from './client';
@@ -195,7 +196,7 @@ export async function maybeDescribeFramesResult(
   const description = await describeImageWithVision(
     vision,
     images.slice(0, 8).flatMap(item => typeof item?.base64 === 'string'
-      ? [{ base64: item.base64, mediaType: 'image/jpeg' }] : []),
+      ? [{ base64: item.base64, mediaType: frameMime(item.base64) }] : []),
     purpose,
     signal,
   ).catch(() => null);

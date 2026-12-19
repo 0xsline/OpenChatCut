@@ -1,3 +1,4 @@
+import { frameMime } from '../../shared/observation-grid.ts';
 import { canReadMedia, mediaInstructions, mediaTool } from './media.ts';
 import { mediaReply, mediaTarget, openMediaRead } from '../listening/media-delivery.ts';
 import { registerCodexTools, type ToolRegistration } from './tool-discovery.ts';
@@ -136,7 +137,7 @@ function dynamicToolResult(body: CodexToolResultRequest) {
       contentItems: [
         ...shaped.__images.map((image) => ({
           type: 'inputImage',
-          imageUrl: `data:image/jpeg;base64,${image.base64}`,
+          imageUrl: `data:${frameMime(image.base64)};base64,${image.base64}`,
         })),
         { type: 'inputText', text: note },
       ],

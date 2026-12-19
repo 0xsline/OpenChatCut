@@ -1,3 +1,4 @@
+import { frameMime } from '../../../shared/observation-grid.ts';
 import type { ModelMessage } from 'ai';
 import type {
   CodexAgentToolSpec,
@@ -197,7 +198,7 @@ async function describeToolImages(execution: CodexToolExecution): Promise<CodexT
   if (!vision) return withoutToolImages(execution);
   const description = await describeImageWithVision(
     vision,
-    { base64: first.base64, mediaType: 'image/jpeg' },
+    { base64: first.base64, mediaType: frameMime(first.base64) },
     'timeline-frames',
   ).catch(() => null);
   if (!description) return withoutToolImages(execution);

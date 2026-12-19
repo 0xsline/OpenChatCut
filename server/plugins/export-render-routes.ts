@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import type { ViteDevServer } from 'vite';
 import { exportFailureFrom } from '../../src/export/exportFailure.ts';
 import { sanitizeFileName } from '../file-name.ts';
-import { formatFrameLabel, tileContactSheet } from '../frame-grid.ts';
+import { formatFrameLabel } from '../frame-grid.ts';
+import { observationSheet } from '../observation-grid.ts';
 import { uploadDir } from '../media-dir.ts';
 import type { ExportPlan } from './export-plan.ts';
 import { acceptExportSubmission } from './export-submission.ts';
@@ -91,7 +92,7 @@ export function registerRenderStillRoute(server: ViteDevServer): void {
       let gridBase64: string | undefined;
       if (wantGrid) {
         try {
-          const sheet = await tileContactSheet(
+          const sheet = await observationSheet(
             rendered.map((renderedFrame) => ({
               jpeg: Buffer.from(renderedFrame.base64, 'base64'),
               label: formatFrameLabel(renderedFrame.frame, fps),
