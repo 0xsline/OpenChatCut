@@ -1,0 +1,8 @@
+.cc-network-import,.cc-network-import form { display:grid; gap:10px; font-size:12px; }
+.cc-network-import { padding:16px; }
+.cc-network-import form { border-top:1px solid var(--cc-border); padding-top:14px; }
+.cc-network-import p { margin:0; line-height:1.5; color:var(--cc-text-muted); }
+.cc-network-import [role=alert] { color:var(--cc-danger); }
+.cc-network-import input { background:var(--cc-inset); color:var(--cc-text); border:1px solid var(--cc-border); border-radius:4px; padding:8px; }
+.cc-network-import button { padding:6px 12px; margin-right:8px; justify-self:start; }
+.cc-network-import button:disabled { opacity:.55; }

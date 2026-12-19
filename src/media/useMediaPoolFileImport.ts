@@ -11,6 +11,7 @@ import {
   type DirectoryScanResult,
 } from './directoryDrop';
 import { mediaImportErrorMessage } from './mediaImportConflict';
+import { copyMountedMedia } from './cloudMedia';
 import { importMediaBatch } from './mediaPoolImport';
 
 interface ImportLifecycle {
@@ -43,8 +44,8 @@ interface MediaPoolFileImportState {
   cancelImport: () => void;
   setBusy: (busy: boolean) => void;
   canPickDirectory: boolean;
-  pickFiles: (files: FileList | readonly File[] | null, folderId?: string) => Promise<boolean>;
-  pickDirectory: (folderId?: string) => Promise<void>;
+  pickFiles: (files: FileList | readonly File[] | null, folderId?: string, copy?: boolean) => Promise<boolean>;
+  pickDirectory: (folderId?: string, copy?: boolean) => Promise<void>;
   handleDrop: (transfer: DataTransfer, folderId?: string) => Promise<void>;
 }
 
@@ -75,6 +76,7 @@ type ImportFiles = (
   folderId?: string,
   targetFolderIds?: readonly (string | undefined)[],
   signal?: AbortSignal,
+  copy?: boolean,
 ) => Promise<boolean>;
 
 export function materializeDirectoryFolders(
@@ -99,10 +101,10 @@ export function materializeDirectoryFolders(
 
 function useDirectoryFileActions(
   importFiles: ImportFiles,
-  runScan: (scan: (options: DirectoryScanOptions) => Promise<DirectoryScanResult>, folderId?: string) => Promise<void>,
+  runScan: (scan: (options: DirectoryScanOptions) => Promise<DirectoryScanResult>, folderId?: string, copy?: boolean) => Promise<void>,
 ): Pick<MediaPoolFileImportState, 'pickDirectory' | 'handleDrop'> {
-  const pickDirectory = useCallback(async (folderId?: string) => {
-    await runScan(pickMediaFolder, folderId);
+  const pickDirectory = useCallback(async (folderId?: string, copy?: boolean) => {
+    await runScan(pickMediaFolder, folderId, copy);
   }, [runScan]);
   const handleDrop = useCallback(async (transfer: DataTransfer, folderId?: string) => {
     if (!hasDirectoryEntries(transfer)) {
@@ -124,7 +126,7 @@ export function useMediaPoolFileImport(options: UseMediaPoolFileImportOptions): 
   useEffect(() => () => { operation.current?.abort(); }, []);
   const [busy, setBusy] = useState(false);
   const [uploadRatio, setUploadRatio] = useState<number | null>(null);
-  const importFiles = useCallback<ImportFiles>(async (files, folderId, targetFolderIds, scanSignal) => {
+  const importFiles = useCallback<ImportFiles>(async (files, folderId, targetFolderIds, scanSignal, copy) => {
     if (!files?.length) return true;
     if (operation.current && !scanSignal) return false;
     const controller = scanSignal ? null : new AbortController();
@@ -135,7 +137,11 @@ export function useMediaPoolFileImport(options: UseMediaPoolFileImportOptions): 
     setUploadRatio(0);
     try {
       const completionErrors = await importMediaBatch({
-        files: Array.from(files), signal, targetFolderId: folderId, targetFolderIds, onImport, onMoveAssets,
+        files: Array.from(files), signal, targetFolderId: folderId, targetFolderIds, onMoveAssets,
+        onImport: copy ? async (file, progress, lifecycle) => {
+          const local = await copyMountedMedia(file, signal);
+          return onImport(local, progress, lifecycle);
+        } : onImport,
         onNormalization: setNormalizationStatus,
         onProgress: (ratio) => setUploadRatio((current) => Math.max(current ?? 0, ratio)),
       });
@@ -153,10 +159,10 @@ export function useMediaPoolFileImport(options: UseMediaPoolFileImportOptions): 
       if (inputRef.current) inputRef.current.value = '';
     }
   }, [onImport, onMoveAssets, setError, t]);
-  const pickFiles = useCallback<PickFiles>((files, folderId) => (
-    importFiles(files, folderId)
+  const pickFiles = useCallback<PickFiles>((files, folderId, copy) => (
+    importFiles(files, folderId, undefined, undefined, copy)
   ), [importFiles]);
-  const runScan = useCallback(async (scan: (options: DirectoryScanOptions) => Promise<DirectoryScanResult>, folderId?: string) => {
+  const runScan = useCallback(async (scan: (options: DirectoryScanOptions) => Promise<DirectoryScanResult>, folderId?: string, copy?: boolean) => {
     if (operation.current) return;
     const controller = new AbortController();
     operation.current = controller;
@@ -170,7 +176,7 @@ export function useMediaPoolFileImport(options: UseMediaPoolFileImportOptions): 
       if (!result.files.length) { setError(t('文件夹中没有文件。')); return; }
       const targets = materializeDirectoryFolders(result, folderId, onCreateFolder);
       const notice = directoryNotice(result, t);
-      if (await importFiles(result.files, folderId, targets, controller.signal) && notice) setError(notice);
+      if (await importFiles(result.files, folderId, targets, controller.signal, copy) && notice) setError(notice);
     } catch (reason) {
       if (isPickerCancellation(reason)) setError(t('已取消文件夹扫描，未导入任何文件。'));
       else setError(directoryImportErrorMessage(reason, t));
