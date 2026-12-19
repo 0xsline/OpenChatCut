@@ -86,10 +86,23 @@ export async function mount(container: HTMLElement, token: string): Promise<() =
   initSkins();
   loadProjectFonts();
   const restoreFetch = installApiBridge(token);
-  const { default: App } = await import('./App');
-  const { setBaoStudioToken } = await import('./baoStudioSession');
-  setBaoStudioToken(token);
-  await ensureLocaleDict(getLocale()).catch(() => undefined);
+  // Start the locale download alongside the app chunks: serial loading made
+  // opening the embedded editor wait for both network waterfalls in turn.
+  const localeReady = ensureLocaleDict(getLocale()).catch(() => undefined);
+  try {
+    const embeddedRoute = window.localStorage.getItem('cc.embedRoute') ?? '';
+    if (embeddedRoute.startsWith('#/editor/') || window.localStorage.getItem('cc.lastProjectId')) {
+      // Resume the last editor in parallel with the app shell and locale.
+      void import('./Editor').catch(() => undefined);
+    }
+  } catch { /* Stored editor navigation is optional. */ }
+  const [appModule, sessionModule] = await Promise.all([
+    import('./App'),
+    import('./baoStudioSession'),
+    localeReady,
+  ]);
+  const App = appModule.default;
+  sessionModule.setBaoStudioToken(token);
   void hydratePlugins().catch(() => undefined);
   const root = createRoot(container);
   root.render(<StrictMode><App /></StrictMode>);
