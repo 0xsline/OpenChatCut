@@ -136,9 +136,9 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   const ingredientVideoReferencePaths = ingredients.filter((i) => i.kind === 'video' && i.asset).map((i) => i.asset!.src);
   const ingredientAudioReferencePaths = ingredients.filter((i) => i.kind === 'voice' && i.asset).map((i) => i.asset!.src);
   const hasBackgroundIngredient = ingredients.some((i) => i.kind === 'background' && i.asset);
-  const ingredientMode = hasBackgroundIngredient && ingredientModel?.supportsBackground
-    ? (ingredientModel.modes.find((item) => item.value.includes('K') && item.value.includes('I'))?.value ?? ingredientModel.modes.find((item) => item.value.includes('K'))?.value ?? 'KI')
-    : (ingredientModel?.modes.find((item) => item.value.includes('I'))?.value ?? (ingredientModel?.multipleReferences ? 'I' : ''));
+  const ingredientMode = hasBackgroundIngredient && ingredientModel?.supportsBackground ? (ingredientModel.modes.find((item) => item.value.includes("K") && item.value.includes("I"))?.value ?? "") : (ingredientModel?.modes.find((item) => item.value.includes("I") && !item.value.includes("K"))?.value ?? ingredientModel?.modes.find((item) => item.value !== "")?.value ?? "");
+  const ingredientModeLabel = ingredientModel?.modes.find((item) => item.value === ingredientMode)?.label ?? "Image references";
+  const hasDedicatedBackgroundMode = ingredientModel?.modes.some((item) => item.value.includes("K") || /background|landscape/i.test(item.label)) ?? false;
   const ingredientReferenceTotal = ingredientReferencePaths.length + ingredientVideoReferencePaths.length + ingredientAudioReferencePaths.length;
   const ingredientQuoteRequestKey = JSON.stringify({ quantity: framesQuantity, modelType: ingredientModel?.modelType ?? ingredientModelType, resolution: ingredientResolution, videoLength: ingredientVideoLength, refs: ingredientReferencePaths, videoRefs: ingredientVideoReferencePaths, audioRefs: ingredientAudioReferencePaths, mode: ingredientMode });
   const hasCurrentIngredientQuote = ingredientQuote?.requestKey === ingredientQuoteRequestKey;
@@ -795,9 +795,8 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
           {mode === 'ingredients' && (
             <div style={{ marginBottom: 16, padding: 14, border: '1px solid ' + theme.border, borderRadius: 8, background: theme.panelAlt }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-                {ingredientModel?.supportsBackground && <button data-testid="qa-ingredient-add-background" onClick={() => handleIngredientPick('background')}>{t('＋ Bối cảnh')}</button>}
-                {ingredientModel?.supportsReference && <button data-testid="qa-ingredient-add-character" onClick={() => handleIngredientPick('character')}>{t('＋ Ảnh nhân vật')}</button>}
-                {ingredientModel?.supportsReference && <button data-testid="qa-ingredient-add-image" onClick={() => handleIngredientPick('image')}>{t('＋ Ảnh tham chiếu')}</button>}
+                {ingredientModel?.supportsBackground && hasDedicatedBackgroundMode && <button data-testid="qa-ingredient-add-background" onClick={() => handleIngredientPick( background)}>{t(Bối cảnh)}</button>}
+                {ingredientModel?.supportsReference && <button data-testid="qa-ingredient-add-image" onClick={() => handleIngredientPick(image)}>{ingredientModeLabel}</button>}
                 {ingredientModel?.supportsAudioReference && <button data-testid="qa-ingredient-add-voice" onClick={() => handleIngredientPick('voice')}>{t('＋ Âm thanh tham chiếu')}</button>}
                 {ingredientModel?.supportsVideoReference && <button data-testid="qa-ingredient-add-video" onClick={() => handleIngredientPick('video')}>{t('＋ Video tham chiếu')}</button>}
               </div>
