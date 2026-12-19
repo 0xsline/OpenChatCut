@@ -1,3 +1,4 @@
+import { Icon } from '../components/icons';
 import { useState } from 'react';
 import { canQuote, makeBrief, scenarioValues, selectBundle, type Product, type Selection } from './catalog';
 import { useProductCopy } from './copy';
@@ -54,7 +55,7 @@ export function ProductPicker({ cfg, mode, setIds, setPrice, persist, fail, impo
     <div className="pl-row">{item.bundles.map(g => <span className="pl-set" key={g.name}>
       <button type="button" onClick={() => setIds(selectBundle({ product: item, ids: g.ids }))}>{g.name}</button>
       <button type="button" aria-label={l.deleteBundle + ' ' + g.name}
-        onClick={() => persist({ ...item, bundles: item.bundles.filter(group => group !== g) })}>×</button>
+        onClick={() => persist({ ...item, bundles: item.bundles.filter(group => group !== g) })}><Icon name="x" size={14} /></button>
     </span>)}</div>
     <div className="pl-row"><input placeholder={l.bundleName} aria-label={l.bundleName} value={name}
       maxLength={36} onChange={e => setName(e.target.value)} />

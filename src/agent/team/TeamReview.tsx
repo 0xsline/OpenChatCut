@@ -1,3 +1,5 @@
+import { Icon } from '../../components/icons';
+import { WorkflowDialog } from '../../components/WorkflowDialog';
 import { useT } from '../../i18n/locale';
 import { useEffect, useRef, useState } from 'react';
 import { duties, roleClips, runTeam, teamLimit, type Ask, type Role, type Review, type TeamTimeline } from './review';
@@ -147,16 +149,14 @@ export function TeamReview({ busy, draft, capture, model }: Props) {
   }
   const canStart = enabled.length > 0 && !!brief.trim() && !!snapshot && snapshot.clips.length <= teamLimit;
   return <>
-    <button className="cc-team-open" type="button" disabled={busy} title={labels.title}
+    <button className="cc-team-open cc-tip cc-tip-r" type="button" disabled={busy} aria-label={labels.button} data-tip={labels.title}
       onClick={() => { setBrief(draft.slice(0, 1200)); reset(false); dialog.current?.showModal(); }}>
-      {labels.button}
+      <Icon name="users" size={14} />
     </button>
-    <dialog className="cc-team-review" ref={dialog} aria-label={labels.title}
-      onClose={() => { stop(); setSnapshot(null); setResults({}); setBrief(''); }}
-      onKeyDown={e => e.stopPropagation()}>
-      <header><strong>{labels.title}</strong><button type="button" onClick={() => dialog.current?.close()}>{labels.close}</button></header>
+    <WorkflowDialog ref={dialog} className="cc-team-review" title={labels.title}
+      hint={labels.notice} closeLabel={labels.close} dismiss={() => dialog.current?.close()}
+      onClose={() => { stop(); setSnapshot(null); setResults({}); setBrief(''); }}>
       <section>
-        <p>{labels.notice}</p>
         <textarea maxLength={1200} aria-label={labels.brief} placeholder={labels.example}
           value={brief} disabled={running || !!all.length} onChange={e => setBrief(e.target.value)} />
         <div className="cc-team-controls">
@@ -194,21 +194,21 @@ export function TeamReview({ busy, draft, capture, model }: Props) {
             })}
           </div>;
         })}
-        {issue && <p role="alert">{labels[issue]}</p>}
-        {applied && <p role="status">{labels.applied}</p>}
       </section>
       <footer>
+        {issue && <p role="alert">{labels[issue]}</p>}
+        {applied && <p role="status">{labels.applied}</p>}
         {running ? <button type="button" onClick={() => batch.current?.abort()}>{labels.stop}</button> : <>
           <button type="button" onClick={() => reset(selected)}>{labels.refresh}</button>
-          {!all.length && <button type="button" className="cc-team-primary" disabled={!canStart || busy}
+          {!all.length && <button type="button" className="cc-team-primary primary" disabled={!canStart || busy}
             onClick={() => void submit(enabled)}>{labels.start} · {enabled.length}</button>}
           {!!keys.length && !applied && <>
             <button type="button" onClick={() => setChecked(new Set(checked.size === keys.length ? [] : keys))}>{checked.size === keys.length ? labels.clear : labels.all}</button>
-            <button type="button" className="cc-team-primary" disabled={busy || !checked.size || issue === 'stale' || issue === 'invalid'}
+            <button type="button" className="cc-team-primary primary" disabled={busy || !checked.size || issue === 'stale' || issue === 'invalid'}
               onClick={apply}>{labels.apply} · {checked.size}/{keys.length}</button>
           </>}
         </>}
       </footer>
-    </dialog>
+    </WorkflowDialog>
   </>;
 }

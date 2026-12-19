@@ -8,7 +8,7 @@
   line-height: 1.5;
 }
 .screen-panel p { margin: 0; }
-.screen-panel [role=alert] { color: var(--cc-danger, var(--destructive, #e66762)); }
+.screen-panel [role=alert] { color: var(--cc-danger); }
 .screen-panel .screen-frame {
   position: relative;
   width: fit-content;
@@ -36,33 +36,20 @@
   padding: 0;
   width: 22px;
   height: 22px;
-  border: 2px solid white;
+  border: 2px solid var(--cc-panel);
   border-radius: 50%;
-  background: #126986;
-  color: white;
+  background: var(--cc-accent);
+  color: var(--cc-on-accent);
   cursor: move;
   touch-action: none;
 }
-.screen-actions, .screen-panel label {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+.screen-frame .screen-point:focus-visible { outline: 2px solid var(--cc-text-strong); outline-offset: 2px; }
+.screen-panel .screen-file { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.screen-filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cc-text-muted); }
+.screen-file button {
+  border: 0.5px solid var(--cc-border); border-radius: 5px; padding: 6px 12px;
+  color: var(--cc-text); background: var(--cc-hover); font: inherit; cursor: pointer;
 }
-.screen-actions { justify-content: flex-end; }
-.screen-actions button, .screen-panel input::file-selector-button {
-  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
-  border-radius: 5px;
-  padding: 5px 10px;
-  color: inherit;
-  background: transparent;
-  cursor: pointer;
-}
-.screen-actions button:last-child {
-  background: var(--cc-accent, var(--primary));
-  color: var(--cc-accent-text, var(--primary-foreground, white));
-}
-.screen-actions button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
+.screen-actions { margin-left: auto; }
+.screen-file button:disabled { opacity: .5; cursor: default; }
+.screen-file button:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: 2px; }

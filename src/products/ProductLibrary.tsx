@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
+import { Icon } from '../components/icons';
+import { WorkflowDialog } from '../components/WorkflowDialog';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { getLocale } from '../i18n/locale';
 import { canQuote, cloneVariant, pointLines, newPoint, draftProduct, makeBrief, parseTransfer, scenarioValues, selectBundle,
   todayLocal, transfer, visibleProducts, type Product, type Seed, type Selection } from './catalog';
@@ -11,6 +14,7 @@ import './products.css';
 
 type Props = {
   mode?: ProductMode;
+  triggerStyle?: CSSProperties;
   disabled?: boolean;
   seed?: Seed;
   insert?: (args: { brief: string; fields: ReturnType<typeof scenarioValues>; photos: File[] }) => void | Promise<void>;
@@ -29,7 +33,9 @@ export function ProductLibrary(props: Props) {
   const l = useProductCopy();
   const [open, setOpen] = useState(false);
   return <>
-    <button type="button" className="pl-trigger" disabled={props.disabled} onClick={() => setOpen(true)}>{l.open}</button>
+    <button type="button" className="pl-trigger" style={props.triggerStyle} disabled={props.disabled} onClick={() => setOpen(true)}>
+      <Icon name="bookOpen" size={13} /> {l.open}
+    </button>
     {open && <LibraryDialog {...props} close={() => setOpen(false)} />}
   </>;
 }
@@ -71,7 +77,8 @@ function LibraryDialog({ mode = 'library', disabled, seed, insert, importPhotos,
     setConfirm(null);
     body.current?.scrollTo(0, 0);
   }
-  useEffect(() => {
+  // Close before React removes the dialog so the browser can restore its opener.
+  useLayoutEffect(() => {
     const root = dialog.current!;
     root.showModal();
     let live = true;
@@ -151,18 +158,15 @@ function LibraryDialog({ mode = 'library', disabled, seed, insert, importPhotos,
     start(item);
     setNote(l.newVariant);
   });
-  return <dialog ref={dialog} className="pl-dialog" aria-label={l.open}
-    onCancel={e => { e.preventDefault(); dismiss(); }} onKeyDown={e => e.stopPropagation()}
-    onPaste={e => e.stopPropagation()} onDrop={e => { e.stopPropagation(); e.preventDefault(); }}
-    onPointerDown={e => e.stopPropagation()}>
-    <header><strong>{l.open}</strong><small>{l.libraryOnly}</small><span className="pl-space" />
-      <button type="button" disabled={busy} onClick={dismiss} aria-label={l.close}>×</button></header>
+  return <WorkflowDialog ref={dialog} className="pl-dialog"
+    title={edit ? (items.some(row => row.id === edit.id) ? l.edit : l.new) : l.open}
+    hint={l.libraryOnly} closeLabel={l.close} dismiss={dismiss} busy={busy}>
     <fieldset disabled={busy || disabled} className="pl-main">
       {!edit && !confirm && <aside>
         <input aria-label={l.search} placeholder={l.search} type="search" value={search}
           onChange={e => { const text = e.target.value; setSearch(text); choose(visibleProducts({ items, search: text })[0]); }} />
         <div className="pl-row">
-          <button type="button" className="pl-primary" onClick={() => start(draftProduct())}>+ {l.new}</button>
+          <button type="button" className="pl-primary primary" onClick={() => start(draftProduct())}><Icon name="plus" size={13} />{l.new}</button>
           <button type="button" onClick={() => file.current?.click()}>{l.import}</button>
           <input ref={file} type="file" accept=".json,application/json" hidden
             onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) addFile(f); }} />
@@ -182,7 +186,7 @@ function LibraryDialog({ mode = 'library', disabled, seed, insert, importPhotos,
               <button type="button" onClick={() => start(current)}>{l.edit}</button>
               <button type="button" onClick={() => { start(cloneVariant(current)); setNote(l.newVariant); }}>{l.duplicate}</button>
               <button type="button" onClick={() => download(current)}>{l.export}</button>
-              <button type="button" className="pl-quiet" onClick={() => setConfirm('delete')}>{l.delete}</button>
+              <button type="button" className="pl-quiet pl-delete" onClick={() => setConfirm('delete')}>{l.delete}</button>
             </div>
             <ProductPicker key={current.id} cfg={cfg} mode={mode} setIds={setIds} setPrice={setPrice} persist={persist}
               fail={fail} importPhotos={importPhotos ? () => applyProduct('images') : undefined} />
@@ -195,16 +199,16 @@ function LibraryDialog({ mode = 'library', disabled, seed, insert, importPhotos,
         : <small role="status">{busy ? l.saving : note}</small>}
       <span className="pl-space" />
       {confirm ? <>
-        <button type="button" onClick={() => setConfirm(null)} disabled={busy}>{confirm === 'discard' ? l.back : l.cancel}</button>
-        <button type="button" onClick={accept} className="pl-danger" disabled={busy || disabled}>{confirm === 'discard' ? l.discardButton : l.confirm}</button>
+        <button type="button" key="back" autoFocus onClick={() => setConfirm(null)} disabled={busy}>{confirm === 'discard' ? l.back : l.cancel}</button>
+        <button type="button" onClick={accept} className="pl-danger danger" disabled={busy || disabled}>{confirm === 'discard' ? l.discardButton : l.confirm}</button>
       </> : edit ? <>
         <button type="button" disabled={busy} onClick={dismiss}>{l.cancel}</button>
-        <button type="button" className="pl-primary" disabled={busy || disabled} onClick={() => persist({ ...edit, points: edit.points.concat(pointLines(bulk).map(newPoint)) })}>{l.save}</button>
+        <button type="button" className="pl-primary primary" disabled={busy || disabled} onClick={() => persist({ ...edit, points: edit.points.concat(pointLines(bulk).map(newPoint)) })}>{l.save}</button>
       </> : current && <>
         <button type="button" disabled={busy || disabled} onClick={() => applyProduct('copy')}>{l.copy}</button>
-        {insert && <button type="button" className="pl-primary" disabled={busy || disabled || !!tooLong}
+        {insert && <button type="button" className="pl-primary primary" disabled={busy || disabled || !!tooLong}
           onClick={() => applyProduct('insert')}>{mode === 'scenario' ? l.scenario : l.chat}</button>}
       </>}
     </footer>
-  </dialog>;
+  </WorkflowDialog>;
 }

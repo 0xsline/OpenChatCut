@@ -1,0 +1,26 @@
+dialog.cc-workflow-dialog {
+  position:fixed; inset:0; margin:auto; padding:0; gap:0; overflow:hidden;
+  font:inherit; font-size:12px; line-height:1.5; letter-spacing:normal; text-align:left; white-space:normal;
+  border-radius:6px; box-shadow:0 6px 8px rgba(var(--cc-shadow-rgb),0.52); pointer-events:auto;
+}
+dialog.cc-workflow-dialog:not([open]) { display:none; }
+.cc-workflow-dialog::backdrop { background:rgba(var(--cc-shadow-rgb),0.6); }
+.cc-workflow-dialog * { box-sizing:border-box; }
+.cc-workflow-dialog header,.cc-workflow-dialog footer {
+  display:flex; flex:none; align-items:center; gap:8px; padding:13px 14px; border-bottom:0.5px solid var(--cc-border);
+}
+.cc-workflow-dialog header { justify-content:space-between; }
+.cc-workflow-dialog header div { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.cc-workflow-dialog header strong { font-size:15px; font-weight:600; color:var(--cc-text-strong); }
+.cc-workflow-dialog header span { color:var(--cc-text-dim); font-size:11px; }
+.cc-workflow-dialog footer { flex-wrap:wrap; justify-content:flex-end; padding:10px 14px; border-bottom:0; border-top:0.5px solid var(--cc-border); }
+.cc-workflow-dialog button { display:inline-flex; flex:none; align-items:center; justify-content:center; gap:5px; white-space:nowrap; font:inherit; line-height:1.4; }
+.cc-workflow-dialog header button { width:28px; height:28px; padding:0; }
+.cc-workflow-dialog button:disabled { opacity:0.5; cursor:default; }
+.cc-workflow-dialog button:hover:not(:disabled) { border-color:var(--cc-border-light); color:var(--cc-text-strong); }
+.cc-workflow-dialog button:is(.primary,.danger):hover:not(:disabled) { color:var(--cc-on-accent); filter:brightness(1.06); }
+.cc-workflow-dialog :is(input,textarea) { font:inherit; min-width:0; user-select:text; }
+.cc-workflow-dialog textarea { display:block; width:100%; resize:vertical; padding:8px; border:0.5px solid var(--cc-border); border-radius:5px; background:var(--cc-inset); color:var(--cc-text); }
+.cc-workflow-dialog input[type=checkbox] { appearance:auto; flex:none; width:14px; height:14px; padding:0; margin:0; accent-color:var(--cc-accent); }
+.cc-workflow-dialog :is(input,textarea,button):focus-visible { outline:2px solid var(--cc-accent); outline-offset:-2px; }
+.cc-workflow-dialog [role=alert] { color:var(--cc-danger); }

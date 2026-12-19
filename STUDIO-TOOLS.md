@@ -12,7 +12,7 @@ Run `npm run verify:new-features` to check selection, offer expiry, draft replac
 
 ## Review an edit plan
 
-Open **Team plan** in the Agent panel. Select Codex or a configured API model, enter a brief and choose the roles to run. Use **Selected clips only** to narrow the scope. Check individual changes, then apply. Undo restores the whole batch.
+Use the people icon in the Agent panel header to open **Team plan**. Select Codex or a configured API model, enter a brief and choose the roles to run. Use **Selected clips only** to narrow the scope. Check individual changes, then apply. Undo restores the whole batch.
 
 Try “Correct the title typo, use a 40 px font, set the music to −12 dB and shorten the title to 2 seconds.” Check the text, mix and duration but leave the font size unchecked. The inspector should show the original size. Shortening a clip preserves subsequent start times and can leave a gap.
 
@@ -41,6 +41,9 @@ A plan covers up to 80 clips. Each role can propose up to 12 changes. Cancel or 
 
 ## Verification
 
+- In the product library, enter a name and press Escape twice. The draft must survive. Click the backdrop, confirm discard and close the library. Focus must return to the opener. Inserting a brief should focus the chat draft instead.
+- In the Agent panel, open the plan with Enter. Tab past the last enabled control and Shift+Tab past the first. Focus should stay in the dialog without activating the editor’s Ask AI shortcut. Escape should return focus to the people icon. Check the same flow with Graphite and Latte skins.
+
 - The review coordinator and editor tests live in `src/agent/team`. Include malformed responses, disallowed edits, timeout, cancellation, selective approval, stale documents and single-step undo in regression runs.
 - Chrome with GPT‑6.3 Astra returned four role responses for a text and audio fixture. A five-second solid in the editor received separate opacity and scale proposals. Checking only opacity changed it to 60%, left scale at 100%, and one undo restored opacity to 100%. Cancelling two pending requests produced zero edits. Retrying only the pacing reviewer issued one request.
 - Synthetic audio with a 200 ms offset aligned at six frames at 30 fps. A ten-second soundtrack was fitted to 147 and 723 frames. The screen replacement test decoded an 18-frame, 1.5-second MP4 with audio and checked moving foreground, unchanged background and loss of tracking.
@@ -48,7 +51,7 @@ A plan covers up to 80 clips. Each role can propose up to 12 changes. Cancel or 
 
 ## 中文操作速查
 
-在 Agent 模式打开「协作方案」，按需选择文案、画面、混音和节奏。每个分工独立请求当前模型，最多两路并行。勾选要执行的建议，未选项保持原样，一次撤销可恢复。节奏分析仅在明确要求时提出片尾裁剪，不后移或前移其他片段。
+在 Agent 模式点击面板顶栏的双人图标，打开「协作方案」，按需选择文案、画面、混音和节奏。每个分工独立请求当前模型，最多两路并行。勾选要执行的建议，未选项保持原样，一次撤销可恢复。节奏分析仅在明确要求时提出片尾裁剪，不后移或前移其他片段。
 
 工程卡片下载含素材的 .ccproj，换电脑后用「导入工程」恢复。素材区的导入菜单提供「手机传素材」和「NAS、SMB 与云盘」。请先在操作系统挂载网络共享或同步云盘。多选机位后右键「仅按音频波形同步」，配乐右键「配乐适配至画面结尾」。在运动跟踪里选择「四角平面跟踪与屏幕替换」，按左上、右上、右下、左下标记后预览并应用。
 

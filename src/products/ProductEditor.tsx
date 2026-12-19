@@ -1,3 +1,4 @@
+import { Icon } from '../components/icons';
 import { useRef } from 'react';
 import { limits, newPoint, pointLines, updatePoint, type Product } from './catalog';
 import { addPictures } from './photos';
@@ -49,7 +50,7 @@ export function ProductEditor({ bulk, setBulk, value, change, busy, fail }: Prop
     <small>{l.photoHint}</small>
     <div className="pl-photos">{value.photos.map((photo, index) => <figure key={index}>
       <img src={photo.data} alt={photo.name} />
-      <button type="button" aria-label={l.removePhoto} onClick={() => patch({ photos: value.photos.filter((_, i) => i !== index) })}>×</button>
+      <button type="button" aria-label={l.removePhoto} onClick={() => patch({ photos: value.photos.filter((_, i) => i !== index) })}><Icon name="x" size={14} /></button>
     </figure>)}</div>
     <h3>{l.facts} · {value.points.length}/30</h3>
     <small>{l.proofHint}</small>
@@ -62,9 +63,9 @@ export function ProductEditor({ bulk, setBulk, value, change, busy, fail }: Prop
           <label className="pl-check"><input type="checkbox" checked={row.verified}
             onChange={e => update({ verified: e.target.checked })} />{l.verified}</label>
           <span className="pl-space" />
-          <button type="button" aria-label={l.up} disabled={!i} onClick={() => move({ from: i, to: i - 1 })}>↑</button>
-          <button type="button" aria-label={l.down} disabled={i === value.points.length - 1} onClick={() => move({ from: i, to: i + 1 })}>↓</button>
-          <button type="button" aria-label={l.removeFact} onClick={() => patch({ points: value.points.filter(p => p !== row) })}>×</button>
+          <button type="button" aria-label={l.up} disabled={!i} onClick={() => move({ from: i, to: i - 1 })}><Icon name="arrowUp" size={14} /></button>
+          <button type="button" aria-label={l.down} disabled={i === value.points.length - 1} onClick={() => move({ from: i, to: i + 1 })}><span style={{ display: 'flex', transform: 'rotate(180deg)' }}><Icon name="arrowUp" size={14} /></span></button>
+          <button type="button" aria-label={l.removeFact} onClick={() => patch({ points: value.points.filter(p => p !== row) })}><Icon name="x" size={14} /></button>
         </div>
         <div className="pl-grid">
           {(['text', 'benefit', 'proof'] as const).map(key => <label key={key} className={key === 'proof' ? 'pl-wide' : ''}>
@@ -74,7 +75,7 @@ export function ProductEditor({ bulk, setBulk, value, change, busy, fail }: Prop
         </div>
       </div>;
     })}
-    <button type="button" disabled={value.points.length >= 30} onClick={() => append([''])}>+ {l.add}</button>
+    <button type="button" disabled={value.points.length >= 30} onClick={() => append([''])}><Icon name="plus" size={13} />{l.add}</button>
     <div className="pl-bulk">
       <textarea aria-label={l.paste} placeholder={l.paste} rows={2} value={bulk} maxLength={4530}
         onChange={e => setBulk(e.target.value)} />
