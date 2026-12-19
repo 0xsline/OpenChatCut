@@ -86,20 +86,6 @@ OfoxAI 是统一的 AI API 平台，汇集文本、图像和视频模型，支�
 
 <br />
 
-<p align="center">
-  <a href="https://apixo.ai/zh?utm_source=github&utm_medium=sponsorship&utm_campaign=0xsline&utm_content=openchatcut_logo"><img src="assets/readme-pic/apixo-seedream-zh.svg" width="170" alt="APIXO AI" /></a>
-</p>
-
-**[APIXO AI](https://apixo.ai/zh?utm_source=github&utm_medium=sponsorship&utm_campaign=0xsline&utm_content=openchatcut_text_brand)：一站式 AI 图片与视频创作平台**
-
-从封面配图到视频素材，在 **APIXO AI** 一站生成。无需编程，打开网页即可创作；也可通过 API 接入应用与自动化工作流。
-
-**[Seedream 5.5](https://apixo.ai/zh/models/seedream-5-5?utm_source=github&utm_medium=sponsorship&utm_campaign=0xsline&utm_content=openchatcut_text_model) 文生图 API 限时官价七折，$0.014/张起**。优惠自动生效，无需优惠码。
-
-[探索 APIXO AI 模型与优惠 →](https://apixo.ai/zh/deals/black-friday?utm_source=github&utm_medium=sponsorship&utm_campaign=0xsline&utm_content=openchatcut_text_deals)
-
-<br />
-
 如果 OpenChatCut 对你有帮助，欢迎通过 Ko-fi 或爱发电支持项目持续开发。
 
 <p align="center">

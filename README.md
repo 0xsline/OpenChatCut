@@ -86,20 +86,6 @@ OfoxAI is a unified API platform for text, image, and video AI, with video model
 
 <br />
 
-<p align="center">
-  <a href="https://apixo.ai/?utm_source=github&utm_medium=sponsorship&utm_campaign=0xsline&utm_content=openchatcut_logo"><img src="assets/readme-pic/apixo-seedream-en.svg" width="170" alt="APIXO AI" /></a>
-</p>
-
-**[APIXO AI](https://apixo.ai/?utm_source=github&utm_medium=sponsorship&utm_campaign=0xsline&utm_content=openchatcut_text_brand): AI Image & Video Creation in One Place**
-
-Create cover images and video assets with **APIXO AI**. Work directly in your browser with no coding required, or connect your apps and automated workflows through the API.
-
-**[Seedream 5.5](https://apixo.ai/models/seedream-5-5?utm_source=github&utm_medium=sponsorship&utm_campaign=0xsline&utm_content=openchatcut_text_model) text-to-image API: from $0.014/image, 30% off the official starting price for a limited time.** The discount applies automatically; no promo code needed.
-
-[Explore APIXO AI Models & Deals →](https://apixo.ai/deals/black-friday?utm_source=github&utm_medium=sponsorship&utm_campaign=0xsline&utm_content=openchatcut_text_deals)
-
-<br />
-
 If OpenChatCut helps you, you can support its continued development on Ko-fi or Afdian.
 
 <p align="center">
