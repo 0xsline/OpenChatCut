@@ -73,6 +73,11 @@ function missingPacksSettingsRoute(result: unknown): string | undefined {
   return typeof route === 'string' ? route : undefined;
 }
 
+// Style instructions travel with the model request and stay out of the chat bubble.
+export function visibleUserText(text: string): string {
+  return text.split(/\n\n\[BAO_VIDEO_STYLE_SELECTION: [^\]\n]+\]/, 1)[0] ?? text;
+}
+
 export function ChatMessage({ msg, streaming, running = false, retry, onRetry, onWidgetSubmit, widgetSubmitted, onContinue, onOpenSettings }: ChatMessageProps) {
   const t = useT();
   const [copied, setCopied] = useState(false);
@@ -83,7 +88,7 @@ export function ChatMessage({ msg, streaming, running = false, retry, onRetry, o
   if (msg.role === 'user') {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', margin: '16px 0' }}>
-        <div style={{ maxWidth: '86%', background: theme.hover, color: theme.text, borderRadius: 6, padding: '9px 14px', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.5 }}>{msg.text}</div>
+        <div style={{ maxWidth: '86%', background: theme.hover, color: theme.text, borderRadius: 6, padding: '9px 14px', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.5 }}>{visibleUserText(msg.text)}</div>
         {retry && onRetry && (
           <button type="button" onClick={() => onRetry(retry)} title={t('重试请求')} disabled={running}
             style={{ marginTop: 5, border: 'none', background: 'transparent', color: theme.textDim, borderRadius: 6, padding: '3px 6px', fontSize: 12, cursor: running ? 'default' : 'pointer', opacity: running ? 0.4 : 1, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
