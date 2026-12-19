@@ -142,6 +142,7 @@ function commitSequence(
   const pendingText = takePendingStreamDeltaPatch(projectId, state.refs.runId.current);
   if (!patchStoredServerRun(projectId, { ...pendingText, cursor: sequence })) return 'failed';
   state.refs.cursor.current = sequence;
+  state.eventSession.markProgress();
   return 'committed';
 }
 
@@ -173,6 +174,7 @@ function commitTextDelta(
   const assistantText = state.refs.assistantText.current + delta;
   if (!commitStreamDelta(projectId, state, sequence, { assistantText })) return 'failed';
   state.refs.cursor.current = sequence;
+  state.eventSession.markProgress();
   state.appendStreamingText(delta);
   return 'committed';
 }
@@ -187,6 +189,7 @@ function commitThinkingDelta(
   const assistantThinking = state.refs.assistantThinking.current + delta;
   if (!commitStreamDelta(projectId, state, sequence, { assistantThinking })) return 'failed';
   state.refs.cursor.current = sequence;
+  state.eventSession.markProgress();
   state.appendStreamingThinking(delta);
   return 'committed';
 }
@@ -363,7 +366,11 @@ function useSubscribe(
       ));
       return;
     }
-    const epoch = current.eventSession.beginConnection();
+    const epoch = current.eventSession.beginConnection(runId, () => {
+      handlers.abandonStaleRecovery(runId, permanentServerRunRecoveryError(
+        'Lượt chạy không có tiến triển trong 3 phút. Hãy thử lại.',
+      ));
+    });
     void openSubscription(projectId, runId, capability, epoch, current, handlers)
       .catch((error: unknown) => {
         handleSubscriptionError(runId, epoch, error, current, handlers);
