@@ -51,7 +51,7 @@ await terminal.promise;
 await delay(0);
 assert(opened);
 assert.equal(requestedHeaders.get(SERVER_RUN_CAPABILITY_HEADER), capability);
-assert.equal(requestedHeaders.get('Last-Event-ID'), '7');
+assert.equal(requestedHeaders.get('Last-Event-ID'), null, 'the replay cursor is carried in the query to avoid a cross-origin preflight header');
 assert(!requestedUrl.includes(capability), 'the bearer capability never appears in the SSE URL');
 assert.match(requestedUrl, /projectId=project%20stream&after=7$/);
 assert.deepEqual(received, [

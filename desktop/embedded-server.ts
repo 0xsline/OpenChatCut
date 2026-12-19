@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 import type { ViteDevServer } from 'vite';
 import { serverPlugins } from '../server/plugins/index.ts';
 import { getKey, seedKeystore } from '../server/keystore.ts';
-import { trustedEditorRequest } from '../server/editor-auth.ts';
+import { configuredEditorOrigin, trustedEditorRequest } from '../server/editor-auth.ts';
 import { proxyMiddleware, type ProxyRoute } from '../server/proxy.ts';
 import { parseEnvText } from './env-file.ts';
 import { createMiniConnect, type MiniConnect } from './mini-connect.ts';
@@ -85,12 +85,13 @@ export async function startEmbeddedServer(distDir: string): Promise<EmbeddedServ
   // that exact public origin to fetch editor APIs and static ES module assets.
   app.use((req, res, next) => {
     const origin = req.headers.origin;
-    if (origin === 'https://ai.baobaooo.com/#tab=edit') {
+    const allowedEditorOrigin = configuredEditorOrigin();
+    if (typeof origin === 'string' && allowedEditorOrigin && origin === allowedEditorOrigin) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, x-bao-tenant-request, x-openchatcut-editor-bootstrap, Range');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, x-bao-tenant-request, x-openchatcut-editor-bootstrap, x-openchatcut-run-capability, Last-Event-ID, Range');
       res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
       if (req.method === 'OPTIONS') {
         res.statusCode = 204;

@@ -63,7 +63,6 @@ export class FetchServerRunEventStream extends EventTarget implements ServerRunE
         credentials: 'same-origin',
         headers: {
           Accept: 'text/event-stream',
-          'Last-Event-ID': String(this.initialCursor),
           [SERVER_RUN_CAPABILITY_HEADER]: this.capability,
         },
         signal: this.abort.signal,
