@@ -65,8 +65,8 @@ const selectedStyleMessages: ModelMessage[] = [{
   role: 'user',
   content: 'Tạo video 20 giây [BAO_VIDEO_STYLE_SELECTION: colored-pencil-atlas]',
 }];
-assert.equal(requiredSelectedStyleTool(selectedStyleMessages, 1), 'load_skill', 'load authoring contract before code');
-assert.equal(requiredSelectedStyleTool(selectedStyleMessages, 2), 'create_motion_graphic_from_code', 'then create a real scene asset');
+assert.equal(requiredSelectedStyleTool(selectedStyleMessages, 1), 'create_styled_video_scenes', 'selected style creates structured scenes');
+assert.equal(requiredSelectedStyleTool(selectedStyleMessages, 2), null, 'subsequent turns can render');
 assert.equal(requiredSelectedStyleTool(selectedStyleMessages, 3), null, 'remaining workflow continues with automatic tool choice');
 assert.equal(requiredSelectedStyleTool([{
   role: 'user',

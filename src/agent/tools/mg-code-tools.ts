@@ -17,6 +17,7 @@ export async function execMgCodeTool(
   args: Args,
   ctx: AgentContext,
 ): Promise<unknown> {
+  if (name === 'create_styled_video_scenes') return (await import('./styled-video-scenes')).createStyledVideoScenes(args, ctx);
   if (name !== 'create_motion_graphic_from_code') return { error: `unknown tool ${name}` };
 
   const code = String(args.code ?? '').trim();

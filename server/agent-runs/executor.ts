@@ -99,20 +99,27 @@ export function serverRunBackend(value: unknown): ModelBackend {
 export function requiredSelectedStyleTool(
   messages: readonly ModelMessage[],
   requestIndex: number,
-): 'load_skill' | 'create_motion_graphic_from_code' | null {
+): 'create_styled_video_scenes' | 'submit_render_job' | 'track_export' | null {
   const user = [...messages].reverse().find((message) => message.role === 'user');
   if (!user) return null;
   const content = user.content;
-  const text = typeof content === 'string'
-    ? content
-    : Array.isArray(content)
-      ? content.map((part) => part && typeof part === 'object' && 'text' in part
-        ? String(part.text ?? '')
-        : '').join(' ')
-      : '';
+  const text = typeof content === 'string' ? content : Array.isArray(content)
+    ? content.map((part) => part && typeof part === 'object' && 'text' in part ? String(part.text ?? '') : '').join(' ')
+    : '';
   if (!isSelectedStyleRenderRequest(text)) return null;
-  if (requestIndex === 1) return 'load_skill';
-  if (requestIndex === 2) return 'create_motion_graphic_from_code';
+  if (requestIndex === 1) return 'create_styled_video_scenes';
+  const lastTool = [...messages].reverse().find((message) => message.role === 'tool');
+  if (!lastTool || !Array.isArray(lastTool.content)) return null;
+  const part = [...lastTool.content].reverse().find((p) => p.type === 'tool-result');
+  if (!part || part.type !== 'tool-result') return null;
+  const output = part.output;
+  let value: unknown = 'value' in output ? output.value : null;
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value); } catch { return null; }
+  }
+  if (!value || typeof value !== 'object' || !('ok' in value) || value.ok !== true) return null;
+  if (part.toolName === 'create_styled_video_scenes') return 'submit_render_job';
+  if (part.toolName === 'submit_render_job') return 'track_export';
   return null;
 }
 

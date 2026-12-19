@@ -2,6 +2,30 @@ import type { AgentToolSchema } from '../../tool-schema';
 
 export const MG_CODE_TOOL_SCHEMAS: AgentToolSchema[] = [
   {
+    name: 'create_styled_video_scenes',
+    description: 'Create and place a complete sequence of illustrated scenes on an empty timeline using the selected 99 Style. Write short titles and captions in the user language. Choose an illustration per scene. After this call submit_render_job with format video and saveToMediaPool true, then track_export.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        styleId: { type: 'string', description: 'The exact selected style ID from BAO_VIDEO_STYLE_SELECTION.' },
+        scenes: {
+          type: 'array', minItems: 1, maxItems: 12,
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string', description: 'Short scene heading.' },
+              caption: { type: 'string', description: 'One short explanatory sentence.' },
+              illustration: { type: 'string', enum: ['globe','conversation','people','document','compass','heart'] },
+              seconds: { type: 'number', minimum: 1, maximum: 15 },
+            },
+            required: ['title','caption','illustration','seconds'],
+          },
+        },
+      },
+      required: ['styleId','scenes'],
+    },
+  },
+  {
     name: 'create_motion_graphic_from_code',
     description: [
       'Create a new Motion Graphic asset from inline React/JSX code.',
