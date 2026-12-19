@@ -22,7 +22,7 @@ const MAX_BPM = 180;
 const MIN_CONFIDENCE = 1.2;
 
 /** Iterate over in-place radix-2 FFT (internal use only, length must be a power of 2). */
-function fft(re: Float64Array, im: Float64Array): void {
+export function fft(re: Float64Array, im: Float64Array): void {
   const n = re.length;
   for (let i = 1, j = 0; i < n; i++) {
     let bit = n >> 1;

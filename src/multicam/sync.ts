@@ -7,7 +7,7 @@ import { findLag, prepareSignal, TARGET_RATE, type AlignResult } from './align';
 import { persistMulticamGroup, type SyncedAnglePlacement } from './groups';
 import { clockSyncPlacement } from './timecodeSync';
 
-const MIN_CONFIDENCE = 0.08; // below this we skip (silence / unrelated audio)
+const MIN_CONFIDENCE = 0.32; // below this we skip (silence / unrelated audio)
 const PLAYBACK_RATE_EPSILON = 1e-6;
 
 const effectivePlaybackRate = (item: TimelineItem): number => {
@@ -103,6 +103,7 @@ export async function runMulticamSync(args: {
   referenceItemId?: string;
   groupId?: string;
   masterItemId?: string;
+  waveformOnly?: boolean;
   makeId?: () => string;
 }): Promise<MulticamSyncResult> {
   const { state } = args;
@@ -142,6 +143,12 @@ export async function runMulticamSync(args: {
   }
 
   const refItem = eligible.find((x) => x.id === refId)!;
+  if (eligible.some(item => state.tracks?.[item.track]?.locked)) {
+    return {
+      status: 'failed', changed: false, referenceItemId: refId, syncedItemIds: [],
+      skippedItemIds: ids, offsets: [], message: 'Unlock the selected tracks before syncing.',
+    };
+  }
   const fps = state.fps || 30;
   const followers = eligible.filter((x) => x.id !== refId);
   const referenceRate = effectivePlaybackRate(refItem);
@@ -181,7 +188,7 @@ export async function runMulticamSync(args: {
   const audioFollowers: TimelineItem[] = [];
 
   for (const follower of followers) {
-    const clock = clockSyncPlacement(refItem, follower, state.assets, fps);
+    const clock = args.waveformOnly ? undefined : clockSyncPlacement(refItem, follower, state.assets, fps);
     if (!clock) {
       audioFollowers.push(follower);
       continue;
@@ -243,7 +250,7 @@ export async function runMulticamSync(args: {
         }
         placements.push({
           itemId: follower.id,
-          startFrame: Math.max(0, multicamPlacementFrame(refItem, offsetFrames)),
+          startFrame: multicamPlacementFrame(refItem, offsetFrames),
           offsetFrames,
           confidence: align.confidence,
           method: 'audio',
@@ -262,6 +269,31 @@ export async function runMulticamSync(args: {
       skippedItemIds,
       offsets,
       message: 'Could not align any follower clips (missing clock metadata, low confidence, or decode failed).',
+    };
+  }
+
+  // Preserve every source frame if a delayed follower must start before zero.
+  // Move the selected group as a unit instead of clamping just one camera.
+  const lift = -Math.min(0, ...placements.map(p => p.startFrame));
+  if (lift) {
+    for (const placement of placements) placement.startFrame += lift;
+    placements.push({
+      itemId: refId, startFrame: refItem.startFrame + lift, offsetFrames: 0,
+      method: 'audio', confidence: 1, micRole: 'reference',
+      evidence: { method: 'audio', confidence: 1, offsetFrames: 0 },
+    });
+  }
+  const starts = new Map(placements.map(p => [p.itemId, p.startFrame]));
+  for (const moved of eligible) {
+    const start = starts.get(moved.id);
+    if (start == null || start === moved.startFrame) continue;
+    if (state.items.some(other => {
+      const at = starts.get(other.id) ?? other.startFrame;
+      return other.id !== moved.id && other.track === moved.track
+        && at < start + moved.durationInFrames && start < at + other.durationInFrames;
+    })) return {
+      status: 'failed', changed: false, referenceItemId: refId, syncedItemIds: [],
+      skippedItemIds: ids, offsets, message: 'Sync would overlap clips. Place each camera on a separate free track.',
     };
   }
 
@@ -301,7 +333,7 @@ export async function runMulticamSync(args: {
     offsets,
     groupId: persisted.group.id,
     message: status === 'partial'
-      ? `Multicam group saved; aligned ${placements.length} angle(s), skipped ${skippedItemIds.length}.`
+      ? `Multicam group saved; aligned ${placements.length - (lift ? 1 : 0)} angle(s), skipped ${skippedItemIds.length}.`
       : status === 'already_synced'
         ? `Multicam group saved; ${placements.length + 1} angles were already aligned.`
         : `Multicam group saved and aligned ${syncedItemIds.length} angle${syncedItemIds.length === 1 ? '' : 's'}.`,
