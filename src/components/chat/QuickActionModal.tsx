@@ -30,7 +30,7 @@ interface IngredientModelSchema extends FrameModelSchema {
   modes: Array<{ label: string; value: string }>; audioModes: Array<{ label: string; value: string }>; videoModes: Array<{ label: string; value: string }>;
 }
 interface WanVideoConfig { frameModels: FrameModelSchema[]; ingredientModels: IngredientModelSchema[]; pricing?: {version?: string; models?: Array<{modality:string; rates:Array<{family:string;resolution:string;unit:string;price_usd:number}>}>} }
-const WAN_CONFIG_KEY = 'bao.quickaction.video-model-config:v1';
+const WAN_CONFIG_KEY = 'bao.quickaction.video-model-config:v2';
 function readWanConfigCache(): WanVideoConfig | null {
   try {
     const raw = JSON.parse(localStorage.getItem(WAN_CONFIG_KEY) || 'null');
@@ -86,7 +86,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   const [framesResolution, setFramesResolution] = useState<string>('1280x704');
   const [ingredientModelType, setIngredientModelType] = useState('');
   const [ingredientResolution, setIngredientResolution] = useState<string>('1280x704');
-  const [ingredientDuration, setIngredientDuration] = useState<number>(8);
+  const [ingredientDuration, setIngredientDuration] = useState<number>(6);
   const [framesDuration, setFramesDuration] = useState<number>(8);
   const [framesQuote, setFramesQuote] = useState<{ priceUsd: number; pricingVersion?: string; requestKey: string } | null>(null);
   const [isQuoting, setIsQuoting] = useState(false);
