@@ -97,13 +97,30 @@ async function connect(name: string): Promise<Client> {
 }
 
 try {
+  // Calling target_project before tools/list must also suppress spurious list_changed.
+  const eagerTransport = new StreamableHTTPClientTransport(mcpUrl);
+  const eagerTargetClient = new Client({ name: 'offline-target-before-list', version: '1.0.0' });
+  await eagerTargetClient.connect(eagerTransport);
+  let eagerChanges = 0;
+  eagerTargetClient.setNotificationHandler(ToolListChangedNotificationSchema, () => { eagerChanges++; });
+  const eagerTarget = await eagerTargetClient.callTool({ name: 'target_project', arguments: { projectId } });
+  assert.notEqual(eagerTarget.isError, true);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(eagerChanges, 0, 'target_project before listTools must not emit list_changed when unchanged');
+  await eagerTransport.terminateSession();
+  await eagerTargetClient.close();
+
   const client = await connect('offline-flow');
   let catalogChanges = 0;
   client.setNotificationHandler(ToolListChangedNotificationSchema, () => { catalogChanges++; });
-  const initialTools = new Set((await client.listTools()).tools.map((tool) => tool.name));
+  const initialList = (await client.listTools()).tools;
+  const initialTools = new Set(initialList.map((tool) => tool.name));
   assert.equal(initialTools.has('target_project'), true);
   assert.equal(initialTools.has('set_aspect_ratio'), true);
   assert.equal(initialTools.has('submit_render_job'), false);
+  const localTextTool = initialList.find((tool) => tool.name === 'read_local_text_file');
+  assert(localTextTool, 'read_local_text_file is exposed in offline tools');
+  assert.equal('anyOf' in localTextTool.inputSchema, false, 'read_local_text_file omits top-level anyOf in MCP');
 
   const target = await client.callTool({ name: 'target_project', arguments: { projectId } });
   assert.notEqual(target.isError, true);

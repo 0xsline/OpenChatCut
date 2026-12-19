@@ -29,6 +29,8 @@ import {
   type ConnectedClient,
 } from './mcp-session-verifier.ts';
 import { setMcpTaskRuntimeForTest } from './mcp-tasks.ts';
+import { setMcpSseKeepAliveMsForTest } from './mcp-keepalive.ts';
+import { UPLOAD_TOOL_SCHEMAS } from '../../src/agent/tools/schemas/upload-tools.ts';
 
 
 async function listen(server: Server): Promise<number> {
@@ -645,6 +647,81 @@ try {
     'prune-before-touch evicts instead of reviving the expired session',
   );
 
+  // Idle GET SSE stream emits periodic keepalive comments and cleans up on abort.
+  setMcpSseKeepAliveMsForTest(25);
+  const keepAliveInit = await fetch(mcpUrl, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json, text/event-stream',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-03-26',
+        capabilities: {},
+        clientInfo: { name: 'openchatcut-keepalive-probe', version: '1.0.0' },
+      },
+    }),
+  });
+  assert.equal(keepAliveInit.status, 200);
+  const keepAliveSessionId = keepAliveInit.headers.get('mcp-session-id');
+  assert(keepAliveSessionId);
+  await keepAliveInit.text();
+  const sseAbort = new AbortController();
+  const sseResponse = await fetch(mcpUrl, {
+    method: 'GET',
+    headers: {
+      Accept: 'text/event-stream',
+      'mcp-session-id': keepAliveSessionId,
+    },
+    signal: sseAbort.signal,
+  });
+  assert.equal(sseResponse.status, 200);
+  const sseReader = sseResponse.body!.getReader();
+  let sseBuffer = '';
+  const sseDeadline = Date.now() + 2_000;
+  while (Date.now() < sseDeadline) {
+    const chunk = await Promise.race([
+      sseReader.read(),
+      new Promise<{ done: true; value: undefined }>((resolve) => setTimeout(() => resolve({ done: true, value: undefined }), 500)),
+    ]);
+    if (chunk.value) sseBuffer += Buffer.from(chunk.value).toString('utf8');
+    if (sseBuffer.split(': keepalive\n\n').length - 1 >= 2) break;
+  }
+  sseAbort.abort();
+  await sseReader.cancel().catch(() => undefined);
+  assert.ok(
+    sseBuffer.split(': keepalive\n\n').length - 1 >= 2,
+    `expected at least 2 SSE keepalive frames, got ${JSON.stringify(sseBuffer)}`,
+  );
+  await rawSessionRequest(mcpUrl, keepAliveSessionId, 'DELETE');
+  setMcpSseKeepAliveMsForTest(null);
+
+  // target_project without a prior tools/list must not emit list_changed when catalog is unchanged,
+  // and finalize_uploaded_asset must expose no top-level allOf/anyOf in MCP inputSchema.
+  const finalizeToolDef = UPLOAD_TOOL_SCHEMAS.find((tool) => tool.name === 'finalize_uploaded_asset')!;
+  await unregisterEditor(projectB, editorB);
+  await registerEditor(projectA, editorA, revisionA, [...editorTools, finalizeToolDef]);
+  const claudeCodeClient = await connectClient(mcpUrl, 'openchatcut-claude-no-churn', {
+    'x-openchatcut-tool-exposure': 'claude-code',
+  });
+  clients.push(claudeCodeClient);
+  let targetListChangedCount = 0;
+  claudeCodeClient.client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
+    targetListChangedCount += 1;
+  });
+  await claudeCodeClient.client.callTool({ name: 'target_project', arguments: { projectId: projectA } });
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(targetListChangedCount, 0, 'target_project must not emit list_changed when exposed tools did not change');
+  const claudeTools = (await claudeCodeClient.client.listTools()).tools;
+  const mcpFinalize = claudeTools.find((tool) => tool.name === 'finalize_uploaded_asset');
+  assert(mcpFinalize, 'finalize_uploaded_asset is exposed over MCP');
+  assert.equal('allOf' in mcpFinalize.inputSchema, false, 'MCP finalize_uploaded_asset inputSchema omits top-level allOf');
+  assert.equal('anyOf' in mcpFinalize.inputSchema, false, 'MCP finalize_uploaded_asset inputSchema omits top-level anyOf');
+
   await Promise.all(clients.splice(0).map(closeClient));
   await resetMcpSessionsForTest();
   const cappedClients: ConnectedClient[] = [];
@@ -694,9 +771,11 @@ try {
     'an evicted session cannot be reused',
   );
 } finally {
+  setMcpSseKeepAliveMsForTest(null);
   await Promise.all(clients.map(closeClient));
   await resetMcpSessionsForTest();
   resetExternalAgentBrokerForTest();
+  server.closeAllConnections?.();
   await new Promise<void>((resolve) => server.close(() => resolve()));
 }
 
