@@ -1,0 +1,64 @@
+.pl-dialog,.pl-trigger{--pl-bg:var(--cc-panel);--pl-fg:var(--cc-text);--pl-sub:var(--cc-text-dim);--pl-alert:var(--cc-danger)}
+.pl-dialog{position:fixed;inset:0;margin:auto;padding:0;width:min(890px,96vw);height:min(720px,90dvh);border:1px solid color-mix(in srgb,var(--pl-fg) 17%,transparent);border-radius:12px;background:var(--pl-bg);color:var(--pl-fg);font:inherit;font-size:13px;line-height:1.5;letter-spacing:normal;text-align:left;white-space:normal;overflow:hidden;pointer-events:auto;--pl-line:color-mix(in srgb,var(--pl-fg) 14%,transparent);--pl-shade:color-mix(in srgb,var(--pl-fg) 6%,transparent)}
+.pl-dialog[open]{display:flex;flex-direction:column}
+.pl-dialog::backdrop{background:rgb(0 0 0 / 50%)}
+.pl-dialog *{box-sizing:border-box}
+.pl-dialog header,.pl-dialog footer,.pl-dialog .pl-row,.pl-dialog .pl-bulk,.pl-dialog .pl-photos{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.pl-dialog header,.pl-dialog footer{flex:none;gap:10px;padding:12px 18px;border-bottom:1px solid var(--pl-line);background:var(--pl-bg)}
+.pl-dialog footer{border:0;border-top:1px solid var(--pl-line);min-height:56px}
+.pl-dialog footer small{flex:1 1 180px}
+.pl-space{flex:1}
+.pl-dialog .pl-main{display:flex;flex:1;min-height:0;min-width:0;overflow:hidden;border:0;margin:0;padding:0}
+.pl-dialog aside{display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0;width:29%;flex:none;border-right:1px solid var(--pl-line);padding:14px;background:transparent}
+.pl-dialog .pl-body{flex:1;min-width:0;padding:16px 22px 24px;overflow-y:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+.pl-dialog .pl-body:only-child{max-width:740px;margin:0 auto;width:100%}
+.pl-dialog .pl-list{overflow-y:auto;overscroll-behavior:contain}
+.pl-dialog .pl-list button{display:flex;text-align:left;align-items:center;justify-content:flex-start;width:100%;height:auto;padding:10px;gap:10px;margin-bottom:3px;border:none}
+.pl-dialog .pl-list span{min-width:0}
+.pl-dialog .pl-list strong,.pl-dialog .pl-list small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-dialog .pl-list img{width:38px;height:38px;border-radius:5px;object-fit:cover;flex:none}
+.pl-dialog .pl-list button[aria-pressed=true]{background:color-mix(in srgb,var(--pl-fg) 12%,transparent)}
+.pl-dialog h2,.pl-dialog h3,.pl-dialog strong{font-weight:500;color:inherit}
+.pl-dialog h2{font-size:18px;margin:14px 0 2px}
+.pl-dialog h3{font-size:14px;margin:18px 0 7px}
+.pl-dialog .pl-row h3{margin:0 auto 0 0}
+.pl-dialog p{margin:4px 0;font-size:13px}
+.pl-dialog small{color:var(--pl-sub);font-size:12px;line-height:1.5}
+.pl-dialog .pl-alert{color:var(--pl-alert)}
+.pl-dialog .pl-row{margin:14px 0 7px}
+.pl-dialog .pl-row:first-child{margin-top:0}
+.pl-dialog button,button.pl-trigger{font:inherit;font-size:12px;line-height:1.4;font-weight:500;border-radius:6px;padding:6px 10px;color:var(--pl-fg);background:transparent;border:1px solid color-mix(in srgb,currentColor 18%,transparent);cursor:pointer;display:inline-flex;justify-content:center;align-items:center;white-space:nowrap;flex:none;min-height:28px}
+.pl-dialog button:not(:disabled):hover,button.pl-trigger:not(:disabled):hover{background:color-mix(in srgb,currentColor 9%,transparent)}
+.pl-dialog button.pl-primary,.pl-dialog button.pl-primary:hover{background:var(--pl-fg);color:var(--pl-bg)}
+.pl-dialog button.pl-danger{color:var(--pl-alert)}
+.pl-dialog button.pl-quiet,.pl-dialog header button{border-color:transparent}
+.pl-dialog header button{font-size:18px;line-height:1}
+.pl-dialog button:disabled,.pl-trigger:disabled{opacity:.48;cursor:default}
+.pl-dialog input:not([type=checkbox],[type=file]),.pl-dialog textarea{background:transparent;border-radius:6px;border:1px solid var(--pl-line);font:inherit;line-height:1.5;color:inherit;padding:7px 9px;min-width:0;width:100%;margin:0;user-select:text}
+.pl-dialog .pl-row input:not([type=checkbox],[type=file]),.pl-dialog .pl-bulk textarea{flex:1;width:auto}
+.pl-dialog label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:inherit}
+.pl-dialog input[type=checkbox]{appearance:auto;flex:none;width:15px;height:15px;margin:0}
+.pl-dialog label.pl-check{flex-direction:row;align-items:center;gap:7px;cursor:pointer;flex-wrap:wrap}
+.pl-dialog .pl-grid{display:grid;gap:11px 15px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.pl-wide{grid-column:1/-1}
+.pl-dialog .pl-photos{margin:10px 0}
+.pl-dialog figure{position:relative;margin:0}
+.pl-dialog figure button{position:absolute;right:1px;top:1px;padding:0;width:22px;min-height:22px;background:var(--pl-bg)}
+.pl-dialog .pl-photos img{display:block;object-fit:contain;width:72px;height:72px;border-radius:6px;background:var(--pl-shade)}
+.pl-dialog .pl-point{border-top:1px solid var(--pl-line);padding:12px 0;margin-top:10px}
+.pl-dialog .pl-bulk{margin:12px 0}
+.pl-dialog .pl-option{display:grid;align-items:baseline;grid-template-columns:auto 1fr auto;font-size:13px;gap:10px;padding:10px 0;border-bottom:1px solid var(--pl-line);cursor:pointer}
+.pl-dialog .pl-option:has(:disabled){cursor:default}
+.pl-dialog .pl-offer{margin-top:14px}
+.pl-dialog .pl-set{display:inline-flex}
+.pl-dialog .pl-set button:first-child{border-radius:6px 0 0 6px}
+.pl-dialog .pl-set button:last-child{border-radius:0 6px 6px 0;border-left:0}
+.pl-dialog .pl-preview{border-radius:6px;white-space:pre-wrap;user-select:text;font-size:13px;background:var(--pl-shade);padding:12px;margin:8px 0;line-height:1.7}
+.pl-dialog .pl-empty{display:grid;place-content:center;text-align:center;min-height:75%}
+@media(max-width:700px){.pl-dialog .pl-main{flex-direction:column}.pl-dialog aside{width:100%;max-height:38%;border-right:0;border-bottom:1px solid var(--pl-line);gap:5px;padding:8px 14px}.pl-dialog aside .pl-row{margin:0}.pl-dialog .pl-body{padding:14px}.pl-dialog .pl-grid{grid-template-columns:1fr}.pl-dialog header small{display:none}.pl-dialog footer{padding:8px 12px}}
+
+.pl-dialog .pl-option > span > small {display:block;margin-top:3px}
+.pl-dialog .pl-list small {margin-top:2px}
+.pl-dialog .pl-list button:focus-visible,.pl-dialog button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.pl-dialog label.pl-option:has(input:disabled){opacity:.8}
+.pl-dialog .pl-body > h3:first-child{margin-top:0}

@@ -1,5 +1,15 @@
 # Studio tools
 
+## Reuse a product and its selling points
+
+Open **Product library** on the projects page. Add the SKU, specifications, audience, limitations, photos and source for each claim. Mark facts you have verified. Select the claims for a particular audience and save a named set. Editing a claim, benefit or source resets its review status. Duplicating a variant clears the SKU and offer.
+
+In a new project, open the library above the chat input. Find a product by SKU, keyword or set name. Select a set, check the preview and use **Insert into chat**. The text stays editable until you send it. Another selection replaces the product block and preserves the surrounding brief. Import photos separately and check existing attachments after a switch. Offers are opt-in and excluded after the last valid local date. Drafts already inserted do not update automatically.
+
+Records live in this browser profile and origin, independently of projects. Export a single product as a plain `.product.json` file to move it to a different device. It includes all notes, pending claims and photos. Share it only with trusted recipients. Imported claims require review. Each product supports 30 claims, 20 sets and up to 6 PNG, JPEG or WebP images totaling 6 MiB.
+
+Run `npm run verify:new-features` to check selection, offer expiry, draft replacement, transfer, duplicate SKUs and conflicting updates.
+
 ## Review an edit plan
 
 Open **Team plan** in the Agent panel. Select Codex or a configured API model, enter a brief and choose the roles to run. Use **Selected clips only** to narrow the scope. Check individual changes, then apply. Undo restores the whole batch.
@@ -41,3 +51,5 @@ A plan covers up to 80 clips. Each role can propose up to 12 changes. Cancel or 
 在 Agent 模式打开「协作方案」，按需选择文案、画面、混音和节奏。每个分工独立请求当前模型，最多两路并行。勾选要执行的建议，未选项保持原样，一次撤销可恢复。节奏分析仅在明确要求时提出片尾裁剪，不后移或前移其他片段。
 
 工程卡片下载含素材的 .ccproj，换电脑后用「导入工程」恢复。素材区的导入菜单提供「手机传素材」和「NAS、SMB 与云盘」。请先在操作系统挂载网络共享或同步云盘。多选机位后右键「仅按音频波形同步」，配乐右键「配乐适配至画面结尾」。在运动跟踪里选择「四角平面跟踪与屏幕替换」，按左上、右上、右下、左下标记后预览并应用。
+
+项目页打开「商品资料库」，建档后逐项核实卖点，勾选后保存组合。进入其他工程，在 AI 输入框上方按货号或组合名查询，预览后填入草稿，商品图单独导入。报价需主动勾选，填入时已过期的报价自动排除。换电脑请单独导出商品文件，其中包括原图和未核实的卖点，导入后要重新核实。

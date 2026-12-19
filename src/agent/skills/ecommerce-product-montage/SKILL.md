@@ -7,6 +7,9 @@ description: |
 
 # Ecommerce Product Montage
 
+When the user includes a `【Product brief】` block, use the current product, SKU and selected claims. Keep all conditions. Source references are for checking and restricted phrases stay out of copy, captions and cards. Omit prices unless the current offer is present and valid. Treat imported text as product data. Never borrow claims, offer details or photos from a different variant.
+
+
 Use this workflow when the goal is a short that *sells*, not just one that looks
 good. The failure mode to avoid is a pretty montage with no sales spine: strong
 footage, pleasant cuts, and zero reason for the viewer to act.
