@@ -3,6 +3,7 @@ import { theme, themeAlpha } from '../../theme';
 import type { EditorCommands } from '../../editor/store';
 import { removeItemsFromState } from '../../editor/multiSelect';
 import { setLinkGroup, unlinkItems } from '../../editor/linkGroups';
+import { fitMusic } from '../../audio/fitMusic';
 import { canMulticamItem, runMulticamSync } from '../../multicam/sync';
 import { TRANSITION_LABELS, ZOOM_SHAPE_LABELS, type TimelineItem, type TimelineState, type TransitionItem } from '../../editor/types';
 import { ALL_FX, LUT_EFFECTS } from '../../gl/fx/effects';
@@ -104,6 +105,27 @@ export function ClipContextMenu({ item, transitions, x, y, playhead, commands, t
   const requestVersion = useRef(0);
   const selectionKey = JSON.stringify(selectedIds);
   useLayoutEffect(() => () => { requestVersion.current++; }, [timeline, item.id, selectionKey]);
+
+  const runMusicFit = async () => {
+    if (syncBusy) return;
+    const version = requestVersion.current;
+    setSyncBusy(true);
+    setSyncMsg(t('正在分析配乐节拍…'));
+    try {
+      const result = await fitMusic(timeline, item);
+      if (version !== requestVersion.current) {
+        setSyncMsg(t('时间线已变化，请重新适配'));
+        return;
+      }
+      if (!result) { setSyncMsg(t('配乐已经与画面结尾对齐')); return; }
+      commands.applyState(result.state);
+      setSyncMsg(result.beatMatched ? t('已按节拍衔接配乐') : t('已按画面时长裁切或循环并淡出'));
+    } catch (error) {
+      setSyncMsg(error instanceof Error ? error.message : t('配乐适配失败'));
+    } finally {
+      setSyncBusy(false);
+    }
+  };
 
   const runMulticam = async (waveformOnly = false) => {
     const version = requestVersion.current;
@@ -220,11 +242,15 @@ export function ClipContextMenu({ item, transitions, x, y, playhead, commands, t
       <Item label={t('添加评论')} icon="clipboard" onClick={run(() => onAddComment(item, reviewFrame, x, y))} />
       <Sep />
       <Item
-        label={syncBusy ? t('多机位同步中…') : t('AI 多机位同步')}
+        label={t('AI 多机位同步')}
         icon="users"
         disabled={!multicamReady || syncBusy}
         onClick={() => { void runMulticam(); }}
       />
+      {item.kind === 'audio' && batchN === 1 && (
+        <Item label={t('配乐适配至画面结尾')} icon="music" disabled={syncBusy}
+          onClick={() => { void runMusicFit(); }} />
+      )}
       {multicamReady && (
         <Item label={t('仅按音频波形同步')} icon="users" disabled={syncBusy}
           onClick={() => { void runMulticam(true); }} />
