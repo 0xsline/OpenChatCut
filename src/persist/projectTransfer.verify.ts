@@ -94,6 +94,31 @@ try {
     return Response.json({ path: src, created: true, rollbackToken });
   };
 
+  // Exercise the actual exporter, empty both media stores, then read the
+  // copied bytes via the imported timeline rather than the old media URL.
+  {
+    resetProjectStoreMemory();
+    resetMediaBlobMemory();
+    resetServerState();
+    const project = await createProject('Media round trip', structuredClone(doc));
+    const audio = 'RIFF' + 'a'.repeat(256 * 1024 + 3);
+    await putMediaBlob('/media/uploads/source.bin', new Blob([audio]), {
+      name: 'source.bin', mime: 'application/octet-stream',
+    });
+    const exported = await buildProjectExport(project.id, project.name);
+    resetMediaBlobMemory();
+    resetServerState();
+    let restored: ProjectDoc | undefined;
+    const result = await importProjectPackage(exported.blob, {
+      publish: async ({ doc: copy }) => { restored = copy; return importedMeta; },
+    });
+    assert.equal(result.mediaRestored, 1);
+    const src = restored?.timelines[0]?.items[0]?.src;
+    assert.ok(src && src !== '/media/uploads/source.bin');
+    assert.equal(await (await getMediaBlob(src))?.blob.text(), audio);
+    assert.equal(serverMedia.get(src), audio);
+  }
+
   // An attacker-controlled package src never selects the victim's IDB/server
   // identity. Every ProjectDoc reference is rewritten to decoded-byte identity.
   {
@@ -378,6 +403,13 @@ try {
     'chat export sanitization never mutates the saved snapshot',
   );
   assert.deepEqual(lines.slice(1).map((line) => line.type), ['media-start', 'media-chunk', 'media-end']);
+  assert.equal(lines[3]?.crc32, 0x352441c2, 'known CRC-32 of abc');
+  const corrupted = (await exported.blob.text()).replace('"data":"YWJj"', '"data":"YWJk"');
+  await assert.rejects(() => importProjectPackage(new Blob([corrupted]), {
+    publish: async () => { throw new Error('must not publish a corrupt package'); },
+  }), /媒体校验失败/);
+  const truncatedChecksum = (await exported.blob.text()).replace(/,"crc32":\d+/, '');
+  await assert.rejects(() => importProjectPackage(new Blob([truncatedChecksum])), /媒体校验失败/);
 }
 
 // Both legacy and streamed portable imports sanitize the migrated document and

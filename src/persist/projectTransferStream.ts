@@ -14,6 +14,22 @@ export const MAX_MEDIA_ENTRY_BYTES = 512 * 1024 * 1024;
 const MAX_STREAM_LINE_CHARS = 16 * 1024 * 1024;
 const textEncoder = new TextEncoder();
 
+// Detect same-length corruption without materializing a second copy of large
+// files. CRC covers decoded bytes, independent of the stream's chunk sizes.
+const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
+  let crc = value;
+  for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  return crc >>> 0;
+});
+
+function extendCrc32(previous: number, bytes: Uint8Array): number {
+  let crc = ~previous;
+  for (let index = 0; index < bytes.length; index++) {
+    crc = (crc >>> 8) ^ crcTable[(crc ^ bytes[index]!) & 255]!;
+  }
+  return (~crc) >>> 0;
+}
+
 export interface ProjectMediaManifestEntry {
   src: string;
   name: string;
@@ -76,13 +92,14 @@ export function base64ToBytes(value: string): Uint8Array {
   return bytes;
 }
 
-async function* base64Chunks(blob: Blob): AsyncGenerator<string> {
+async function* base64Chunks(blob: Blob, checksum: { crc: number }): AsyncGenerator<string> {
   const reader = blob.stream().getReader();
   let carry = new Uint8Array(0);
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
+      checksum.crc = extendCrc32(checksum.crc, value);
       const joined = new Uint8Array(carry.length + value.length);
       joined.set(carry);
       joined.set(value, carry.length);
@@ -126,9 +143,10 @@ export async function* projectExportChunks(
       ...(typeof asset?.sourceSize === 'number' ? { sourceSize: asset.sourceSize } : {}),
       ...(typeof asset?.sourceModifiedAt === 'number' ? { sourceModifiedAt: asset.sourceModifiedAt } : {}),
     };
-    yield jsonLine({ type: 'media-start', ...entry });
-    for await (const data of base64Chunks(found.blob)) yield jsonLine({ type: 'media-chunk', data });
-    yield jsonLine({ type: 'media-end', src });
+    const checksum = { crc: 0 };
+    yield jsonLine({ type: 'media-start', ...entry, checksum: 'crc32' });
+    for await (const data of base64Chunks(found.blob, checksum)) yield jsonLine({ type: 'media-chunk', data });
+    yield jsonLine({ type: 'media-end', src, crc32: checksum.crc });
   }
 }
 
@@ -211,7 +229,7 @@ class StreamImportState {
   readonly replacements = new Map<string, string>();
   readonly stagedByTarget = new Map<string, StagedMediaBlobImportEntry>();
   manifest: StreamProjectManifest | null = null;
-  current: { entry: ProjectMediaManifestEntry; parts: ArrayBuffer[]; bytes: number } | null = null;
+  current: { entry: ProjectMediaManifestEntry; parts: ArrayBuffer[]; bytes: number; crc: number | null } | null = null;
   mediaRestored = 0;
 
   async consume(record: unknown, parseManifest: (value: unknown) => StreamProjectManifest): Promise<void> {
@@ -228,7 +246,8 @@ class StreamImportState {
       if (!entry) throw new Error('工程包媒体条目校验不通过');
       if (this.packageSrcs.has(entry.src)) throw new Error(`工程包媒体 src 重复: ${entry.src}`);
       this.packageSrcs.add(entry.src);
-      this.current = { entry, parts: [], bytes: 0 };
+      if (row.checksum !== undefined && row.checksum !== 'crc32') throw new Error('不支持的工程包媒体校验格式');
+      this.current = { entry, parts: [], bytes: 0, crc: row.checksum ? 0 : null };
       return;
     }
     if (row.type === 'media-chunk') {
@@ -236,11 +255,15 @@ class StreamImportState {
       const bytes = base64ToBytes(row.data);
       this.current.bytes += bytes.byteLength;
       if (this.current.bytes > this.current.entry.bytes) throw new Error(`工程包媒体大小超限: ${this.current.entry.name}`);
+      if (this.current.crc !== null) this.current.crc = extendCrc32(this.current.crc, bytes);
       this.current.parts.push(arrayBufferBlobPart(bytes));
       return;
     }
     if (row.type !== 'media-end' || !this.current || row.src !== this.current.entry.src) {
       throw new Error(row.type === 'media-end' ? '工程包媒体结束记录不匹配' : '工程包含未知记录');
+    }
+    if (this.current.crc !== null && row.crc32 !== this.current.crc) {
+      throw new Error(`工程包媒体校验失败: ${this.current.entry.name}`);
     }
     const staged = await finishMediaEntry(this.namespace, this.current);
     const sameTarget = this.stagedByTarget.get(staged.src);
