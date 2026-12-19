@@ -24,9 +24,10 @@ import { registerMcpPrompts } from './mcp-prompts.ts';
 import { currentToolList, fullMcpTools, mcpStatus, mcpTools } from './mcp-tool-catalog.ts';
 export { mcpTools } from './mcp-tool-catalog.ts';
 import {
-  activateMcpToolExposure, activatedMcpToolNames, initialMcpToolExposure, requestedMcpToolExposure,
-  sendMcpToolListChangedIfChanged, type McpToolExposure,
+  activateMcpToolExposure, activatedMcpToolNames, initialMcpToolExposure, mcpToolListDigest,
+  requestedMcpToolExposure, sendMcpToolListChangedIfChanged, type McpToolExposure,
 } from './mcp-tool-exposure.ts';
+import { currentMcpSseKeepAliveMs } from './mcp-keepalive.ts';
 import { mcpToolError, projectMcpReply, toMcpContent, toStructuredContent } from './mcp-result.ts';
 import {
   cancelMcpTasksForSession, isMcpTaskTool, mcpTaskServerCapabilities, mcpTaskStore, startMcpToolTask,
@@ -390,6 +391,7 @@ async function startMcpSession(
   let session: McpSession;
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: randomUUID,
+    keepAliveMs: currentMcpSseKeepAliveMs(),
     onsessioninitialized: (sessionId) => {
       session.id = sessionId;
       session.lastUsed = Date.now();
@@ -411,20 +413,18 @@ async function startMcpSession(
     lastUsed: Date.now(),
     builtinApprovalMode: builtinApprovalMode(req),
   };
+  session.toolListDigest = mcpToolListDigest(mcpTools(session));
   const server = makeServer(baseUrl, session);
   session.server = server;
-  transport.onclose = () => {
-    forgetSession(
-      session,
-      'cancelled',
-      'MCP transport session closed before the editor call completed.',
-    );
-  };
+  transport.onclose = () => forgetSession(
+    session,
+    'cancelled',
+    'MCP transport session closed before the editor call completed.',
+  );
   await server.connect(transport);
   await transport.handleRequest(req, res, parsedBody);
   if (!transport.sessionId) await server.close();
 }
-
 
 export function mcpSessionsForTest(): Array<{
   id: string;

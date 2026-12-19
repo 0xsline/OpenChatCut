@@ -8,6 +8,9 @@ import {
   requestedMcpToolExposure,
 } from './mcp-tool-exposure.ts';
 import { mcpServerInstructions } from './mcp-instructions.ts';
+import { fullMcpTools, mcpToolInputSchema } from './mcp-tool-catalog.ts';
+import { DEFAULT_MCP_SSE_KEEP_ALIVE_MS, resolveMcpSseKeepAliveMs } from './mcp-keepalive.ts';
+import { UPLOAD_TOOL_SCHEMAS } from '../../src/agent/tools/schemas/upload-tools.ts';
 const controls = { openchatcut_status: true } as const;
 
 assert.equal(requestedMcpToolExposure({
@@ -102,5 +105,32 @@ const unchanged = activateMcpToolExposure(loaded, 'load_skill', {
   contents: { 'SKILL.md': 'No catalog names here.' },
 }, catalog, 30);
 assert.equal(unchanged, loaded, 'empty activation does not cause list_changed churn');
+
+// Top-level schema combinators (allOf/anyOf/oneOf/not/if/then/else) break Claude Code
+// MCP schema registration; MCP projection must flatten them while preserving fields.
+const finalizeSource = UPLOAD_TOOL_SCHEMAS.find((tool) => tool.name === 'finalize_uploaded_asset');
+assert(finalizeSource, 'finalize_uploaded_asset schema exists');
+assert.ok('allOf' in finalizeSource.input_schema, 'internal schema keeps conditional allOf for Ajv');
+const finalizeMcpSchema = mcpToolInputSchema(finalizeSource.input_schema);
+for (const forbidden of ['allOf', 'anyOf', 'oneOf', 'not', 'if', 'then', 'else']) {
+  assert.equal(forbidden in finalizeMcpSchema, false, `MCP inputSchema must omit top-level ${forbidden}`);
+}
+assert.equal(finalizeMcpSchema.type, 'object');
+assert.deepEqual(finalizeMcpSchema.required, ['receipt', 'assetType']);
+assert.ok(finalizeMcpSchema.properties && 'editorProjectId' in finalizeMcpSchema.properties);
+for (const tool of fullMcpTools()) {
+  for (const forbidden of ['allOf', 'anyOf', 'oneOf', 'not', 'if', 'then', 'else']) {
+    assert.equal(
+      forbidden in tool.inputSchema,
+      false,
+      `MCP tool ${tool.name} must not expose top-level ${forbidden}`,
+    );
+  }
+}
+
+assert.equal(resolveMcpSseKeepAliveMs(undefined), DEFAULT_MCP_SSE_KEEP_ALIVE_MS);
+assert.equal(resolveMcpSseKeepAliveMs('25000'), 25_000);
+assert.equal(resolveMcpSseKeepAliveMs('0'), 0);
+assert.equal(resolveMcpSseKeepAliveMs('not-a-number'), DEFAULT_MCP_SSE_KEEP_ALIVE_MS);
 
 console.log('MCP progressive tool exposure verification passed');

@@ -21,6 +21,38 @@ const PROJECT_SELECTOR = {
   description: 'OpenChatCut project id. It must match the project bound to this MCP transport session.',
 };
 
+const TOP_LEVEL_SCHEMA_COMBINATORS = new Set([
+  'allOf',
+  'anyOf',
+  'oneOf',
+  'not',
+  'if',
+  'then',
+  'else',
+]);
+
+export function mcpToolInputSchema(
+  schema: {
+    type: 'object';
+    properties?: Record<string, unknown>;
+    required?: string[];
+    [key: string]: unknown;
+  },
+): Tool['inputSchema'] {
+  const clean: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(schema)) {
+    if (!TOP_LEVEL_SCHEMA_COMBINATORS.has(key)) clean[key] = value;
+  }
+  return {
+    ...clean,
+    type: 'object',
+    properties: {
+      ...(schema.properties as Record<string, object> | undefined),
+      editorProjectId: PROJECT_SELECTOR,
+    },
+  };
+}
+
 export function fullMcpTools(session?: McpSession): Tool[] {
   const browserTools = registeredTools();
   const hasConnectedBrowser = connectedProjectIds().length > 0;
@@ -35,13 +67,7 @@ export function fullMcpTools(session?: McpSession): Tool[] {
       name: tool.name,
       description: tool.description,
       annotations: tool.annotations,
-      inputSchema: {
-        ...tool.input_schema,
-        properties: {
-          ...tool.input_schema.properties,
-          editorProjectId: PROJECT_SELECTOR,
-        },
-      },
+      inputSchema: mcpToolInputSchema(tool.input_schema),
       ...(execution ? { execution } : {}),
     };
   });
