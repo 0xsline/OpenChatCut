@@ -8,6 +8,7 @@ const BOOT_TOOL_NAMES: Record<string, true> = {
   ToolSearch: true,
   load_skill: true,
   read_project: true,
+  review_timeline_team: true,
   read_timeline: true,
   ask_followup_questions: true,
   report_user_friction: true,

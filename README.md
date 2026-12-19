@@ -356,6 +356,12 @@ Confirmed operations remain in the task history. When a tool's effects are uncer
 
 Keep both the server data and the browser's local run records. Recovery and attempt records live in the profile's `run-recovery-v1.sqlite3`, outside project exports. Completing or ending a task clears its replay input; deleting the project or clearing the chat session removes its recovery records. Earlier runs whose checkpoints were already cleared cannot be resumed.
 
+### Automatic timeline reviews
+
+In Agent mode, try “Check the title for typos, review the font size and music volume, and let me approve each change.” The main agent decides when to delegate. It handles simple writing and single tasks directly. Advice appears in chat. For changes that need approval, the editor opens an unchecked list. Apply just the items you want and undo them together.
+
+Each specialist makes a separate request to the selected Codex or API model, with up to two running at once. Specialists read timing, text and relevant settings for up to 80 clips. They cannot judge the actual footage or sound from those fields. Pending checklists live in the current editor. Request another review if the project or selection changes.
+
 ### Optional decision models
 
 In **Settings → Decision models → Decision providers**, choose the active service, enter its credentials, select a model and enable the features you want. All six feature switches default to off. Without a configured service, normal editing remains available. Switching providers retains their separate credentials and selections. No other provider is called as a fallback. **Check configuration** only checks local settings. Requests may incur usage charges and send the relevant text, never audio or video.

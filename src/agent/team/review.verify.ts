@@ -1,5 +1,6 @@
+import { connectTeamPanel, reviewTimelineTeam, type TeamPlan } from './automatic';
 import assert from 'node:assert/strict';
-import { runTeam, type Clip, type Role, type Review } from './review';
+import { runTeam, type Ask, type Clip, type Role, type Review } from './review';
 
 const clips: Clip[] = [
   { id: 'c1', kind: 'text', start: 0, duration: 4, fields: { text: 'Helo', fontSize: 100 } },
@@ -72,3 +73,73 @@ assert.equal(trim(2.01).edits[0].value, 2);
 assert.throws(() => trim(5));
 assert.throws(() => trim(0.01));
 assert.throws(() => parseReview(output([title]), timing, 'pace'));
+
+{
+  const projectId = 'agent-auto-test';
+  const rows: Clip[] = [
+    { id: 'c1', kind: 'text', start: 0, duration: 3, fields: { text: 'Helo', fontSize: 30 } },
+    { id: 'c2', kind: 'audio', start: 1, duration: 3, fields: { gainDb: 0 } },
+  ];
+  let current = true;
+  let edits = 0;
+  const plans: TeamPlan[] = [];
+  const calls: Role[] = [];
+  const args = { brief: 'Check text spelling and readability', roles: ['copy', 'layout'], onlySelected: true, proposal: true };
+  const invoke = (extra = {}) => reviewTimelineTeam({ projectId, args: { ...args, ...extra } });
+  const panel = {
+    capture(selected: boolean) {
+      return { clips: selected ? rows.slice(0, 1) : rows, current: () => current, apply: () => { edits++; return true; } };
+    },
+    model: (): Ask => async ({ role, prompt }) => {
+      calls.push(role);
+      const { clips } = JSON.parse(prompt);
+      assert.equal(clips.length, 1);
+      assert.deepEqual(Object.keys(clips[0].fields), [role === 'copy' ? 'text' : 'fontSize']);
+      return JSON.stringify({ summary: 'Review only', edits: role === 'copy' ? [{ id: 'c1', field: 'text', value: 'Hello' }] : [] });
+    },
+    present(value: TeamPlan) { plans.push(value); },
+  };
+  const disconnect = connectTeamPanel(projectId, panel);
+  try {
+    assert.equal((await reviewTimelineTeam({ projectId: 'other', args })).ok, false);
+    for (const roles of [['copy'], ['copy', 'sound'], ['copy', 'copy'], ['copy', 'bad']]) {
+      assert.equal((await invoke({ roles })).ok, false);
+    }
+    assert.equal(calls.length, 0);
+    const advice = await invoke({ proposal: false });
+    assert.equal(advice.ok, true);
+    assert.equal(plans.length, 0);
+    const review = await invoke({ roles: ['copy', 'layout', 'sound'] });
+    assert.equal(review.ok, true);
+    assert.deepEqual(calls, ['copy', 'layout', 'copy', 'layout']);
+    assert.equal(plans.length, 1);
+    assert.equal(plans[0]!.reviews[0]!.edits[0]!.value, 'Hello');
+    assert.equal(edits, 0);
+    const inFlight = invoke();
+    current = false;
+    assert.equal((await inFlight).ok, false);
+    assert.equal((await invoke()).ok, false);
+    assert.equal(plans.length, 1);
+  } finally { disconnect(); }
+  current = true;
+  for (const length of [0, 81]) {
+    const outOfRange = { ...panel, capture: () => ({ ...panel.capture(false), clips: Array<Clip>(length).fill(rows[0]!) }) };
+    const release = connectTeamPanel(projectId, outOfRange);
+    const before: number = calls.length;
+    assert.equal((await invoke()).ok, false);
+    assert.equal(calls.length, before);
+    release();
+  }
+  const waiting = { ...panel, model: (): Ask => () => new Promise<string>(() => {}) };
+  const close = connectTeamPanel(projectId, waiting);
+  const controller = new AbortController();
+  const running = reviewTimelineTeam({ projectId, args, signal: controller.signal });
+  assert.equal((await invoke()).ok, false);
+  controller.abort();
+  assert.equal((await running).ok, false);
+  const late = invoke();
+  close();
+  assert.equal((await late).ok, false);
+  assert.equal(plans.length, 1);
+  assert.equal(edits, 0);
+}

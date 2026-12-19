@@ -80,6 +80,19 @@ import {
 // executes against the EditorCore command layer (tool == command). Vercel AI SDK
 // adapts this existing JSON-schema catalog to the selected model provider.
 export const TOOL_SCHEMAS: AgentToolSchema[] = [
+  {
+    name: 'review_timeline_team',
+    description: 'Delegate independent reviews of existing timeline metadata to parallel read-only specialists. copy=text, layout=font size/scale/opacity, sound=gain, pace=timing. proposal=true shows checkable changes, false returns advice. Never edits or inspects raw media.',
+    input_schema: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        brief: { type: 'string', minLength: 1, maxLength: 1200 },
+        roles: { type: 'array', minItems: 2, maxItems: 4, items: { type: 'string', enum: ['copy', 'layout', 'sound', 'pace'] } },
+        onlySelected: { type: 'boolean' }, proposal: { type: 'boolean' },
+      },
+      required: ['brief', 'roles', 'onlySelected', 'proposal'],
+    },
+  },
   ...CORE_TOOL_SCHEMAS,
   ...AGENT_RUNTIME_TOOL_SCHEMAS,
   // transcript / captions / delete-text-=-delete-video (transcribe, find_transcript, clean_script, apply_script, edit_captions)
@@ -320,6 +333,10 @@ export async function executeTool(
   searchCatalog: readonly AgentToolSchema[] = TOOL_SCHEMAS,
   harness?: HarnessToolExecutionContext,
 ): Promise<unknown> {
+  if (name === 'review_timeline_team') {
+    const { reviewTimelineTeam } = await import('./team/automatic');
+    return reviewTimelineTeam({ projectId: ctx.getProjectId?.(), args, signal: harness?.signal });
+  }
   if (name === 'track_progress') {
     const { execProgressTool } = await import('./tools/progress-tools');
     return execProgressTool(name, args, ctx);

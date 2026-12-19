@@ -64,7 +64,7 @@ function ChatHeader({ controller }: { controller: ChatPanelController }) {
         <small>{t('Agent 工作台')}</small>
       </span>
     </div>
-    {composer.mode !== 'ask' && <TeamReview key={props.projectId} busy={agent.running || !!agent.proposal} draft={composer.input}
+    {composer.mode !== 'ask' && <TeamReview key={props.projectId} busy={agent.running || !!agent.proposal} projectId={props.projectId}
       model={() => teamModel(props.projectId)}
       capture={selected => captureTeamTimeline(props.ctx, selected)} />}
     <AgentRunInspector projectId={props.projectId} />

@@ -2,6 +2,47 @@
   "version": 1,
   "edit": [
     {
+      "name": "review_timeline_team",
+      "description": "Delegate independent reviews of existing timeline metadata to parallel read-only specialists. copy=text, layout=font size/scale/opacity, sound=gain, pace=timing. proposal=true shows checkable changes, false returns advice. Never edits or inspects raw media.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "brief": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1200
+          },
+          "roles": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "enum": [
+                "copy",
+                "layout",
+                "sound",
+                "pace"
+              ]
+            }
+          },
+          "onlySelected": {
+            "type": "boolean"
+          },
+          "proposal": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "brief",
+          "roles",
+          "onlySelected",
+          "proposal"
+        ]
+      }
+    },
+    {
       "name": "export_jianying_draft",
       "description": "Export the current timeline as a CapCut/JianYing draft (via capcut-cli). The draft appears in the CapCut/JianYing project list; open it there to review and render. Only call this when the user explicitly confirms the export.",
       "input_schema": {
