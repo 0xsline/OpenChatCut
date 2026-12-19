@@ -1,0 +1,68 @@
+.screen-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.screen-panel p { margin: 0; }
+.screen-panel [role=alert] { color: var(--cc-danger, var(--destructive, #e66762)); }
+.screen-panel .screen-frame {
+  position: relative;
+  width: fit-content;
+  margin: 10px auto;
+}
+.screen-frame canvas {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(68vw, 680px);
+  max-height: 44vh;
+}
+.screen-frame svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.screen-frame .screen-point {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 22px;
+  height: 22px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #126986;
+  color: white;
+  cursor: move;
+  touch-action: none;
+}
+.screen-actions, .screen-panel label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.screen-actions { justify-content: flex-end; }
+.screen-actions button, .screen-panel input::file-selector-button {
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-radius: 5px;
+  padding: 5px 10px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.screen-actions button:last-child {
+  background: var(--cc-accent, var(--primary));
+  color: var(--cc-accent-text, var(--primary-foreground, white));
+}
+.screen-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

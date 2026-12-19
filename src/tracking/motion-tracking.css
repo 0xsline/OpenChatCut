@@ -100,3 +100,14 @@
   .cc-tracking-body > aside { min-height: max-content; overflow: visible; }
   .cc-tracking-body > aside { border-left: 0; border-top: 0.5px solid var(--cc-border); }
 }
+.cc-screen-open {
+  justify-self: center;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-panel);
+  color: var(--cc-text);
+  border-radius: 5px;
+  cursor: pointer;
+  padding: 6px 12px;
+}
+.cc-screen-open:disabled { opacity: .5; cursor: default; }
+.cc-screen-open:hover:enabled { background: var(--cc-hover); }

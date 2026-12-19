@@ -3,12 +3,13 @@ import { createPortal } from 'react-dom';
 import type { EditorCommands } from '../editor/store';
 import type { TimelineItem, TimelineState } from '../editor/types';
 import { Icon } from '../components/icons';
-import { useT } from '../i18n/locale';
+import { getLocale, useT } from '../i18n/locale';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { analyzeMotion } from './analyzeMotion';
 import { buildTrackingKeyframeActions, trackingTargets, type TrackingApplyMode } from './keyframeActions';
 import { TrackingError, type TrackingProgress, type TrackingRegion, type TrackingResult } from './types';
 import { TrackingRegionPicker } from './TrackingRegionPicker';
+import { ScreenDialog } from './planar/ScreenDialog';
 import './motion-tracking.css';
 
 interface MotionTrackingDialogProps { state: TimelineState; commands: EditorCommands; item: TimelineItem; onClose: () => void }
@@ -111,6 +112,7 @@ export function MotionTrackingDialog({ state, commands, item, onClose }: MotionT
   const [targetId, setTargetId] = useState(targets[0]?.id ?? STABILIZE);
   const [region, setRegion] = useState<TrackingRegion>(INITIAL_REGION);
   const [minConfidence, setMinConfidence] = useState(0.68);
+  const [planar, setPlanar] = useState(false);
   const [applied, setApplied] = useState(false);
   const analysis = useTrackingAnalysis(state, item, region, minConfidence);
   const mode: TrackingApplyMode = targetId === STABILIZE ? 'stabilize' : 'follow';
@@ -128,10 +130,16 @@ export function MotionTrackingDialog({ state, commands, item, onClose }: MotionT
   const changeRegion = (next: TrackingRegion) => { setRegion(next); analysis.reset(); setApplied(false); };
   const changeTarget = (id: string) => { setTargetId(id); setApplied(false); };
   const changeConfidence = (value: number) => { setMinConfidence(value); analysis.reset(); setApplied(false); };
+  if (planar) return createPortal(<div className="cc-tracking-overlay" role="dialog" aria-modal="true" aria-labelledby="cc-tracking-title">
+    <ScreenDialog item={item} state={state} commands={commands} onClose={close} />
+  </div>, document.body);
   return createPortal(<div className="cc-tracking-overlay" role="dialog" aria-modal="true" aria-labelledby="cc-tracking-title" onClick={analysis.running ? undefined : close}>
     <section className="cc-tracking-dialog" onClick={(event) => event.stopPropagation()}>
       <TrackingHeader item={item} close={close} />
       <div className="cc-tracking-body"><main>
+        <button type="button" disabled={analysis.running || state.tracks?.[item.track]?.locked} className="cc-screen-open" onClick={() => setPlanar(true)}>
+          {getLocale() === 'zh' ? '四角平面跟踪与屏幕替换' : 'Planar tracking and screen replacement'}
+        </button>
         <TrackingRegionPicker item={item} fps={state.fps} region={region} points={analysis.result?.points ?? []} disabled={analysis.running} onChange={changeRegion} />
         <p>{t('在起始画面拖拽框选纹理清晰的目标；按住 Ctrl/⌘ 滚轮可缩放预览。分析后轨迹会显示在画面上。')}</p>
       </main><TrackingSettings targets={targets} targetId={targetId} running={analysis.running} minConfidence={minConfidence} percent={percent} result={analysis.result} locked={locked} error={analysis.error} onTarget={changeTarget} onConfidence={changeConfidence} /></div>
