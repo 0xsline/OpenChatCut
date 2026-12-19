@@ -1,5 +1,9 @@
 // EN dictionary (field fragmentation, key = Chinese original text). Data files are exempt from the upper limit of row count.
 export default {
+  '请在素材库修复离线媒体，再重新导出。': 'Relink offline media in the library before exporting again.',
+  '请选择可写入的目标目录，然后重试。': 'Choose a writable destination and retry.',
+  '请检查项目和输出设置，修复后再导出。': 'Check the project and output settings before exporting again.',
+  '请检查编码器或手动降低分辨率后再试。': 'Check the encoder or choose a lower resolution and try again.',
   '导出设置': 'Export Settings',
   '发布工作台': 'Delivery Studio',
   '关闭': 'Close',

@@ -1,3 +1,6 @@
+import { TeamReview } from '../../agent/team/TeamReview';
+import { teamModel } from '../../agent/team/model';
+import { captureTeamTimeline } from '../../agent/team/timeline';
 import { createPortal } from 'react-dom';
 import { theme } from '../../theme';
 import { BrandMark, Icon, OpenChatCutWordmark } from '../icons';
@@ -59,6 +62,9 @@ function ChatHeader({ controller }: { controller: ChatPanelController }) {
         <small>{t('Agent 工作台')}</small>
       </span>
     </div>
+    {composer.mode !== 'ask' && <TeamReview key={props.projectId} busy={agent.running || !!agent.proposal} draft={composer.input}
+      model={() => teamModel(props.projectId)}
+      capture={selected => captureTeamTimeline(props.ctx, selected)} />}
     <AgentRunInspector projectId={props.projectId} />
     <button type="button" onClick={() => {
       agent.clearHistory();

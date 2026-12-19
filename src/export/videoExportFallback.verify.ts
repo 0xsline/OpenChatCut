@@ -240,3 +240,14 @@ try {
 }
 
 console.log('videoExportFallback.verify: neutral browser→local notices and local errors surfaced OK');
+
+for (const reason of ['ENOSPC: no space left on device', 'EACCES: permission denied', 'Missing source media', '源文件不存在']) {
+  const error = new ServerRenderError(new Error(reason));
+  const run = harness({
+    route: plan('server'),
+    server: async () => { throw error; },
+    browser: async () => { throw new Error('must not run'); },
+  });
+  await assert.rejects(createVideoExporter(run.context)(), (e: unknown) => e === error);
+  assert.equal(run.browserCalls(), 0, reason);
+}

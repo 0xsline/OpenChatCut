@@ -1,3 +1,4 @@
+import { maySwitchRenderer } from './exportDiagnosis';
 import type { RenderMediaOnWebProgress } from '@remotion/web-renderer';
 import type { ComponentType } from 'react';
 import type { TimelineCompositionProps } from '../editor/TimelineComposition';
@@ -387,15 +388,16 @@ export async function exportVideoWithFallback<T>({
   server: () => Promise<T>;
   onFallback?: (reason: string) => void;
 }): Promise<VideoExportWithFallback<T>> {
+  let reason: string;
   try {
     const attempt = await browser();
     if (attempt.status === 'rendered') return { engine: 'browser', attempt };
-    onFallback?.(attempt.reason);
-    return { engine: 'server', value: await server(), reason: attempt.reason };
+    reason = attempt.reason;
   } catch (error) {
-    if (isAbortError(error)) throw error;
-    const reason = error instanceof Error ? error.message : '浏览器快导失败';
-    onFallback?.(reason);
-    return { engine: 'server', value: await server(), reason };
+    if (isAbortError(error) || !maySwitchRenderer(error)) throw error;
+    reason = error instanceof Error ? error.message : '浏览器快导失败';
   }
+  // Only the browser attempt is recoverable. Never catch and resubmit a failed server job.
+  onFallback?.(reason);
+  return { engine: 'server', value: await server(), reason };
 }

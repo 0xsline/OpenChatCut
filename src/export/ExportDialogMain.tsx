@@ -1,3 +1,4 @@
+import { diagnoseExport } from './exportDiagnosis';
 import type { ProjectDoc, TimelineState } from '../editor/types';
 import { useT } from '../i18n/locale';
 import { ExportDestinationBar } from './ExportDestinationBar';
@@ -64,12 +65,24 @@ function BackgroundExportJobs({ model }: { model: ExportDialogModel }) {
 }
 
 function StructuredExportFailure({ model }: { model: ExportDialogModel }) {
+  const t = useT();
   const failure = model.workflow.failure;
-  if (!failure) return model.workflow.error
-    ? <p className="cc-export-error">{model.workflow.error}</p>
-    : null;
+  const message = failure?.message ?? model.workflow.error;
+  if (!message) return null;
+  const issue = diagnoseExport(message, failure);
+  const advice = {
+    source: t('请在素材库修复离线媒体，再重新导出。'),
+    destination: t('请选择可写入的目标目录，然后重试。'),
+    space: t('目标磁盘空间不足，请释放空间或选择其他目录。'),
+    input: t('请检查项目和输出设置，修复后再导出。'),
+    encoder: t('请检查编码器或手动降低分辨率后再试。'),
+    cancelled: null,
+    unknown: null,
+  }[issue];
+  if (!failure) return <div role="alert" className="cc-export-error">{advice && <strong>{advice}</strong>}<p>{message}</p></div>;
   return (
     <div className="cc-export-error" role="alert">
+      {advice && <p>{advice}</p>}
       <strong>{failure.message}</strong>
       <div>{failure.stage} · {failure.code} · {failure.retryable ? 'retryable' : 'not retryable'}</div>
       <div>cleanup: {failure.cleanupStatus}</div>

@@ -1,0 +1,22 @@
+.cc-team-review{--team-bg:var(--cc-panel);--team-fg:var(--cc-text);--team-alert:var(--cc-danger)}
+button.cc-team-open,.cc-team-review button{display:inline-flex;align-items:center;justify-content:center;flex:none;border:1px solid color-mix(in srgb,currentColor 20%,transparent);color:inherit;border-radius:6px;font:inherit;font-size:12px;font-weight:500;line-height:1.4;padding:5px 9px;cursor:pointer;white-space:nowrap;background:transparent}
+button.cc-team-open:hover,.cc-team-review button:hover{background-color:color-mix(in srgb,currentColor 7%,transparent)}
+.cc-team-review button:disabled,button.cc-team-open:disabled{cursor:default;opacity:.48}
+.cc-team-review{margin:auto;position:fixed;inset:0;width:min(580px,94vw);max-height:85dvh;padding:0;color:var(--team-fg);background:var(--team-bg);border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:10px;text-align:left;font-size:14px;line-height:1.6;white-space:normal}
+.cc-team-review[open]{display:flex;flex-direction:column}
+.cc-team-review::backdrop{background:#0007}
+.cc-team-review header,.cc-team-review footer,.cc-team-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cc-team-review header,.cc-team-review footer{flex:none;justify-content:space-between;padding:12px 16px;border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent)}
+.cc-team-review footer{border-top:1px solid color-mix(in srgb,currentColor 12%,transparent);border-bottom:none}
+.cc-team-review section{padding:0 16px 12px;overflow-y:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+.cc-team-review strong,.cc-team-review b{font-weight:500}
+.cc-team-review p{margin:9px 0;font-size:13px;opacity:.84}
+.cc-team-review textarea{display:block;resize:vertical;font:inherit;color:inherit;border-radius:6px;min-height:76px;box-sizing:border-box;padding:8px;width:100%;background:color-mix(in srgb,currentColor 5%,transparent);border:1px solid color-mix(in srgb,currentColor 20%,transparent)}
+.cc-team-result{border-top:1px solid color-mix(in srgb,currentColor 15%,transparent);margin-top:12px;padding-top:3px}
+.cc-team-controls{margin:10px 0;gap:12px;font-size:13px}
+.cc-team-controls>span,.cc-team-change del{opacity:.7}
+.cc-team-review label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.cc-team-review input[type=checkbox]{appearance:auto;width:14px;height:14px;flex:none;margin:0}
+.cc-team-review label.cc-team-change{padding:6px 0;align-items:baseline;font-size:13px;white-space:pre-wrap}
+.cc-team-review button.cc-team-primary{background:var(--team-fg);color:var(--team-bg)}
+.cc-team-review [role=alert]{color:var(--team-alert)}

@@ -1,3 +1,4 @@
+import { maySwitchRenderer } from './exportDiagnosis';
 import { timelineDuration } from '../editor/types';
 import { resolveTimelineRenderPlan, sequenceGraphError } from '../editor/sequenceGraph';
 import { recordExport } from '../persist/exportHistoryStore';
@@ -254,7 +255,8 @@ async function runBrowserThenServer(
   try {
     attempt = await runBrowserRoute(context, controller, plan.browserEngine);
   } catch (error) {
-    if (isAbortError(error)) throw error;
+    controller.signal.throwIfAborted();
+    if (isAbortError(error) || !maySwitchRenderer(error)) throw error;
     // The local renderer is taking over, so this is a route change, not the
     // export's outcome: show a neutral notice and keep WebCodecs' own words
     // for diagnostics.
@@ -267,6 +269,7 @@ async function runBrowserThenServer(
     await saveBrowserResult(context, attempt, plan.browserEngine, startedAt, controller.signal);
     return;
   }
+  controller.signal.throwIfAborted();
   switchToServer(context, plan.serverEngine, attempt.reason);
   await context.exportServerVideo(controller.signal);
 }
@@ -300,7 +303,8 @@ async function runServerThenBrowser(
     return;
   } catch (error) {
     if (isAbortError(error)) throw error;
-    if (!isServerRenderError(error) || plan.browser.status !== 'supported') throw error;
+    controller.signal.throwIfAborted();
+    if (!isServerRenderError(error) || !maySwitchRenderer(error) || plan.browser.status !== 'supported') throw error;
     localFailure = error;
     switchToBrowser(context, plan.browserEngine, error.message || '本机渲染失败');
   }

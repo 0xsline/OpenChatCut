@@ -647,3 +647,10 @@ await assert.rejects(
 );
 
 console.log('browser export check passed');
+
+let terminalAttempts = 0;
+await assert.rejects(exportVideoWithFallback({
+  browser: async () => ({ status: 'unsupported', reason: 'no WebCodecs', issues: [] }),
+  server: async () => { terminalAttempts++; throw new Error('local encoder stopped'); },
+}), /local encoder stopped/);
+assert.equal(terminalAttempts, 1, 'failed server fallback must not submit the same job twice');
