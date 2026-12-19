@@ -44,7 +44,7 @@ function readWanConfigCache(): WanVideoConfig | null {
   try {
     const raw = JSON.parse(localStorage.getItem(WAN_CONFIG_KEY) || 'null');
     if (!raw?.config || Date.now() - Number(raw.savedAt) > 24 * 60 * 60_000) return null;
-    return raw.config as WanVideoConfig;
+    return { ...raw.config, pricing: raw.config.pricing ?? (wanCatalog as WanVideoConfig).pricing } as WanVideoConfig;
   } catch { return null; }
 }
 interface QuickActionModalProps {
@@ -292,14 +292,16 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   };
 
   const publishedQuote = (modelType: string, modelName: string, resolution: string, frames: number, fps: number) => {
-    const rate = publishedVideoRate(wanConfig?.pricing, modelType, modelName, resolution);
+    const snapshotPricing = (wanCatalog as WanVideoConfig).pricing;
+    const liveRate = publishedVideoRate(wanConfig?.pricing, modelType, modelName, resolution);
+    const rate = liveRate ?? publishedVideoRate(snapshotPricing, modelType, modelName, resolution);
     if (rate == null || !Number.isFinite(fps) || fps <= 0) throw new Error('Chưa có giá công bố cho cấu hình này.');
-    return { price_usd: Math.round(frames / fps * rate * 100000) / 100000, pricing_version: wanConfig?.pricing?.version };
+    return { price_usd: Math.round(frames / fps * rate * 100000) / 100000, pricing_version: liveRate != null ? wanConfig?.pricing?.version : snapshotPricing?.version };
   };
   const requestWanEstimate = async (body: Record<string, unknown>) => {
     const response = await fetch('/generate/video-estimate', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      credentials: 'same-origin', body: JSON.stringify(body),
+      credentials: 'same-origin', body: JSON.stringify(body), signal: AbortSignal.timeout(8000),
     });
     const result = await response.json() as { price_usd?: number; pricing_version?: string; error?: string };
     if (!response.ok) throw new Error(result.error || 'HTTP ' + response.status);
