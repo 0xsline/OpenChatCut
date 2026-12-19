@@ -20,7 +20,7 @@ interface AssetRef {
 interface FrameModelSchema {
   modelType: string; name: string; fps: number; frameStep: number; frameOffset: number;
   frameMin: number; frameMax: number; minSeconds: number; maxSeconds: number; slidingWindow: boolean;
-  durationLimitSource?: 'model' | 'application'; defaultSeconds?: number;
+  durationLimitSource?: 'model' | 'wangp'; defaultSeconds?: number;
   resolutions: Array<{ label: string; value: string; tier: string }>;
 }
 interface IngredientModelSchema extends FrameModelSchema {
@@ -30,7 +30,7 @@ interface IngredientModelSchema extends FrameModelSchema {
   modes: Array<{ label: string; value: string }>; audioModes: Array<{ label: string; value: string }>; videoModes: Array<{ label: string; value: string }>;
 }
 interface WanVideoConfig { frameModels: FrameModelSchema[]; ingredientModels: IngredientModelSchema[]; pricing?: {version?: string; models?: Array<{modality:string; rates:Array<{family:string;resolution:string;unit:string;price_usd:number}>}>} }
-const WAN_CONFIG_KEY = 'bao.quickaction.video-model-config:v2';
+const WAN_CONFIG_KEY = 'bao.quickaction.video-model-config:v3';
 function readWanConfigCache(): WanVideoConfig | null {
   try {
     const raw = JSON.parse(localStorage.getItem(WAN_CONFIG_KEY) || 'null');
@@ -123,7 +123,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   const framePrompt = prompt.trim();
   const selectedFrameModel = wanConfig?.frameModels.find((model) => model.modelType === frameModelType) ?? wanConfig?.frameModels[0];
   const frameVideoLength = selectedFrameModel
-    ? Math.max(selectedFrameModel.frameMin, Math.min(selectedFrameModel.frameMax, Math.ceil((framesDuration * selectedFrameModel.fps - selectedFrameModel.frameOffset) / selectedFrameModel.frameStep) * selectedFrameModel.frameStep + selectedFrameModel.frameOffset))
+    ? Math.max(selectedFrameModel.frameMin, Math.min(selectedFrameModel.frameMax, Math.ceil((framesDuration * selectedFrameModel.fps - selectedFrameModel.frameOffset) / selectedFrameModel.frameStep - 1e-8) * selectedFrameModel.frameStep + selectedFrameModel.frameOffset))
     : Math.max(17, Math.round((framesDuration * 24 - 1) / 8) * 8 + 1);
   const frameResolutions = selectedFrameModel?.resolutions ?? [];
   const frameAspectForResolution = (choice?: FrameModelSchema['resolutions'][number]) => {
@@ -156,7 +156,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   const ingredientAspects = Array.from(new Set((ingredientModel?.resolutions ?? []).map(frameAspectForResolution).filter(Boolean)));
   const ingredientResolutions = (ingredientModel?.resolutions ?? []).filter((item) => !ingredientAspect || frameAspectForResolution(item) === ingredientAspect);
   const ingredientVideoLength = ingredientModel
-    ? Math.max(ingredientModel.frameMin, Math.min(ingredientModel.frameMax, Math.ceil((ingredientDuration * ingredientModel.fps - ingredientModel.frameOffset) / ingredientModel.frameStep) * ingredientModel.frameStep + ingredientModel.frameOffset))
+    ? Math.max(ingredientModel.frameMin, Math.min(ingredientModel.frameMax, Math.ceil((ingredientDuration * ingredientModel.fps - ingredientModel.frameOffset) / ingredientModel.frameStep - 1e-8) * ingredientModel.frameStep + ingredientModel.frameOffset))
     : Math.max(17, Math.round((ingredientDuration * 24 - 1) / 8) * 8 + 1);
   const ingredientReferencePaths = ingredients.filter((i) => ['background', 'image', 'character'].includes(i.kind) && i.asset).map((i) => i.asset!.src);
   const ingredientVideoReferencePaths = ingredients.filter((i) => i.kind === 'video' && i.asset).map((i) => i.asset!.src);
@@ -304,7 +304,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
         prompt: estimatePrompt || 'Video generation estimate',
         model_type: selectedFrameModel?.modelType ?? frameModelType,
         resolution: framesResolution,
-        durationSeconds: framesDuration,
+        durationSeconds: frameOutputSeconds,
       });
     } catch {
       return publishedQuote(selectedFrameModel?.modelType ?? frameModelType, selectedFrameModel?.name ?? '', framesResolution, frameVideoLength, selectedFrameModel?.fps ?? 24);
@@ -334,7 +334,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
         prompt: estimatePrompt || 'Video generation estimate',
         model_type: ingredientModel?.modelType ?? ingredientModelType,
         resolution: ingredientResolution,
-        durationSeconds: ingredientDuration,
+        durationSeconds: ingredientVideoLength / (ingredientModel?.fps ?? 24),
         refImagePaths: ingredientReferencePaths,
         refVideoPaths: ingredientVideoReferencePaths,
         refAudioPaths: ingredientAudioReferencePaths,
@@ -441,7 +441,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
           firstFramePath: isFrames ? selectedAssets[0]?.src : undefined,
           lastFramePath: isFrames ? selectedAssets[1]?.src || undefined : undefined,
           settings: isFrames ? undefined : { video_prompt_type: hasBackgroundIngredient ? 'KI' : 'I' },
-          durationSeconds: isFrames ? framesDuration : ingredientDuration,
+          durationSeconds: isFrames ? frameOutputSeconds : ingredientVideoLength / (ingredientModel?.fps ?? 24),
           resolution: isFrames ? framesResolution : ingredientResolution,
           ratio: isFrames ? selectedFrameAspect : '16:9',
           name: `${t(action.label)} - ${new Date().toLocaleTimeString('vi-VN')}`,
@@ -872,9 +872,9 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                   {visibleFrameResolutions.map((choice) => <option key={choice.value} value={choice.value}>{choice.tier ? choice.label + ' · ' + choice.tier : choice.label}</option>)}
                 </select>
               </label>
-              <label className="qa-frame-field">{t('Thời lượng yêu cầu')} · {framesDuration} giây
-                <input data-testid="qa-frames-duration" type="range" min={selectedFrameModel?.minSeconds ?? 1} max={selectedFrameModel?.maxSeconds ?? 1} disabled={!selectedFrameModel} step={1} value={framesDuration} onChange={(e) => setFramesDuration(Number(e.target.value))} />
-                <small style={{ display:'block', color:theme.textDim, fontSize:11 }}>{t('WanGP sẽ dựng')} {frameVideoLength} {t('khung')} · {frameOutputSeconds.toFixed(2)}s · {selectedFrameModel?.minSeconds}-{selectedFrameModel?.maxSeconds}s{selectedFrameModel?.durationLimitSource === 'application' ? ' · ' + t('Giới hạn ứng dụng') : ''}</small>
+              <label className="qa-frame-field">{t('Thời lượng yêu cầu')} · {Number(framesDuration.toFixed(2))} giây
+                <input data-testid="qa-frames-duration" type="range" min={selectedFrameModel?.frameMin ?? 1} max={selectedFrameModel?.frameMax ?? 1} disabled={!selectedFrameModel} step={selectedFrameModel?.frameStep ?? 1} value={frameVideoLength} onChange={(e) => setFramesDuration(Number(e.target.value) / (selectedFrameModel?.fps ?? 24))} />
+                <small style={{ display:'block', color:theme.textDim, fontSize:11 }}>{t('WanGP sẽ dựng')} {frameVideoLength} {t('khung')} · {frameOutputSeconds.toFixed(2)}s · {selectedFrameModel?.minSeconds.toFixed(2)}–{selectedFrameModel?.maxSeconds.toFixed(2)}s{selectedFrameModel?.durationLimitSource === 'wangp' ? ' · ' + t('Trần chọn WanGP mặc định') : ''}</small>
               </label>
               <label className="qa-frame-field">{t('Số lượng job')}
                 <select data-testid="qa-frames-quantity" value={framesQuantity} onChange={(e) => setFramesQuantity(Number(e.target.value))}>
@@ -942,9 +942,9 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                       {ingredientResolutions.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}{choice.tier ? ' · ' + choice.tier : ''}</option>)}
                     </select>
                   </label>
-                  <label className="qa-frame-field">{t('Thời lượng yêu cầu')} · {ingredientDuration} giây
-                    <input data-testid="qa-ingredients-duration" type="range" min={ingredientModel?.minSeconds ?? 1} max={ingredientModel?.maxSeconds ?? 1} disabled={!ingredientModel} step={1} value={ingredientDuration} onChange={(e) => setIngredientDuration(Number(e.target.value))} />
-                    <small>{ingredientVideoLength} {t('khung')} · {(ingredientVideoLength / (ingredientModel?.fps ?? 24)).toFixed(2)}s{ingredientModel?.durationLimitSource === 'application' ? ' · ' + t('Giới hạn ứng dụng') : ''}</small>
+                  <label className="qa-frame-field">{t('Thời lượng yêu cầu')} · {Number(ingredientDuration.toFixed(2))} giây
+                    <input data-testid="qa-ingredients-duration" type="range" min={ingredientModel?.frameMin ?? 1} max={ingredientModel?.frameMax ?? 1} disabled={!ingredientModel} step={ingredientModel?.frameStep ?? 1} value={ingredientVideoLength} onChange={(e) => setIngredientDuration(Number(e.target.value) / (ingredientModel?.fps ?? 24))} />
+                    <small>{ingredientVideoLength} {t('khung')} · {(ingredientVideoLength / (ingredientModel?.fps ?? 24)).toFixed(2)}s{ingredientModel ? ' · ' + ingredientModel.minSeconds.toFixed(2) + '–' + ingredientModel.maxSeconds.toFixed(2) + 's' : ''}{ingredientModel?.durationLimitSource === 'wangp' ? ' · ' + t('Trần chọn WanGP mặc định') : ''}</small>
                   </label>
                   <label className="qa-frame-field">{t('Số lượng job')}
                     <select value={framesQuantity} onChange={(e) => setFramesQuantity(Number(e.target.value))}>{[1, 2, 3, 4].map((q) => <option key={q} value={q}>x{q}</option>)}</select>

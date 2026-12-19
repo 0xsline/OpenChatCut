@@ -566,18 +566,17 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
               const frameStep = Number(schema.frames_steps ?? metadata.frames_steps) || 1;
               const frameOffset = Number(schema.frames_offset) || 0;
               const frameMin = Number(schema.frames_minimum ?? metadata.frames_minimum) || fps;
-              const declaredFrameMax = Number(schema.frames_selection_maximum ?? schema.frames_maximum ?? metadata.frames_maximum) || 0;
-              const frameMax = declaredFrameMax || fps * 30;
-              const sliding = metadata.sliding_window === true;
-              const supportedMaxFrames = sliding ? fps * 30 : frameMax;
+              const declaredFrameMax = Number(schema.frames_selection_maximum ?? schema.definition?.frames_selection_maximum) || 0;
+              const sliding = metadata.sliding_window === true || schema.definition?.sliding_window === true;
+              const supportedMaxFrames = declaredFrameMax || (sliding ? 737 : 337);
               const alignedMaxFrames = Math.floor((supportedMaxFrames - frameOffset) / frameStep) * frameStep + frameOffset;
-              const maxSeconds = Math.min(30, Math.ceil(alignedMaxFrames / fps));
+              const maxSeconds = alignedMaxFrames / fps;
               const choices = Array.isArray(schema.resolution_choices) ? schema.resolution_choices : [];
               return {
                 modelType, name: String(item.name ?? item.display_name ?? modelType), fps, frameStep, frameOffset, frameMin, frameMax: alignedMaxFrames,
-                minSeconds: Math.max(1, Math.ceil(frameMin / fps)), maxSeconds, slidingWindow: sliding,
-                durationLimitSource: sliding ? 'application' : declaredFrameMax ? 'model' : 'application',
-                defaultSeconds: Number(schema.defaults?.video_length) > 0 ? Math.round(Number(schema.defaults.video_length) / fps) : undefined,
+                minSeconds: frameMin / fps, maxSeconds, slidingWindow: sliding,
+                durationLimitSource: declaredFrameMax ? 'model' : 'wangp',
+                defaultSeconds: Number(schema.defaults?.video_length) > 0 ? Number(schema.defaults.video_length) / fps : undefined,
                 resolutions: choices.map((choice: any) => ({ label: String(choice.label ?? choice.value), value: String(choice.value), tier: String(choice.tier ?? '') })),
                 supportsStart: true, supportsEnd: true,
               };
@@ -602,8 +601,9 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
               const frameStep = Number(schema.frames_steps ?? metadata.frames_steps) || 1;
               const frameOffset = Number(schema.frames_offset) || 0;
               const frameMin = Number(schema.frames_minimum ?? metadata.frames_minimum) || fps;
-              const declaredMaximum = Number(schema.frames_selection_maximum ?? schema.frames_maximum ?? metadata.frames_maximum) || 0;
-              const maximum = metadata.sliding_window === true ? fps * 30 : declaredMaximum || fps * 30;
+              const declaredMaximum = Number(schema.frames_selection_maximum ?? schema.definition?.frames_selection_maximum) || 0;
+              const sliding = metadata.sliding_window === true || schema.definition?.sliding_window === true;
+              const maximum = declaredMaximum || (sliding ? 737 : 337);
               const frameMax = Math.floor((maximum - frameOffset) / frameStep) * frameStep + frameOffset;
               const maxReferences = Number(imageRoles.max_references ?? imageRoles.references_maximum ?? schema.max_image_refs);
               return {
@@ -624,10 +624,10 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
                 audioModes: audioSettings.map((choice: any) => ({ label: String(choice.label ?? choice.value ?? ''), value: String(choice.value ?? '') })),
                 videoModes: videoSettings.map((choice: any) => ({ label: String(choice.label ?? choice.value ?? ''), value: String(choice.value ?? '') })),
                 fps, frameStep, frameOffset, frameMin, frameMax,
-                minSeconds: Math.max(1, Math.ceil(frameMin / fps)), maxSeconds: Math.min(30, Math.ceil(frameMax / fps)),
-                slidingWindow: metadata.sliding_window === true,
-                durationLimitSource: metadata.sliding_window === true ? 'application' : declaredMaximum ? 'model' : 'application',
-                defaultSeconds: Number(schema.defaults?.video_length) > 0 ? Math.round(Number(schema.defaults.video_length) / fps) : undefined,
+                minSeconds: frameMin / fps, maxSeconds: frameMax / fps,
+                slidingWindow: sliding,
+                durationLimitSource: declaredMaximum ? 'model' : 'wangp',
+                defaultSeconds: Number(schema.defaults?.video_length) > 0 ? Number(schema.defaults.video_length) / fps : undefined,
                 resolutions: choices.map((choice: any) => ({ label: String(choice.label ?? choice.value), value: String(choice.value), tier: String(choice.tier ?? '') })),
               };
             });
@@ -689,11 +689,12 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
           const frameStep = Number(modelSchema.frames_steps ?? metadata.frames_steps) || 1;
           const frameOffset = Number(modelSchema.frames_offset) || 0;
           const frameMin = Number(modelSchema.frames_minimum ?? metadata.frames_minimum) || fps;
-          const frameMax = Number(modelSchema.frames_selection_maximum ?? modelSchema.frames_maximum ?? metadata.frames_maximum) || fps * 8;
-          const supportedMaxFrames = metadata.sliding_window === true ? fps * 30 : frameMax;
+          const frameMax = Number(modelSchema.frames_selection_maximum ?? modelSchema.definition?.frames_selection_maximum) ||
+            ((metadata.sliding_window === true || modelSchema.definition?.sliding_window === true) ? 737 : 337);
+          const supportedMaxFrames = frameMax;
           const alignedMaxFrames = Math.floor((supportedMaxFrames - frameOffset) / frameStep) * frameStep + frameOffset;
-          if (!Number.isFinite(reqDurationSec) || reqDurationSec < frameMin / fps || reqDurationSec > alignedMaxFrames / fps) throw new Error('Duration is outside the selected model schema limits');
-          const videoLength = Math.max(frameMin, Math.min(alignedMaxFrames, Math.ceil((reqDurationSec * fps - frameOffset) / frameStep) * frameStep + frameOffset));
+          if (!Number.isFinite(reqDurationSec) || reqDurationSec < frameMin / fps - 1e-8 || reqDurationSec > alignedMaxFrames / fps + 1e-8) throw new Error('Duration is outside the selected model schema limits');
+          const videoLength = Math.max(frameMin, Math.min(alignedMaxFrames, Math.ceil((reqDurationSec * fps - frameOffset) / frameStep - 1e-8) * frameStep + frameOffset));
           const workerResolution = reqResolution;
           const choices = Array.isArray(modelSchema.resolution_choices) ? modelSchema.resolution_choices : [];
           if (!choices.some((choice: any) => String(choice.value) === workerResolution)) throw new Error('Resolution is not supported by ' + reqModelType);
