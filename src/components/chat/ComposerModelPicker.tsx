@@ -1,7 +1,9 @@
+import { useState } from 'react';
+import { useLiveDirectories, useVisibleRefresh } from '../useLiveDirectories';
 import { useT } from '../../i18n/locale';
 import { theme } from '../../theme';
 import {
-  codexReasoningOverrideFor, selectAgentModel, type AgentModelChoice, type CodexReasoningOverride,
+  codexReasoningOverrideFor, refreshSubscriptionModels, selectAgentModel, type AgentModelChoice, type CodexReasoningOverride,
 } from '../../agent/model-selection';
 import { isRetiredModel, retirementFor } from '../../../shared/model-retirements';
 import { Icon } from '../icons';
@@ -88,11 +90,18 @@ export function ComposerModelPicker({
   readonly onCodexReasoningOverrideChange: (value: CodexReasoningOverride | undefined) => void;
 }) {
   const t = useT();
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLowerCase();
+  useVisibleRefresh(true, () => void refreshSubscriptionModels(), 'subscriptions');
+  useLiveDirectories(view.modelState.choices.flatMap(choice => choice.backend === 'api' ? [choice.provider] : []));
   // Retired models leave the picker; the active one stays so a saved selection
   // is never blanked — it is annotated instead.
-  const choices = view.modelState.choices.filter((choice) => (
-    choice.id === view.modelState.activeId || !isRetiredModel(choice.model)
-  ));
+  const matches = (choice: AgentModelChoice) => (choice.providerLabel + ' ' + choice.model).toLowerCase().includes(query);
+  const selectable = view.modelState.choices.filter(choice =>
+    choice.id === view.modelState.activeId || !isRetiredModel(choice.model));
+  const choices = selectable.filter(matches);
+  const activeIndex = choices.findIndex(choice => choice.id === view.modelState.activeId);
+  if (activeIndex > 0) choices.unshift(...choices.splice(activeIndex, 1));
   return (
     <ComposerPopover width={278} anchor={anchor} onClose={onClose} role="dialog" ariaLabel={t('本条对话使用的模型')}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 10.5, color: theme.textDim, padding: '4px 8px 6px' }}>
@@ -108,6 +117,16 @@ export function ComposerModelPicker({
         <div style={{ padding: '7px 9px 9px', color: theme.textDim, fontSize: 11.5, lineHeight: 1.5 }}>
           {view.modelState.loaded ? t('请先在设置中配置一个模型厂商。') : t('正在读取模型配置…')}
         </div>
+      )}
+      {(selectable.length > 8 || search) && (
+        <input type="search" placeholder={t('搜索厂商或模型')} aria-label={t('搜索厂商或模型')}
+          value={search} onChange={event => setSearch(event.target.value)}
+          style={{ display: 'block', boxSizing: 'border-box', width: 'calc(100% - 16px)', margin: '4px 8px 6px',
+            font: 'inherit', fontSize: 11.5, padding: '5px 7px', color: theme.text, background: theme.inset,
+            border: '0.5px solid ' + theme.border, borderRadius: 4 }} />
+      )}
+      {query && choices.length === 0 && (
+        <div style={{ padding: '7px 9px', fontSize: 11.5, color: theme.textDim }}>{t('没有匹配的模型')}</div>
       )}
       {choices.map((choice) => {
         const active = choice.id === view.modelState.activeId;

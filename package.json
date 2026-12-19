@@ -121,6 +121,7 @@
     "@aws-sdk/s3-request-presigner": "^3.1154.0",
     "@babel/standalone": "^8.0.7",
     "@e2b/code-interpreter": "^2.9.0",
+    "@earendil-works/pi-ai": "1.10.0",
     "@fal-ai/client": "1.10.1",
     "@ffprobe-installer/ffprobe": "^2.1.2",
     "@github/copilot-sdk": "1.0.11",

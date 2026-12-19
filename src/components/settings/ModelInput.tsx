@@ -2,15 +2,18 @@
 import { useT } from '../../i18n/locale';
 import { isRetiredModel, retirementFor } from '../../../shared/model-retirements';
 import { fieldPlaceholder, type SettingsField } from './settingsSchema';
-import { WARN, input, select } from './settingsVendorPane.styles';
+import { theme } from '../../theme';
+import type { SettingsDirectory } from './useModelDirectory';
+import { WARN, input, select, clearBtn } from './settingsVendorPane.styles';
 
 interface TextInputProps {
-  field: SettingsField; shown: string; reveal: boolean; configured: boolean; stagedClear: boolean;
+  suggestions?: readonly string[]; field: SettingsField; shown: string; reveal: boolean; configured: boolean; stagedClear: boolean;
   onStage: (field: SettingsField, raw: string) => void;
 }
 
-export function TextInput({ field, shown, reveal, configured, stagedClear, onStage }: TextInputProps) {
-  const listId = field.kind === 'text' && field.options ? `cc-dl-${field.name}` : undefined;
+export function TextInput({ field, suggestions, shown, reveal, configured, stagedClear, onStage }: TextInputProps) {
+  const ids = suggestions ?? field.options?.map(option => option.value);
+  const listId = field.kind === 'text' && ids?.length ? `cc-dl-${field.name}` : undefined;
   const displayValue = stagedClear ? shown : shown || field.defaultValue || '';
   return (
     <>
@@ -24,7 +27,7 @@ export function TextInput({ field, shown, reveal, configured, stagedClear, onSta
       />
       {listId && (
         <datalist id={listId}>
-          {field.options?.map((o) => <option key={o.value} value={o.value} />)}
+          {ids?.map(id => <option key={id} value={id} />)}
         </datalist>
       )}
     </>
@@ -60,7 +63,7 @@ export function ModelInput({ field, shown, models, reveal, loading, configured, 
   return (
     <div style={{ display: 'flex', alignItems: 'stretch', gap: 7 }}>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <TextInput field={field} shown={shown} reveal={reveal} configured={configured}
+        <TextInput field={field} suggestions={models} shown={shown} reveal={reveal} configured={configured}
           stagedClear={stagedClear} onStage={onStage} />
       </div>
       <select
@@ -75,7 +78,29 @@ export function ModelInput({ field, shown, models, reveal, loading, configured, 
         style={{ ...select, width: 118, flex: '0 0 118px' }}
       >
         <option value="">{loading ? t('读取中…') : t('选择模型')}</option>
-        {[...new Set(models)].map((model) => <option key={model} value={model}>{model}</option>)}      </select>
+        {[...new Set(models)].map((model) => <option key={model} value={model}>{model}</option>)}
+      </select>
     </div>
+  );
+}
+
+export function DirectoryStatus({ directory }: { directory: SettingsDirectory }) {
+  const t = useT();
+  const { source, pending, failed, refresh, models, draft } = directory;
+  const label = source === 'preview' ? t('测试目录') : source === 'live' ? t('接口目录') : t('内置目录');
+  return (
+    <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, fontSize: 10.5, color: theme.textDim }}>
+      <span role="status">
+        {label} · {t('{n} 个模型', { n: models.length })}
+        {pending ? ' · ' + t('读取中…') : failed
+          ? <span style={{ color: theme.danger }}> · {source === 'live' ? t('更新失败，沿用上次结果') : t('未读取到可用模型')}</span>
+          : draft && source !== 'preview' ? ' · ' + t('测试连接以读取当前配置') : null}
+      </span>
+      {refresh && <button type="button" disabled={pending}
+        onClick={event => { event.preventDefault(); refresh(); }}
+        style={{ ...clearBtn, color: theme.textDim, opacity: pending ? 0.6 : 1 }}>
+        {t('刷新目录')}
+      </button>}
+    </span>
   );
 }

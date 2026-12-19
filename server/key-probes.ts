@@ -5,6 +5,7 @@
 // The provider's error copy is flattened and truncated before entering the message. Align the endpoints and authentication headers of each provider call one by one
 // (Doubao audio-generation X-Api-Key / MiniMax base_resp / Gemini x-goog-api-key...).
 import { proxyDispatcher } from './outbound-proxy.ts';
+import { parseChatModels, readModelPages } from './llm-model-directory.ts';
 import { getKey, KEY_NAMES, type KeyName } from './keystore.ts';
 import { r2Probe } from './r2.ts';
 import { mediaDirProbe, mediaDirPostCheck, mediaDirOkText } from './media-dir.ts';
@@ -105,9 +106,11 @@ function llmProbe(provider: LlmProvider): ProbeDef {
           ? { 'x-goog-api-key': key }
           : key ? bearer(key) : {};
       const root = resolveLlmBaseUrl(provider, get(baseUrlName), AI_SDK_BASE_URL_FORMAT);
-      return fetchWithProxy(`${root}/models`, { signal: t(), headers });
+      const signal = t();
+      return readModelPages(`${root}/models`, protocol, (url) =>
+        fetchWithProxy(url, { signal, headers, redirect: 'error', cache: 'no-store' }));
     },
-    models: parseModelCatalog,
+    models: (text) => parseChatModels(text, protocol === 'google'),
   };
 }
 

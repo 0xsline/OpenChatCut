@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+  bundledChatModels,
   listVisionModels,
   resolveModelCapabilities,
   type ModelIdentity,
@@ -89,3 +90,23 @@ assert.equal(resolveModelCapabilities(identity('runcrate', 'unknown-custom-model
 const runtimeVision = { backend: 'codex', provider: 'openai', modelId: 'new-codex-model' } as const;
 assert.equal(resolveModelCapabilities(runtimeVision, [], true).supportsImages.value, true);
 assert.equal(resolveModelCapabilities(runtimeVision, [{ ...runtimeVision, supportsImages: false }], true).supportsImages.value, false);
+
+// Pi 1.10 adds Astra ahead of the vendored models.dev snapshot. Exact
+// application limits and explicit overrides continue to take precedence.
+const astra = identity('openai', 'gpt-6.3-astra');
+const facts = resolveModelCapabilities(astra);
+assert.deepEqual(facts.contextWindowTokens, { value: 272_000, estimated: false, source: 'catalog' });
+assert.equal(facts.maxOutputTokens.value, 128_000);
+assert.equal(facts.supportsImages.value, true);
+assert.equal(facts.supportsTools.value, true);
+assert.deepEqual(facts.reasoningEfforts.value, ['low', 'medium', 'high', 'xhigh', 'max']);
+assert.equal(resolveModelCapabilities(astra, [{ ...astra, supportsTools: false }]).supportsTools.value, false);
+assert.deepEqual(resolveModelCapabilities(identity('opper', astra.modelId)), facts);
+assert.ok(listVisionModels('openai').includes(astra.modelId));
+assert.ok(bundledChatModels('openai').includes(astra.modelId));
+assert.ok(!bundledChatModels('openai').includes('text-embedding-3-small'));
+assert.ok(!bundledChatModels('openai').includes('gpt-image-1'));
+assert.ok(!bundledChatModels('gemini').includes('gemini-3-pro-image'));
+assert.ok(!listVisionModels('gemini').includes('gemini-3-pro-image'));
+assert.ok(bundledChatModels('openrouter').includes('openai/gpt-6.3-astra'));
+assert.equal(resolveModelCapabilities(identity('openrouter', 'openai/gpt-6.3-astra')).contextWindowTokens.value, 1_050_000);

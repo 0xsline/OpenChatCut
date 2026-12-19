@@ -1,3 +1,4 @@
+import { getDirectory, refreshDirectory } from './api-model-directory';
 import assert from 'node:assert/strict';
 import {
   isLocalLlmProvider,
@@ -13,6 +14,7 @@ import {
   applyAgentModelStatus,
   applyCodexAgentStatus,
   getAgentModelSnapshot,
+  refreshSubscriptionModels,
   selectAgentModel,
 } from './model-selection.ts';
 import { MODEL_CAPABILITY_OVERRIDES_KEY } from '../../shared/model-capabilities.ts';
@@ -149,5 +151,75 @@ assert.equal(vendorConfigured(null, codexPage, {
   account: { type: 'apiKey', email: null, planType: null },
 }), false);
 globalThis.fetch = originalFetch;
+
+// New live entries belong to a conversation, not to the saved key settings.
+{
+  const keys = { LLM_OPENAI_API_KEY: { configured: true } };
+  applyAgentModelStatus(keys, { LLM_OPENAI_MODEL: 'gateway-default' });
+  const reads: Array<(value: Response) => void> = [];
+  const requests: Array<{ page: string; overrides: Record<string, string> }> = [];
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    assert.equal(url, '/api/keys/test');
+    requests.push(JSON.parse(String(init.body)));
+    return new Promise<Response>(resolve => reads.push(resolve));
+  }) as typeof fetch;
+  try {
+    const first = refreshDirectory('openai');
+    await refreshDirectory('openai');
+    assert.deepEqual(requests, [{ page: 'llm/openai', overrides: {} }]);
+    reads.shift()!(Response.json({ ok: true, models: ['gpt-6.3-astra', 'old', 'old', null, ' ', 'whisper-1'] }));
+    await first;
+    assert.deepEqual(getDirectory('openai').ids, ['gpt-6.3-astra', 'old']);
+    assert.equal(getAgentModelSnapshot().activeId, 'openai:gateway-default');
+    selectAgentModel('openai:gpt-6.3-astra');
+    assert.equal(MODEL, 'gpt-6.3-astra');
+    const replaced = refreshDirectory('openai');
+    reads.shift()!(Response.json({ ok: true, models: ['new'] }));
+    await replaced;
+    assert.equal(getAgentModelSnapshot().activeId, 'openai:gpt-6.3-astra');
+    assert.ok(!getAgentModelSnapshot().choices.some(choice => choice.model === 'old'));
+    assert.ok(getAgentModelSnapshot().choices.some(choice => choice.model === 'new'));
+    const unavailable = refreshDirectory('openai');
+    reads.shift()!(Response.json({ ok: false, models: ['invalid'] }));
+    await unavailable;
+    assert.equal(getDirectory('openai').failed, true);
+    assert.deepEqual(getDirectory('openai').ids, ['new']);
+    const stale = refreshDirectory('openai');
+    applyAgentModelStatus({}, {});
+    reads.shift()!(Response.json({ ok: true, models: ['stale'] }));
+    await stale;
+    assert.equal(getDirectory('openai').ids, undefined);
+    assert.deepEqual(getAgentModelSnapshot().choices, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+// Picking from a subscription must observe additions without reviving
+// an account that signed out during a refresh.
+{
+  const reads: Array<(value: Response) => void> = [];
+  globalThis.fetch = (async (url: string) => {
+    assert.equal(url, '/api/codex/models');
+    return new Promise<Response>(resolve => reads.push(resolve));
+  }) as typeof fetch;
+  const models = [{ id: 'codex-new', label: 'New', isDefault: true, supportedReasoningEfforts: [] }];
+  try {
+    applyCodexAgentStatus(signedInCodex, '', '', []);
+    const adding = refreshSubscriptionModels();
+    await refreshSubscriptionModels();
+    assert.equal(reads.length, 1);
+    reads.shift()!(Response.json({ models }));
+    await adding;
+    assert.equal(getAgentModelSnapshot().choices[0]?.model, 'codex-new');
+    const late = refreshSubscriptionModels();
+    applyCodexAgentStatus({ ...signedInCodex, installed: false, account: null }, '', '', []);
+    reads.shift()!(Response.json({ models }));
+    await late;
+    assert.deepEqual(getAgentModelSnapshot().choices, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
 
 console.log('local model verification passed');

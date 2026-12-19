@@ -1,8 +1,10 @@
 import { itSettingsDecision } from './settingsDecision';
+import { itSettingsModelDirectory } from './settingsModelDirectory';
 import { itSettingsStorage } from './settingsStorage';
 
 const overrides: Record<string, string> = {
   ...itSettingsDecision,
+  ...itSettingsModelDirectory,
   '选择 Fal.ai 作为默认厂商，然后选择模型。聊天中指定的模型优先于此默认值。': 'Seleziona Fal.ai come fornitore predefinito, quindi scegli un modello. Un modello richiesto esplicitamente in chat ha la precedenza su questa impostazione.',
 
   '当前版本号：{version}': 'Versione corrente: {version}',

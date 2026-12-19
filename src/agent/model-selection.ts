@@ -1,3 +1,4 @@
+import { clearDirectories, getDirectory, refreshDirectory, subscribeDirectories } from './api-model-directory';
 import type { CodexAgentModel, CodexAgentStatus } from '../../shared/codex-agent';
 import type { CopilotAgentModel, CopilotAgentStatus } from '../../shared/copilot-agent';
 import type { ClaudeCodeAgentModel, ClaudeCodeAgentStatus } from '../../shared/claude-code-agent';
@@ -22,6 +23,9 @@ import {
   type ModelCapabilityOverride,
   type ModelIdentity,
 } from '../../shared/model-capabilities';
+import { fetchCodexModels } from './codex/client';
+import { fetchClaudeCodeModels } from './claude-code/client';
+import { fetchCopilotModels } from './copilot/client';
 import { setLlmConfig } from './providerConfig';
 
 interface KeyStateLike {
@@ -64,6 +68,7 @@ export interface AgentModelSnapshot {
 
 let snapshot: AgentModelSnapshot = { choices: [], activeId: '', loaded: false };
 let apiModelChoices: readonly AgentModelChoice[] = [];
+const discovered = new Map<LlmProvider, AgentModelChoice[]>();
 let codexModelChoices: readonly AgentModelChoice[] = [];
 let claudeCodeModelChoices: readonly AgentModelChoice[] = [];
 let capabilityOverrides: readonly ModelCapabilityOverride[] = [];
@@ -150,6 +155,7 @@ function allChoices(): readonly AgentModelChoice[] {
     ...codexModelChoices,
     ...copilotModelChoices,
     ...claudeCodeModelChoices,
+    ...Array.from(discovered.values()).flat(),
   ];
 }
 function rebuildClaudeCodeChoices(): void {
@@ -256,11 +262,36 @@ function rebuildCopilotChoices(): void {
     });
 }
 
+// Live choices are session options. Never rewrite the configured default, or
+// drop the current conversation's model when a gateway changes its catalog.
+subscribeDirectories((provider) => {
+  if (!provider) return;
+  const { ids, pending, failed } = getDirectory(provider);
+  const base = apiModelChoices.find(choice => choice.provider === provider);
+  if (!base || !ids || pending || failed) return;
+  const models = new Set(ids);
+  const active = getActiveAgentModelChoice();
+  if (active?.backend === 'api' && active.provider === provider) models.add(active.model);
+  models.delete(base.model);
+  const previous = discovered.get(provider);
+  const next = [...models];
+  if (previous?.length === next.length && previous.every((entry, i) => entry.model === next[i])) return;
+  discovered.set(provider, next.map(model => ({
+    ...base, model, id: provider + ':' + model,
+    capabilities: modelCapabilities({ backend: 'api', provider, modelId: model }),
+  })));
+  const choices = allChoices();
+  const preferred = loadAgentModelPref();
+  commitChoices(choices, choices.some(choice => choice.id === preferred) ? preferred : snapshot.activeId);
+});
+
 export function applyAgentModelStatus(
   keys: Record<string, KeyStateLike>,
   models: Record<string, string>,
 ): void {
   capabilityOverrides = safeOverrides(models[MODEL_CAPABILITY_OVERRIDES_KEY]);
+  clearDirectories();
+  discovered.clear();
   apiModelChoices = apiChoices(keys, models);
   codexSavedModel = models.CODEX_MODEL?.trim() ?? codexSavedModel;
   codexSavedReasoningEffort = models.CODEX_REASONING_EFFORT?.trim() ?? codexSavedReasoningEffort;
@@ -281,6 +312,8 @@ export function applyAgentModelStatus(
     true,
     apiModelChoices.find((choice) => choice.id === initialApiId),
   );
+  const restore = apiModelChoices.find(choice => preferred?.startsWith(choice.provider + ':'));
+  if (restore && preferred !== restore.id) void refreshDirectory(restore.provider);
 }
 
 function selectedReasoningEffort(requested: string | undefined, capabilities: ModelCapabilities): string {
@@ -344,6 +377,41 @@ export function applyClaudeCodeAgentStatus(
   const preserved = choices.some((choice) => choice.id === preferred) ? preferred
     : choices.some((choice) => choice.id === snapshot.activeId) ? snapshot.activeId : '';
   commitChoices(choices, preserved || claudeCodeModelChoices[0]?.id || choices[0]?.id || '', true);
+}
+
+// While the chat picker is visible, only query connected subscriptions.
+// Ignore late responses after a login, logout or a newer settings lookup.
+const reading = new WeakSet<object>();
+async function readSubscription<T extends { readonly id: string }>(
+  status: object,
+  fetchModels: () => Promise<{ readonly models: readonly T[]; readonly error?: string }>,
+  onModels: (models: readonly T[]) => void,
+): Promise<void> {
+  if (reading.has(status)) return;
+  reading.add(status);
+  try {
+    const result = await fetchModels().catch(() => null);
+    if (result && !result.error && result.models?.length) onModels(result.models);
+  } finally {
+    reading.delete(status);
+  }
+}
+
+export async function refreshSubscriptionModels(): Promise<void> {
+  const codex = codexStatus;
+  const copilot = copilotStatus;
+  const claude = claudeCodeStatus;
+  await Promise.all([
+    codex?.installed && codex.account?.type === 'chatgpt' && readSubscription(codex, fetchCodexModels, models => {
+      if (codex === codexStatus) applyCodexAgentStatus(codex, undefined, undefined, models);
+    }),
+    copilot?.installed && copilot.supported && copilot.authenticated && readSubscription(copilot, fetchCopilotModels, models => {
+      if (copilot === copilotStatus) applyCopilotAgentStatus(copilot, undefined, undefined, models);
+    }),
+    claude?.installed && claude.account?.loggedIn && readSubscription(claude, fetchClaudeCodeModels, models => {
+      if (claude === claudeCodeStatus) applyClaudeCodeAgentStatus(claude, undefined, models);
+    }),
+  ]);
 }
 
 export function getAgentModelSnapshot(): AgentModelSnapshot {

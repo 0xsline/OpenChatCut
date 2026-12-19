@@ -1,3 +1,4 @@
+import { useModelDirectory } from './useModelDirectory';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { theme } from '../../theme';
 import { t, useT } from '../../i18n/locale';
@@ -228,14 +229,13 @@ function applySavedToAgent(next: KeyStatusResponse): void {
   if (next.models) applyAgentModelStatus(next.keys, next.models);
 }
 
-
 function useFieldContext(
   status: KeyStatusResponse | null,
   values: Values,
   setValues: React.Dispatch<React.SetStateAction<Values>>,
   reveal: boolean,
   refreshStatus: () => Promise<void>,
-  copilotEnabled: boolean,
+  page: SettingsVendorPage,
   openPage: (route: string) => void,
 ): FieldCtx {
   const [modelOptions, setModelOptions] = useState<Record<string, readonly string[]>>({});
@@ -244,7 +244,8 @@ function useFieldContext(
     modelValue(status, 'CODEX_MODEL'),
     modelValue(status, 'CODEX_REASONING_EFFORT'),
   );
-  const copilot = useCopilotSettings(copilotEnabled);
+  const copilot = useCopilotSettings(page.connection === 'copilot');
+  const directory = useModelDirectory(page, status, values);
   const claudeCode = useClaudeCodeSettings(modelValue(status, 'CLAUDE_CODE_MODEL'));
   const onStage = (field: SettingsField, raw: string): void => {
     const staged = stageFieldValue(values, field, raw, status, codex.models, autoClearedEffort);
@@ -267,9 +268,10 @@ function useFieldContext(
       : { ...previous, [field.name]: '' });
   };
   return {
-    status, values, reveal, onStage, onToggleClear, modelOptions, codex, copilot, claudeCode,
+    status, values, reveal, onStage, onToggleClear, modelOptions, directory, codex, copilot, claudeCode,
     refreshStatus, openPage,
     onModelsDiscovered: (name, models) => {
+      if (directory?.field === name) return directory.accept(models);
       setModelOptions((previous) => ({ ...previous, [name]: [...new Set(models)] }));
     },
   };
@@ -297,8 +299,7 @@ export function SettingsDialog({ onClose, initialVendor }: { onClose: () => void
       // Keep the stale snapshot; the next save or dialog open refreshes it.
     }
   };
-  const ctx = useFieldContext(status, values, setValues, reveal, refreshStatus,
-    page.connection === 'copilot', openPage);
+  const ctx = useFieldContext(status, values, setValues, reveal, refreshStatus, page, openPage);
   useEffect(() => {
     if (!status?.models) return;
     syncTranscriptionPreferences(status.models);

@@ -2,6 +2,7 @@
 import './decision-select.css';
 import { DECISIONS, decisionServices, defaultDecisionModel } from '../../../shared/decision';
 import { decisionMark } from '../../../shared/decision-catalog';
+import { useVisibleRefresh } from '../useLiveDirectories';
 import { useState } from 'react';
 import { theme, themeAlpha } from '../../theme';
 import { t, useT } from '../../i18n/locale';
@@ -16,7 +17,7 @@ import { shouldRenderModelPicker } from './codexReasoning';
 import { llmProviderConfigNames, normalizeLlmProvider } from '../../../shared/llm-providers';
 import { MODEL_CAPABILITY_OVERRIDES_KEY } from '../../../shared/model-capabilities';
 import { filterSelectableModels } from '../../../shared/model-retirements';
-import { ModelInput, RetirementHint, TextInput } from './ModelInput';
+import { DirectoryStatus, ModelInput, RetirementHint, TextInput } from './ModelInput';
 import { CopilotVendorPane } from './CopilotVendorPane';
 import { ModelCapabilityEditor } from './ModelCapabilityEditor';
 import { XaiOauthVendorPane } from './XaiOauthVendorPane';
@@ -60,6 +61,13 @@ export function VendorPane({ page, hint, ctx }: {
   page: SettingsVendorPage; hint: string; ctx: FieldCtx;
 }) {
   const t = useT();
+  const cli = page.connection === 'codex' && ctx.codex.status?.account?.type === 'chatgpt' ? ctx.codex
+    : page.connection === 'claude-code' && ctx.claudeCode.status?.account?.loggedIn ? ctx.claudeCode
+    : page.connection === 'copilot' && ctx.copilot.status?.authenticated && ctx.copilot.status.supported ? ctx.copilot
+    : undefined;
+  useVisibleRefresh(Boolean(cli), () => {
+    if (cli && !cli.modelBusy) void cli.discoverModels();
+  });
   if (page.connection === 'codex') return <CodexVendorPane page={page} hint={hint} ctx={ctx} />;
   if (page.connection === 'copilot') return (
     <CopilotVendorPane page={page} hint={hint} ctx={ctx} rawOverrides={capabilityOverridesValue(ctx)}
@@ -186,7 +194,7 @@ function LocalModelsPane({ page, fields, ctx }: {
 
 interface ProbeRequestResult { body: ProbeResponse; staged: boolean; }
 interface ProbeResponse { ok: boolean; message: string; latencyMs?: number; models?: string[]; }
-interface ProbeShown { page: string; ok: boolean; message: string; }
+interface ProbeShown { page: string; scope?: object; ok: boolean; message: string; }
 
 /** Unsaved temporary values in the fields on this page → detect overrides; the empty string represents the default value for this test. */
 function stagedOverrides(page: SettingsVendorPage, values: Values): Record<string, string> {
@@ -220,7 +228,8 @@ export function TestConnectionRow({ page, ctx }: { page: SettingsVendorPage; ctx
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ProbeShown | null>(null);
-  const shown = result && result.page === page.key ? result : null;
+  const scope = ctx.directory?.scope;
+  const shown = result && result.page === page.key && result.scope === scope ? result : null;
 
   const test = async (): Promise<void> => {
     setBusy(true); setResult(null);
@@ -230,13 +239,13 @@ export function TestConnectionRow({ page, ctx }: { page: SettingsVendorPage; ctx
       // The server appends measured latency after the translatable status.
       const latency = body.message.match(/ · \d+ms$/)?.[0] ?? '';
       const message = t(body.message.slice(0, body.message.length - latency.length)) + latency;
-      setResult({ page: page.key, ok: body.ok, message: message + suffix });
+      setResult({ page: page.key, scope, ok: body.ok, message: message + suffix });
       const modelField = page.fields.find((field) => field.discoverableModel);
       if (body.ok && modelField && Array.isArray(body.models)) {
         ctx.onModelsDiscovered(modelField.name, body.models);
       }
     } catch (err) {
-      setResult({ page: page.key, ok: false, message: err instanceof Error ? err.message : String(err) });
+      setResult({ page: page.key, scope, ok: false, message: err instanceof Error ? err.message : String(err) });
     } finally {
       setBusy(false);
     }
@@ -301,13 +310,14 @@ export function FieldRow({ field, ctx }: { field: SettingsField; ctx: FieldCtx }
   const shown = value ?? (isModelField(field) ? modelValue(status, field.name) : '');
   // Select uses the "default" option to clear; toggle's off/on itself is set/clear.
   const clearable = configured && field.kind !== 'select' && field.kind !== 'toggle';
+  const directory = ctx.directory?.field === field.name ? ctx.directory : undefined;
   const discovered = field.name === 'CODEX_MODEL'
     ? ctx.codex.models.map((model) => model.id)
     : field.name === 'COPILOT_MODEL'
       ? ctx.copilot.models.filter((model) => model.supportsTools).map((model) => model.id)
       : field.name === 'CLAUDE_CODE_MODEL'
         ? ctx.claudeCode.models.map((model) => model.id)
-        : field.discoverableModel ? ctx.modelOptions[field.name] ?? [] : [];
+        : field.discoverableModel ? directory?.models ?? ctx.modelOptions[field.name] ?? [] : [];
   // Pickers offer only models that still work; a saved value survives filtering
   // and is warned about below instead of being silently dropped.
   const models = filterSelectableModels(discovered, { keep: shown });
@@ -336,7 +346,7 @@ export function FieldRow({ field, ctx }: { field: SettingsField; ctx: FieldCtx }
         ? <ToggleSwitch field={field} shown={shown} onStage={onStage} />
         : shouldRenderModelPicker(field, models.length)
           ? <ModelInput field={field} shown={shown} models={models} reveal={reveal}
-              loading={(field.name === 'CODEX_MODEL' && ctx.codex.modelBusy)
+              loading={directory?.pending || (field.name === 'CODEX_MODEL' && ctx.codex.modelBusy)
                 || (field.name === 'COPILOT_MODEL' && ctx.copilot.modelBusy)
                 || (field.name === 'CLAUDE_CODE_MODEL' && ctx.claudeCode.modelBusy)}
               configured={configured} stagedClear={stagedClear} onStage={onStage} />
@@ -346,6 +356,7 @@ export function FieldRow({ field, ctx }: { field: SettingsField; ctx: FieldCtx }
             ? <DirectoryInput field={field} shown={shown} stagedClear={stagedClear} onStage={onStage} />
             : <TextInput field={field} shown={shown} reveal={reveal} configured={configured}
                 stagedClear={stagedClear} onStage={onStage} />}
+      {directory && <DirectoryStatus directory={directory} />}
       {field.note && <span style={{ fontSize: 10.5, color: theme.textDim }}>{t(field.note)}</span>}
       {isModelField(field) && <RetirementHint model={shown} />}
     </label>

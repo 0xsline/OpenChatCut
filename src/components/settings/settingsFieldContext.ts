@@ -1,3 +1,4 @@
+import type { SettingsDirectory } from './useModelDirectory';
 import type { CodexSettingsController } from './useCodexSettings';
 import type { CopilotSettingsController } from './useCopilotSettings';
 import type { ClaudeCodeSettingsController } from './useClaudeCodeSettings';
@@ -10,6 +11,7 @@ export interface FieldCtx {
   reveal: boolean;
   onStage: (field: SettingsField, raw: string) => void;
   onToggleClear: (field: SettingsField) => void;
+  directory?: SettingsDirectory;
   modelOptions: Record<string, readonly string[]>;
   onModelsDiscovered: (name: string, models: readonly string[]) => void;
   codex: CodexSettingsController;

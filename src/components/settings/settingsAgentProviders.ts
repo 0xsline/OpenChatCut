@@ -15,7 +15,7 @@ const llmPage = (preset: (typeof LLM_PROVIDER_PRESETS)[number]): SettingsVendorP
     note: preset.id === 'anthropic'
       ? '内置 Agent 可使用 Anthropic API Key，也可以在下方「Anthropic · Claude Code」页用 Claude 订阅登录（无需 API Key）。'
         + '独立运行的 Claude Code 会话也可以通过「外部 Agent 接入 (MCP)」驱动 OpenChatCut。'
-      : '每个厂商独立保存地址、密钥与模型。先测试连接，成功后可从接口返回的模型中选择。',
+      : '每个厂商独立保存地址、密钥与模型。保存后自动更新模型目录。',
     ...(preset.id === 'anthropic'
       ? { noteAction: { label: '外部 Agent 接入 (MCP)', action: 'open-mcp-guide' } }
       : {}),
@@ -42,8 +42,7 @@ const llmPage = (preset: (typeof LLM_PROVIDER_PRESETS)[number]): SettingsVendorP
         kind: 'text',
         defaultLabel: preset.defaultModel,
         discoverableModel: true,
-        note: '测试连接后可直接选择接口返回的模型，也可以手动填写模型 ID。',
-        options: [{ value: preset.defaultModel, label: preset.defaultModel }],
+        note: '可从目录选择，也可以手动填写模型 ID。',
       },
     ],
   };
@@ -114,8 +113,7 @@ const XAI_OAUTH_PAGE: SettingsVendorPage = {
   fields: [{
     name: 'LLM_XAI_OAUTH_MODEL', label: '模型', kind: 'text', defaultLabel: 'grok-4.6',
     discoverableModel: true,
-    note: '测试连接后可直接选择接口返回的模型，也可以手动填写模型 ID。',
-    options: [{ value: 'grok-4.6', label: 'grok-4.6' }],
+    note: '可从目录选择，也可以手动填写模型 ID。',
   }],
 };
 

@@ -63,13 +63,13 @@ export function useCopilotSettings(enabled: boolean): CopilotSettingsController 
     try {
       const response = await fetchCopilotModels();
       if (!mounted.current) return response.models;
-      setModels(response.models);
+      if (!response.error) setModels(response.models);
       setModelBusy(false);
       if (response.error) setModelError(response.error);
       const current = await fetchCopilotStatus().catch(() => null);
       if (current && mounted.current) {
         setStatus(current);
-        applyCopilotAgentStatus(current, undefined, undefined, response.models);
+        applyCopilotAgentStatus(current, undefined, undefined, response.error ? undefined : response.models);
       }
       return response.models;
     } catch {
@@ -81,7 +81,14 @@ export function useCopilotSettings(enabled: boolean): CopilotSettingsController 
     }
   }, [mounted]);
 
-  useEffect(() => { if (enabled) void refresh(); }, [enabled, refresh]);
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    void refresh().then(next => {
+      if (active && next?.installed && next.supported && next.authenticated) void discoverModels();
+    });
+    return () => { active = false; };
+  }, [enabled, refresh, discoverModels]);
 
   return { status, loading, error, modelBusy, modelError, models, refresh, discoverModels };
 }

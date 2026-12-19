@@ -1,5 +1,7 @@
 import modelsDevCatalog from '../assets/model-capabilities/models-dev.json' with { type: 'json' };
-import { LLM_PROVIDER_PRESETS, type LlmProvider } from './llm-providers.js';
+import { isChatModelId } from './chat-model-id.js';
+import { piModelFacts, piModels } from './pi-models.js';
+import { LLM_PROVIDER_PRESETS, defaultModelForProvider, type LlmProvider } from './llm-providers.js';
 import { filterSelectableModels } from './model-retirements.js';
 
 export const MODEL_CAPABILITY_OVERRIDES_KEY = 'AGENT_MODEL_CAPABILITY_OVERRIDES';
@@ -95,7 +97,8 @@ function catalogProviderId(provider: LlmProvider, modelId?: string): LlmProvider
   if ((provider === 'cheaperinference' || provider === 'api-route' || provider === 'opper') && modelId) {
     const providers = [copilotProviderForModel(modelId), ...Object.keys(catalogProviders) as LlmProvider[]];
     // Exact ids win over snapshot prefixes, including non-Copilot model families.
-    return providers.find((id) => catalogProviders[id]?.[modelId])
+    return providers.find(id => Object.hasOwn(catalogProviders[id] ?? {}, modelId))
+      ?? providers.find(id => Object.hasOwn(piModels(id), modelId))
       ?? providers.find((id) => Object.keys(catalogProviders[id] ?? {}).some((base) => modelId.startsWith(`${base}-`)))
       ?? provider;
   }
@@ -243,6 +246,14 @@ export function findModelCapabilityOverride(
   return records.find((record) => identityKey(record) === identityKey(identity));
 }
 
+/** Suggestions only. A provider's live response can differ by account or gateway. */
+export function bundledChatModels(provider: LlmProvider): readonly string[] {
+  const catalog = catalogProviders[provider === 'xai-oauth' ? 'xai' : provider];
+  return filterSelectableModels([...new Set([
+    defaultModelForProvider(provider), ...Object.keys(piModels(provider)), ...Object.keys(catalog ?? {}),
+  ])].filter(isChatModelId));
+}
+
 /**
  * Vision-capable model ids for a provider from the models.dev catalog,
  * with the provider's currently configured model appended when it is not
@@ -264,7 +275,10 @@ export function listVisionModels(
   // deprecation field), so the picker list drops them; a configured retired
   // model is appended below and therefore stays visible rather than vanishing.
   const ids = filterSelectableModels(
-    Object.keys(catalog).filter((id) => (catalog[id]?.input ?? []).includes('image')),
+    [...new Set([
+      ...Object.keys(catalog).filter(id => catalog[id]?.input?.includes('image')),
+      ...Object.values(piModels(provider)).filter(m => m.input.includes('image') && !Object.hasOwn(catalog, m.id)).map(m => m.id),
+    ])].filter(isChatModelId),
   );
   if (ids.length === 0 && provider !== 'ollama' && provider !== 'lmstudio') return [];
   if (configuredModel && !ids.includes(configuredModel)) return [...ids, configuredModel];
@@ -278,8 +292,13 @@ export function resolveModelCapabilities(
 ): ModelCapabilities {
   // Snapshot model ids (e.g. qwen3.7-plus-2026-05-26) share the base model's
   // catalog entry: match exact first, then the longest `base-` prefix.
-  const catalog = catalogProviders[catalogProviderId(identity.provider, identity.modelId)] ?? {};
-  const model = catalog[identity.modelId]
+  const catalogProvider = catalogProviderId(identity.provider, identity.modelId);
+  const catalog = catalogProviders[catalogProvider] ?? {};
+  // Keep explicit application limits (including long-context variants). An
+  // exact Pi entry outranks a prefix estimate from a different generation.
+  const model = (Object.hasOwn(catalog, identity.modelId) ? catalog[identity.modelId] : undefined)
+    ?? (identity.backend === 'api' || identity.backend === 'codex'
+      ? piModelFacts(catalogProvider, identity.modelId, identity.backend === 'codex') : undefined)
     ?? (() => {
       const snapshotBase = Object.keys(catalog)
         .filter((id) => identity.modelId.startsWith(`${id}-`))
