@@ -99,7 +99,7 @@ export function serverRunBackend(value: unknown): ModelBackend {
 export function requiredSelectedStyleTool(
   messages: readonly ModelMessage[],
   requestIndex: number,
-): 'create_styled_video_scenes' | 'submit_render_job' | 'track_export' | null {
+): 'create_styled_video_scenes' | 'submit_styled_video_render' | 'track_export' | null {
   const user = [...messages].reverse().find((message) => message.role === 'user');
   if (!user) return null;
   const content = user.content;
@@ -118,8 +118,8 @@ export function requiredSelectedStyleTool(
     try { value = JSON.parse(value); } catch { return null; }
   }
   if (!value || typeof value !== 'object' || !('ok' in value) || value.ok !== true) return null;
-  if (part.toolName === 'create_styled_video_scenes') return 'submit_render_job';
-  if (part.toolName === 'submit_render_job') return 'track_export';
+  if (part.toolName === 'create_styled_video_scenes') return 'submit_styled_video_render';
+  if (part.toolName === 'submit_styled_video_render') return 'track_export';
   return null;
 }
 

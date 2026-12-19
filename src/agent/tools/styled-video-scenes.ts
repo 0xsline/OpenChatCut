@@ -102,6 +102,6 @@ export async function createStyledVideoScenes(args: Record<string, unknown>, ctx
     placed.push(ctx.commands.addMediaItem(asset, { startFrame }));
     startFrame += durationInFrames;
   }
-  return { ok: true, placed, durationSeconds: startFrame / fps, next: 'Call submit_render_job with format video and saveToMediaPool true, then track_export.' };
+  return { ok: true, placed, durationSeconds: startFrame / fps, next: 'Call submit_styled_video_render, then track_export.' };
 }
 

@@ -2,6 +2,11 @@ import type { AgentToolSchema } from '../../tool-schema';
 
 export const MG_CODE_TOOL_SCHEMAS: AgentToolSchema[] = [
   {
+    name: 'submit_styled_video_render',
+    description: 'Render the complete styled video timeline to MP4 and save it in My Media and Results. No frame range is needed. After this call use track_export with the returned renderId.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
     name: 'create_styled_video_scenes',
     description: 'Create and place a complete sequence of illustrated scenes on an empty timeline using the selected 99 Style. Write short titles and captions in the user language. Choose an illustration per scene. After this call submit_render_job with format video and saveToMediaPool true, then track_export.',
     input_schema: {
