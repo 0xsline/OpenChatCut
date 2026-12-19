@@ -270,7 +270,7 @@ function useMessageActions(
     const visualStyleContext = visualStyle
       ? `\n\n[BAO_VIDEO_STYLE_SELECTION: ${visualStyle.id}]
 Selected visual style: ${visualStyle.name}. Visual direction: ${visualStyle.look}
-For a finished video, call create_styled_video_scenes with the selected style ID and an ordered scenes array. Write a short title and caption for each scene, choose illustration from globe, conversation, people, document, compass, heart, and set seconds to match the requested duration. This tool places the scenes on an empty timeline. Then call submit_styled_video_render and track_export for the result. Use local code rendering. Do not call video, image, voice or music generation providers. Report completion only after the MP4 is ready.`
+For a finished video, call create_styled_video_scenes with the selected style ID and an ordered scenes array. Write a short title and caption for each scene, choose illustration from globe, conversation, people, document, compass, heart, and set seconds to match the requested duration. This tool places the scenes on an empty timeline. Then call submit_styled_video_render. It returns the finished local MP4 and saves it in Results. Use local code rendering. Do not call video, image, voice or music generation providers. Report completion only after the MP4 is ready.`
       : '';
     const pipelineContext = workflow?.mode === 'pipeline' && workflow?.pipeline && workflow?.style
       ? `\n\n[OpenMontage workflow selection: pipeline=${workflow.pipeline}; playbook=${workflow.style}. Follow this selected pipeline manifest for this request.]`

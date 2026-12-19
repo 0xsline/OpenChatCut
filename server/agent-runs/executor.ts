@@ -119,7 +119,7 @@ export function requiredSelectedStyleTool(
   }
   if (!value || typeof value !== 'object' || !('ok' in value) || value.ok !== true) return null;
   if (part.toolName === 'create_styled_video_scenes') return 'submit_styled_video_render';
-  if (part.toolName === 'submit_styled_video_render') return 'track_export';
+
   return null;
 }
 

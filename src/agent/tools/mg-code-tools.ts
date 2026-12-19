@@ -17,7 +17,7 @@ export async function execMgCodeTool(
   args: Args,
   ctx: AgentContext,
 ): Promise<unknown> {
-  if (name === 'submit_styled_video_render') return (await import('./export-tools')).execExportTool('submit_render_job', { format: 'video', codec: 'h264', saveToMediaPool: true, name: '99 Style.mp4' }, ctx);
+  if (name === 'submit_styled_video_render') return (await import('./styled-video-scenes')).renderStyledVideo(ctx);
   if (name === 'create_styled_video_scenes') return (await import('./styled-video-scenes')).createStyledVideoScenes(args, ctx);
   if (name !== 'create_motion_graphic_from_code') return { error: `unknown tool ${name}` };
 

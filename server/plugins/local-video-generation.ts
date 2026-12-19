@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { uploadDir } from '../media-dir.ts';
 import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
 import { spawnMediaProcess } from '../media-process.ts';
+import { validateStyledScenes, styledSceneSvg } from './styled-video-render.ts';
 
 /** POST /generate/video-local
  * Tạo video cục bộ trên VPS bằng FFmpeg/Remotion, không cần WanGP GPU.
@@ -149,6 +150,35 @@ async function generateLocalVideo(params: {
   }
 }
 
+
+/** Render the same illustrated scene sequence as the editor using software encoding. */
+export async function renderStyledScenes(input: unknown): Promise<{ url: string; durationSeconds: number; sizeBytes: number }> {
+  const scenes = validateStyledScenes(input);
+  const work = await mkdtemp(join(tmpdir(), 'occ-styled-video-'));
+  try {
+    const parts: string[] = [];
+    for (let i = 0; i < scenes.length; i++) {
+      const svg = join(work, 'scene-' + i + '.svg');
+      const png = join(work, 'scene-' + i + '.png');
+      const mp4 = join(work, 'part-' + i + '.mp4');
+      await writeFile(svg, styledSceneSvg(scenes[i]!));
+      await runBin(process.platform === 'linux' ? '/usr/bin/ffmpeg' : ffmpegBin(), ['-nostdin','-v','error','-y','-f','image2','-vcodec','librsvg','-i',svg,'-frames:v','1',png]);
+      await runBin(ffmpegBin(), ['-nostdin','-v','error','-y','-loop','1','-framerate','30','-i',png,
+        '-t',String(scenes[i]!.seconds),'-vf','format=yuv420p','-c:v','libx264','-preset','ultrafast','-threads','2','-crf','22',mp4]);
+      parts.push("file '" + mp4 + "'");
+    }
+    const list = join(work, 'parts.txt'), output = join(work, 'output.mp4');
+    await writeFile(list, parts.join('\n') + '\n');
+    await runBin(ffmpegBin(), ['-nostdin','-v','error','-y','-f','concat','-safe','0','-i',list,'-c','copy','-movflags','+faststart',output]);
+    const durationSeconds = await probeDurationSeconds(output);
+    const bytes = await readFile(output);
+    const dir = uploadDir(); await mkdir(dir, { recursive: true });
+    const filename = 'styled-' + Date.now() + '-' + Math.random().toString(36).slice(2,8) + '.mp4';
+    await writeFile(join(dir, filename), bytes, { flag: 'wx' });
+    return { url: '/media/uploads/' + filename, durationSeconds, sizeBytes: bytes.length };
+  } finally { await rm(work, { recursive: true, force: true }).catch(() => {}); }
+}
+
 export function localVideoGenerationPlugin(): Plugin {
   return {
     name: 'openchatcut-local-video-generation',
@@ -157,6 +187,10 @@ export function localVideoGenerationPlugin(): Plugin {
         if (req.method !== 'POST') { send(res, 405, { error: 'method not allowed — use POST' }); return; }
         try {
           const body = await readJsonBody(req);
+          if (Array.isArray(body.scenes)) {
+            const result = await renderStyledScenes(body.scenes);
+            send(res, 200, { ok: true, ...result }); return;
+          }
           const prompt = String(body.prompt ?? '').trim();
           if (!prompt) { send(res, 400, { error: 'prompt is required' }); return; }
           if (prompt.length > 12000) { send(res, 400, { error: 'prompt too long (max 12000 chars)' }); return; }
