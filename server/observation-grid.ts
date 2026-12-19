@@ -71,3 +71,14 @@ export async function observationSheet(cells: GridCell[], opts: TileOptions & { 
   }
   return tileContactSheet(cells, opts);
 }
+
+export async function cropStill(base64: string, [x,y,w,h]: number[], edge: number) {
+  const image = loadSharp()(Buffer.from(base64, 'base64'));
+  const { width, height } = await image.metadata();
+  const left = Math.floor(x * width);
+  const top = Math.floor(y * height);
+  const rect = { left, top, width: Math.min(width-left, Math.ceil(w*width)),
+    height: Math.min(height-top, Math.ceil(h*height)) };
+  return (await image.extract(rect).resize(edge, edge, { fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: 92 }).toBuffer()).toString('base64');
+}

@@ -64,9 +64,16 @@ http://localhost:5199/api/external-mcp/mcp?toolExposure=progressive
 The equivalent request header is
 `X-OpenChatCut-Tool-Exposure: progressive`. The initial list keeps connection,
 session, project-read, `ToolSearch`, and `load_skill` tools. `ToolSearch` and
-`load_skill` expand only that transport session's list. Clients that cache one
-fixed tool list for the whole connection must use the default URL, which retains
-the full compatibility surface.
+`load_skill` expand only that transport session's list. For a fixed tool list, the default URL retains the full catalog and per-tool approvals.
+
+For a client that loads every schema on every turn, try `?toolExposure=minimal`
+or the header `X-OpenChatCut-Tool-Exposure: minimal`. The only two entries are
+`describe_tools` and `call_tool`. Search with a short `query`, or pass up to four
+exact `names` to get full schemas. Execute each operation below through
+`call_tool` with its inner `name` and `arguments` object. Project binding, draft
+ownership and review still apply. The wrapper can perform writes. Keep the
+default mode if your client approves tools by individual name. Clients with
+native deferred loading can spend more tokens on extra discovery rounds.
 
 
 ## 3. Verify

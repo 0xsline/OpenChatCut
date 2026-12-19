@@ -24,6 +24,8 @@ function ChangeLogPortal({ controller }: { controller: ChatPanelController }) {
   return createPortal(
     <AgentChangeLogMenu
       changeLog={agent.changeLog}
+      currentDoc={controller.props.ctx.getDoc()}
+      pause={controller.props.pauseForReview}
       running={agent.running}
       canRollback={agent.canRollbackChangeSession}
       onRollback={agent.rollbackChangeSession}
@@ -172,7 +174,7 @@ function AgentRunCards({ controller }: { controller: ChatPanelController }) {
     {showProposal && agent.proposal && (
       <ProposalCard proposal={agent.proposal} onApply={agent.applyProposal} onReject={agent.rejectProposal}
         stale={agent.proposalStale} onForceApply={agent.forceApplyProposal} onRePropose={agent.reProposeStale}
-        onPreview={(on) => props.onPreviewState(on ? agent.proposal?.resultState ?? null : null)} />
+        onPreview={props.onPreviewState} />
     )}
     <ExternalProposalCard external={externalProposal} onPreviewState={props.onPreviewState} />
   </>;

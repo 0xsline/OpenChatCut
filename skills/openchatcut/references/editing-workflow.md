@@ -39,7 +39,12 @@ argument.
 - Re-read the project after a failed mutation or when the timeline may be
   stale.
 - Use `view_timeline_frames`, `inspect_color`, or the verification skill after
-  visual edits.
+  visual edits. A default timeline overview can add two samples for overlays
+  that span a background cut or have just appeared. For small text or uncertain
+  products, inspect a precise time using `focus` with normalized
+  `[left, top, width, height]` on `view_timeline_frames` or `view_asset_frames`.
+  Use individual frames. Cross-check conflicting labels against a second view.
+  Keep absolute timeline and source timestamps separate.
 - Keep generation and other immediate side effects outside a proposal unless
   the exposed tool explicitly supports the draft session.
 

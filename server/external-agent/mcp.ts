@@ -21,6 +21,7 @@ import type { OfflineEditorBinding } from './offline-runtime.ts';
 import { createExternalProject, listExternalProjects } from './projects.ts';
 import { mcpServerInstructions } from './mcp-instructions.ts';
 import { registerMcpPrompts } from './mcp-prompts.ts';
+import { routeMinimalTool } from './minimal-tools.ts';
 import { currentToolList, fullMcpTools, mcpStatus, mcpTools } from './mcp-tool-catalog.ts';
 export { mcpTools } from './mcp-tool-catalog.ts';
 import {
@@ -130,14 +131,10 @@ async function callTool(
   const args: Record<string, unknown> = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)
     ? { ...rawArgs as Record<string, unknown> }
     : {};
-  // The built-in backend's run owns its approval mode, so it overrides whatever
-  // the model passed (or omitted, which would normalize to "manual"). Every
-  // other MCP client keeps full control of its own argument.
+  // Built-in runs own their approval mode. Other clients keep their own argument.
   if (name === 'begin_edit_session' && session.builtinApprovalMode) {
     args.approvalMode = session.builtinApprovalMode;
   }
-  // Control calls remain available even when the editor binding is stale.
-  // target_project validates the project and explicitly recovers that binding.
   const control = await callControlTool(session, name, args, baseUrl);
   if (control !== undefined) return control;
   const allowRevisionDrift = name === 'get_edit_session'
@@ -211,6 +208,11 @@ async function executeMcpToolCall(
 ): Promise<CallToolResult> {
   try {
     ensureMcpToolExposed(session, name);
+    if (session.exposure.mode === 'minimal') {
+      const target = routeMinimalTool(name, rawArgs, fullMcpTools(session));
+      if ('content' in target) return target;
+      ({ name, input: rawArgs } = target);
+    }
     const rawResult = await callTool(session, name, rawArgs, baseUrl, signal);
     const activatedResult = await activateMcpResult(session, name, rawResult);
     const result = projectMcpReply(activatedResult);

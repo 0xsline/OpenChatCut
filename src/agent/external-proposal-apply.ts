@@ -7,7 +7,7 @@ import {
 } from './external-edit-session';
 import { storedExternalSession } from './external-bridge-session';
 import { isProposalStale, type Proposal } from './proposal';
-import { replayActions } from '../editor/store';
+import { replaySelection } from './proposal-selection';
 import type { ProjectDoc } from '../editor/types';
 import { saveProject } from '../persist/projectStore';
 import { saveAutomaticVersion } from '../persist/versionStore';
@@ -139,7 +139,7 @@ export async function commitExternalProposal(
   }
   const chosen = input.proposal.options[0].operations
     .filter((_, index) => input.selected.has(index));
-  const result = replayActions(currentDoc, chosen.flatMap((operation) => operation.actions));
+  const result = replaySelection(currentDoc, chosen);
   const expectedRevision = revisionOf(currentDoc);
   const committed = await commitProposalDocument({
     projectId: input.projectId,

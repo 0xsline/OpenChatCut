@@ -1,3 +1,4 @@
+import { frameFocus, focusFilter, type FrameFocus } from '../../shared/frame-focus.ts';
 // POST /api/extract-frames — ffmpeg contact sheet for a local /media/uploads video.
 // view_asset_frames fast path: sample sourceTimesMs (or evenly spaced midpoints),
 // stamp labels, and tile them into one image without invoking Remotion.
@@ -191,14 +192,14 @@ export function frameSeekArgs(timeMs: number): string[] {
   return seconds > 0 ? ['-ss', String(seconds)] : [];
 }
 
-async function extractOneFrame(input: string, timeMs: number, outPath: string, resolution?: number): Promise<void> {
+async function extractOneFrame(input: string, timeMs: number, outPath: string, resolution?: number, focus?: FrameFocus): Promise<void> {
   await run(ffmpegBin(), [
     '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
     ...(await resolveHwDecodeArgs(ffmpegBin(), undefined)),
     ...frameSeekArgs(timeMs),
     '-i', input,
     '-frames:v', '1',
-    ...(resolution ? ['-vf', `scale=${resolution}:${resolution}:force_original_aspect_ratio=decrease`] : []),
+    ...(resolution ? ['-vf', focus ? focusFilter({ focus, edge: resolution }) : `scale=${resolution}:${resolution}:force_original_aspect_ratio=decrease`] : []),
     '-q:v', '4',
     outPath,
   ], FFMPEG_TIMEOUT_MS);
@@ -222,6 +223,7 @@ export function extractFramesPlugin(): Plugin {
             fromMs?: number;
             toMs?: number;
             cols?: number;
+            focus?: unknown;
             resolution?: number;
             individual?: boolean;
             adaptive?: boolean;
@@ -266,6 +268,14 @@ export function extractFramesPlugin(): Plugin {
             return;
           }
 
+          let focus: FrameFocus | undefined;
+          try {
+            focus = frameFocus(body.focus);
+            if (focus && !body.individual) throw new Error();
+          } catch {
+            sendJson(res, 400, { error: 'Invalid focus or layout' });
+            return;
+          }
           const size = body.resolution;
           if (size !== undefined && (!Number.isInteger(size) || size < 160 || size > 1024)) {
             sendJson(res, 400, { error: 'Invalid resolution' });
@@ -277,7 +287,7 @@ export function extractFramesPlugin(): Plugin {
           const read = async (t: number) => {
             const framePath = join(work, `f-${attempt++}.jpg`);
             const jpeg = decoded.get(t) ?? await readVideoSample(inputPath, framePath, t / 1000,
-              at => extractOneFrame(inputPath, at * 1000, framePath, size ?? (body.individual ? 640 : undefined)));
+              at => extractOneFrame(inputPath, at * 1000, framePath, size ?? (body.individual ? 640 : undefined), focus));
             decoded.set(t, jpeg);
             return { timeMs: t, jpeg, label: formatTimeLabel(t) };
           };

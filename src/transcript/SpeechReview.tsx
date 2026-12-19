@@ -1,3 +1,4 @@
+import { SpeechAudition } from './SpeechAudition';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { subscribeDecisionSettings } from '../agent/capabilities';
 import { jevEnabled } from '../decision/client';
@@ -7,20 +8,28 @@ import { useT } from '../i18n/locale';
 
 const enabled = () => jevEnabled('cleanup');
 
-interface Props { item: TimelineItem; fps: number; apply: ApplyCleanup }
+interface Props { project: import('../editor/types').ProjectDoc; pause: () => void; item: TimelineItem; fps: number; apply: ApplyCleanup }
 
 export function SpeechReview(props: Props) {
   const active = useSyncExternalStore(subscribeDecisionSettings, enabled, () => false);
   return active ? <ActiveReview {...props} /> : null;
 }
 
-function ActiveReview({ item, fps, apply }: Props) {
+function ActiveReview({ project, pause, item, fps, apply }: Props) {
   const t = useT();
   const [source, setSource] = useState({ item, fps });
   const pending = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState<CleanupReview | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
+  const [playing, setAudition] = useState<{
+    project: Props['project']; selected: number[]; index: number; edited: boolean;
+  } | null>(null);
+  const audition = playing?.project === project && playing.selected === selected ? playing : null;
+  const listen = (index: number, edited: boolean) => {
+    pause();
+    setAudition(audition?.index === index && audition.edited === edited ? null : { index, edited, project, selected });
+  };
   const [error, setError] = useState('');
 
   useEffect(() => () => {
@@ -85,15 +94,24 @@ function ActiveReview({ item, fps, apply }: Props) {
       {reviewing && review.suggestions.length > 0 && <>
         <div className="cc-speech-review-list">
           {review.suggestions.map((p, i) => (
-            <label key={i}>
+            <div key={i}><label>
               <input type="checkbox" checked={selected.includes(i)}
                 onChange={() => setSelected(prev => prev.includes(i) ? prev.filter(n => n !== i) : [...prev, i])} />
               <span className="cc-tx-muted">{(item.startFrame / fps + p.start / 1000).toFixed(1)}s</span>
               <span>{p.text}</span>
             </label>
+              <button className="cc-tx-btn sm" type="button" onClick={() => listen(i, false)}>
+                {audition?.index === i && !audition.edited ? t('停止') : t('原句')}
+              </button>
+              <button className="cc-tx-btn sm" type="button" disabled={!selected.includes(i)} onClick={() => listen(i, true)}>
+                {audition?.index === i && audition.edited ? t('停止') : t('剪后试听')}
+              </button>
+            </div>
           ))}
         </div>
-        <button type="button" className="cc-tx-btn primary" disabled={!selected.length} onClick={confirm}>
+        {audition && <SpeechAudition key={audition.index + String(audition.edited)} project={project}
+          review={review} selected={selected} index={audition.index} edited={audition.edited} />}
+        <button type="button" className="cc-tx-btn primary"  disabled={!selected.length} onClick={confirm}>
           {t('确认剪掉 {count} 段', { count: selected.length })}
         </button>
       </>}

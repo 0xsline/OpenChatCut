@@ -10,7 +10,7 @@ import { prepareBrowserRenderSnapshots } from './renderSnapshotMedia';
 import { resolveTimeline } from './timeline-target';
 import { maybeDescribeFramesResult } from '../vision';
 import { allTimelineCutTimesSeconds } from '../../export/quality';
-import { framePage, finishFramePage, type FramePage } from './frame-sampling';
+import { overviewFrames, framePage, finishFramePage, type FramePage } from './frame-sampling';
 import { MAX_FRAMES, pickFrames } from './frames-pick';
 
 // view_timeline_frames + view_asset_frames provide visual inspection tools.
@@ -210,7 +210,7 @@ async function renderStills(
       body: JSON.stringify({
         state: prepared.state,
         frames,
-        grid: page?.grid ?? true, longEdge: page?.resolution,
+        focus: page?.focus, grid: page?.grid ?? true, longEdge: page?.resolution,
         fps: prepared.state.fps,
         ...(prepared.project && timelineId ? { project: prepared.project, timelineId } : {}),
       }),
@@ -255,7 +255,7 @@ async function extractAssetContactSheet(
   if (!src.startsWith('/media/uploads/')) return null;
   if (asset.kind !== 'video' && asset.kind !== 'gif') return null;
 
-  const body: Record<string, unknown> = { src, resolution: page?.resolution, individual: page && !page.grid };
+  const body: Record<string, unknown> = { src, focus: page?.focus, resolution: page?.resolution, individual: page && !page.grid };
   const sourceTimesMs = page?.times ?? explicitSourceTimesMs(args, fps);
   if (sourceTimesMs) {
     body.sourceTimesMs = sourceTimesMs;
@@ -372,7 +372,7 @@ async function viewTimelineFrames(args: Args, ctx: AgentContext): Promise<unknow
     return [frame - 1, frame];
   }))].sort((a, b) => a - b) : undefined;
   const page = framePage(args, state.fps, 0, total, DEFAULT_TIMELINE_SCAN, cuts, undefined, true);
-  const frames = page ? [...new Set(page.frames)] : pickFrames(args, total, state.fps, DEFAULT_TIMELINE_SCAN);
+  const frames = page ? [...new Set(page.frames)] : overviewFrames(args, state, total, DEFAULT_TIMELINE_SCAN);
   if (!frames.length) return { note: 'No visible cuts in this interval.', frames: [] };
   const note = `时间线「${state.name}」${frames.length} 帧（绝对时间线坐标 f${frames.join(', f')}，共 ${total} @${state.fps}fps）——目标时间线草稿合成画面（含未提交编辑）`;
   const rendered = await renderStills(state, frames, note, project, state.id, page);

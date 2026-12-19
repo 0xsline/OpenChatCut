@@ -1,3 +1,5 @@
+import type { ProjectDoc } from '../../editor/types';
+import { ChangeReview } from './ChangeReview';
 import { useState, type CSSProperties } from 'react';
 import type { AgentChangeSession } from '../../agent/changeLog';
 import { useT } from '../../i18n/locale';
@@ -6,6 +8,8 @@ import { Icon } from '../icons';
 
 interface AgentChangeLogMenuProps {
   changeLog: readonly AgentChangeSession[];
+  currentDoc: ProjectDoc;
+  pause: () => void;
   running: boolean;
   canRollback: (id: string) => boolean;
   onRollback: (id: string, force?: boolean) => boolean;
@@ -13,7 +17,7 @@ interface AgentChangeLogMenuProps {
 
 export function AgentChangeLogMenu({
   changeLog,
-  running,
+  running, currentDoc, pause,
   canRollback,
   onRollback,
 }: AgentChangeLogMenuProps) {
@@ -68,6 +72,7 @@ export function AgentChangeLogMenu({
                         {operation.action} · {operation.target} · {operation.impact}
                       </div>
                     ))}
+                    {current && !running && <ChangeReview before={session.beforeDoc} after={currentDoc} pause={pause} />}
                     {!current && session.rollbackable && (
                       <div style={{ color: theme.gold, fontSize: 11, marginTop: 7 }}>
                         {t('工程后来已有其他修改，回滚前会再次确认')}

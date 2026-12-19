@@ -1,8 +1,13 @@
+import { buildCues } from '../../captions/captionCues';
+import { captionTrackEntries } from '../../editor/timelineTypes';
+import { frameFocus, supplementFrames, type FrameFocus } from '../../../shared/frame-focus';
+import type { TimelineState } from '../../editor/types';
 import { MAX_FRAMES, pickFrames } from './frames-pick';
 import { MAX_SERVER_RUN_TOOL_RESULT_BYTES } from '../serverRunToolResult';
 
 type Args = Record<string, unknown>;
 export interface FramePage {
+  focus?: FrameFocus;
   times: number[];
   frames: number[];
   grid: boolean;
@@ -17,8 +22,10 @@ export function framePage(
   args: Args, rate: number, lower: number, upper: number, defaultCount: number,
   cuts?: number[], explicitMs?: number[], timeline = false,
 ): FramePage | undefined {
-  const { fps, resolution = 640, layout, fromSeconds = 0, toSeconds = upper / rate } = args;
-  if (fps === undefined && args.resolution === undefined && layout === undefined && !args.cuts) return;
+  const focus = frameFocus(args.focus);
+  const { fps, resolution = focus ? 1024 : 640, layout, fromSeconds = 0, toSeconds = upper / rate } = args;
+  if (focus && layout === 'contact_sheet') throw Error('focus requires individual frames');
+  if (!focus && fps === undefined && args.resolution === undefined && layout === undefined && !args.cuts) return;
   if (typeof resolution !== 'number' || !Number.isInteger(resolution) || resolution < 160 || resolution > 1024
     || (layout !== undefined && layout !== 'individual' && layout !== 'contact_sheet')
     || (fps !== undefined && (typeof fps !== 'number' || !Number.isFinite(fps) || fps < 0.01 || fps > 60))
@@ -59,7 +66,7 @@ export function framePage(
   positions.length = Math.min(MAX_FRAMES, positions.length);
   const frames = positions.map(t => Math.max(first, Math.min(last, Math.round(t * rate))));
   return {
-    times: positions.map(t => Math.round(t * 1000)), positions, frames, resolution, nextStart, continuous,
+    focus, times: positions.map(t => Math.round(t * 1000)), positions, frames, resolution, nextStart, continuous,
     grid: layout === 'contact_sheet',
   };
 }
@@ -96,6 +103,7 @@ export function finishFramePage(result: FrameResult, page: FramePage, rate: numb
   const retry = withheld !== undefined && !page.continuous ? times.slice(count) : undefined;
   const note = [
     result.sourceTimesMs ? 'Source seek targets (ms)' : 'Rendered frames (ms)',
+    page.focus ? 'Detail only, normalized xywh ' + JSON.stringify(page.focus) : '',
     frameTimesMs.join(', '), result.layout,
     missing.length ? `${missing.length} unavailable` : '',
     nextStart !== undefined ? `Continue with fromSeconds=${nextStart} and the same end.` : '',
@@ -104,6 +112,33 @@ export function finishFramePage(result: FrameResult, page: FramePage, rate: numb
   return {
     ...result, __images: images, frames: result.frames.slice(0, count), sampleCount: count,
     ...(result.sourceTimesMs ? { sourceTimesMs: frameTimesMs } : {}),
-    frameTimesMs, nextStart, note, missingCount: missing.length,
+    ...(page.focus ? { focus: page.focus } : {}), frameTimesMs, nextStart, note, missingCount: missing.length,
   };
+}
+
+export function overviewFrames(args: Args, state: TimelineState, total: number, count: number) {
+  const frames = pickFrames(args, total, state.fps, count);
+  if (['frames','seconds','sourceTimesMs','count'].some(k => args[k] !== undefined)) return frames;
+  const fps = state.fps;
+  const visual = state.items.filter(it => it.kind !== 'audio' && !state.tracks?.[it.track]?.hidden);
+  const videoTracks = new Set(visual.filter(it => it.kind === 'video').map(it => it.track));
+  const layers: [number, number][] = [];
+  for (const it of visual) {
+    if (it.kind === 'video' && videoTracks.size < 2) continue;
+    if (state.captionsHidden && (it.kind === 'text' || it.kind === 'motion-graphic')) continue;
+    layers.push([it.startFrame / fps, (it.startFrame + it.durationInFrames) / fps]);
+  }
+  if (!state.captionsHidden) {
+    for (const { id, captions } of captionTrackEntries(state)) {
+      if (!captions?.enabled || state.tracks?.[id]?.hidden) continue;
+      for (const cue of buildCues(captions, state.items, fps)) layers.push([cue.start / 1000, cue.end / 1000]);
+    }
+  }
+  if (!layers.length) return frames;
+  return supplementFrames({
+    times: frames.map(f => f / fps), fps, limit: MAX_FRAMES,
+    start: Math.max(0, Number(args.fromSeconds ?? 0)), end: Math.min(total / fps, Number(args.toSeconds ?? total / fps)),
+    layers,
+    cuts: visual.filter(it => it.kind === 'video').map(it => it.startFrame / fps),
+  }).map(t => Math.round(t * fps));
 }

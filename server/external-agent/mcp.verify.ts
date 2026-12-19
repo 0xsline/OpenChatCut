@@ -193,6 +193,22 @@ try {
     new Promise((_, reject) => setTimeout(() => reject(new Error('tools/list_changed timeout')), 30_000)),
   ]);
   assert.ok((await boundA.client.listTools()).tools.some((tool) => tool.name === extraTool.name));
+  const minimal = await connectClient(mcpUrl, 'minimal', { 'x-openchatcut-tool-exposure': 'minimal' });
+  clients.push(minimal);
+  assert.deepEqual((await minimal.client.listTools()).tools.map(t => t.name), ['describe_tools', 'call_tool']);
+  const describe = await minimal.client.callTool({ name: 'describe_tools', arguments: { query: dynamicTool.name } });
+  assert.ok(JSON.stringify(describe.content).includes(dynamicTool.name));
+  const invoke = (name: string, args = {}) => minimal.client.callTool({ name: 'call_tool', arguments: { name, arguments: args } });
+  assert.equal((await invoke('call_tool')).isError, true);
+  assert.equal((await invoke('unknown_test_tool')).isError, true);
+  assert.equal((await minimal.client.callTool({ name: dynamicTool.name })).isError, true);
+  assert.notEqual((await invoke('target_project', { projectId: projectA })).isError, true);
+  const pendingInner = invoke(dynamicTool.name);
+  const inner = await nextEditorCall(projectA, editorA, revisionA, AbortSignal.timeout(1_000));
+  assert.equal(inner?.name, dynamicTool.name);
+  settleEditorCall(inner!.id, 'applied', { ok: true });
+  assert.notEqual((await pendingInner).isError, true);
+
   const exposureHeaders = { 'x-openchatcut-tool-exposure': 'progressive' };
   const progressiveA = await connectClient(mcpUrl, 'openchatcut-progressive-a', exposureHeaders);
   const progressiveB = await connectClient(mcpUrl, 'openchatcut-progressive-b', exposureHeaders);

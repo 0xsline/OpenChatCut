@@ -137,3 +137,25 @@ const guarded = projectReduce(base, { type: 'tl.setHidden', id: 'tl_a', hidden: 
 assert.strictEqual(guarded, base, 'cannot hide the last visible timeline');
 
 console.log('proposal.check OK');
+
+import { replaySelection } from '../agent/proposal-selection';
+import { changeRanges, reviewBounds } from '../agent/change-review';
+
+const choices = makeDraft(base);
+choices.commands.addMarker(12, { note: 'A' });
+const marker = buildOperation('manage_markers', {}, choices.takeActions());
+choices.commands.setAspect(1080, 1920, 'contain');
+const aspect = buildOperation('set_aspect_ratio', {}, choices.takeActions());
+for (const picked of [[marker, aspect], [marker], [aspect]]) {
+  const result = activeTimeline(replaySelection(base, picked));
+  assert.equal(result.width, picked.includes(aspect) ? 1080 : 1920);
+  assert.equal(result.markers?.length ?? 0, picked.includes(marker) ? 1 : 0);
+}
+assert.throws(() => replaySelection(base, []));
+assert.throws(() => replaySelection(base, [buildOperation('move_item', {}, [
+  { type: 'move', id: 'not-in-the-base', startFrame: 100 },
+])]), /Missing prerequisite/);
+assert.equal(changeRanges(applied, base).length, 2, 'deletions retain the old coordinates');
+assert.deepEqual(reviewBounds(30, 600, 5, 0), { first: 90, last: 239 });
+assert.deepEqual(reviewBounds(30, 600, 5, 30), { first: 90, last: 449 });
+assert.equal(reviewBounds(30, 0, 3, 1), null);

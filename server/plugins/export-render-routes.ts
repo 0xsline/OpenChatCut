@@ -1,3 +1,5 @@
+import { frameFocus } from '../../shared/frame-focus.ts';
+import { cropStill } from '../observation-grid.ts';
 import { randomUUID } from 'node:crypto';
 import { readFile, mkdir, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -47,6 +49,7 @@ export function registerRenderStillRoute(server: ViteDevServer): void {
         timelineId?: unknown;
         frames?: unknown;
         grid?: boolean;
+        focus?: unknown;
         longEdge?: number;
         fps?: number;
       } | null;
@@ -75,18 +78,32 @@ export function registerRenderStillRoute(server: ViteDevServer): void {
         return;
       }
       const longEdge = body?.longEdge;
+      let focus;
+      try {
+        focus = frameFocus(body?.focus);
+        if (focus && body?.grid !== false) throw new Error();
+      } catch {
+        sendError(res, 400, 'Invalid focus or layout');
+        return;
+      }
       if (longEdge !== undefined && (!Number.isInteger(longEdge) || longEdge < 160 || longEdge > 1024)) {
         sendError(res, 400, 'Invalid long edge');
         return;
       }
       const rendered = await renderTimelineStills({
-        longEdge,
+        longEdge: focus ? Math.min(3840, Math.max(plan.state.width, plan.state.height)) : longEdge,
         state: plan.state,
         project: plan.project,
         timelineId: plan.timelineId,
         frames,
         signal: requestAbort.controller.signal,
       }) as Array<{ frame: number; base64: string }>;
+      if (focus) {
+        for (const frame of rendered) {
+          requestAbort.controller.signal.throwIfAborted();
+          frame.base64 = await cropStill(frame.base64, focus, longEdge ?? 1024);
+        }
+      }
       const fps = typeof body?.fps === 'number' && body.fps > 0 ? body.fps : plan.state.fps;
       const wantGrid = body?.grid !== false && rendered.length >= 2;
       let gridBase64: string | undefined;

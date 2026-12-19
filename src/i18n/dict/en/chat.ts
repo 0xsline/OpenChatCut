@@ -1,6 +1,14 @@
 // EN dictionary (field fragmentation, key = Chinese original text). Data files are exempt from the upper limit of row count.
 // Override: components/chat/*. The chat message content ontology (LLM generated text) is not entered into the dictionary, but can only be translated into Chrome.
 export default {
+  '修改位置': 'Change location',
+  '修改前': 'Before',
+  '修改后': 'After',
+  '时间线为空': 'Empty timeline',
+  '原句': 'Original',
+  '剪后试听': 'Hear edit',
+  '相邻剪点较近，请复听衔接': 'Close cuts. Check the join.',
+  '所选操作无法应用（可能取消勾选了前置步骤），提案未改动工程。': 'Cannot apply this selection. Check for a missing prerequisite. The project is unchanged.',
   '请按“{name}”工作流处理当前工程：{summary}。先检查素材和时间线，再执行并检查成片。': 'Follow the “{name}” workflow for the current project: {summary}. Inspect the media and timeline first, then execute and verify the result.',
   // ── ChatPanel shell ──
   '展开 OpenChatCut Agent': 'Expand OpenChatCut Agent',

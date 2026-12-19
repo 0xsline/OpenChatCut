@@ -18,6 +18,7 @@ import { clipLabel, isLikelyNonSpeech, mediaOnTrack, pickDefaultTrack, trackTitl
 export type { TranscriptTrackOption } from './trackOptions';
 
 interface TranscriptPanelProps {
+  reviewProject: import('../editor/types').ProjectDoc;
   playerRef: RefObject<PlayerRef | null>;
   fps: number;
   items: TimelineItem[];
@@ -38,7 +39,7 @@ interface TranscriptPanelProps {
 const MANY_CLIPS = 10;
 
 export function TranscriptPanel({
-  playerRef, fps, items, trackOptions,
+  reviewProject, playerRef, fps, items, trackOptions,
   onSetItemTranscript, onToggleWord, onSpeechCleanup, onCleanScript, onSetGapCap, onSetTranscriptPlayOrder, onReorderTrackItems, onClearEdits,
   onImportSrt, onOpenCaptionStyles,
 }: TranscriptPanelProps) {
@@ -212,7 +213,7 @@ export function TranscriptPanel({
       </div>
 
       {editable && focusItem && onSpeechCleanup && (
-        <SpeechReview key={focusItem.id} item={focusItem} fps={fps} apply={onSpeechCleanup} />
+        <SpeechReview project={reviewProject} pause={() => playerRef.current?.pause()} key={focusItem.id} item={focusItem} fps={fps} apply={onSpeechCleanup} />
       )}
 
       {/* Track chips — alias · name, never bare UUID */}

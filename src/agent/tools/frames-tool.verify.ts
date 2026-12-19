@@ -51,7 +51,7 @@ assert.equal(renderStillBudgetMs(100), 240_000, 'the budget is capped');
 
 console.log('frames-tool.verify: explicit coordinate spaces and visible source-window clamping ok');
 
-import { framePage, finishFramePage } from './frame-sampling';
+import { framePage, finishFramePage, overviewFrames } from './frame-sampling';
 import { projectServerRunToolResult } from '../serverRunToolResult';
 import { execFramesTool } from './frames-tool';
 
@@ -119,3 +119,20 @@ try {
 } finally {
   globalThis.fetch = fetchBeforeFrames;
 }
+
+import type { TimelineState } from '../../editor/types';
+import { frameFocus } from '../../../shared/frame-focus';
+const focused = { focus: [0.2, 0.3, 0.6, 0.7] };
+assert.equal(framePage(focused, 30, 0, 90, 1)?.resolution, 1024);
+assert.throws(() => framePage({ ...focused, layout: 'contact_sheet' }, 30, 0, 90, 1));
+for (const bad of [[], [0, 0, 0, 1], [0.8, 0, 0.4, 1], [NaN, 0, 1, 1], ['0', 0, 1, 1]]) {
+  assert.throws(() => frameFocus(bad));
+}
+const layered = { fps: 20, items: [
+  { kind: 'video', startFrame: 0, durationInFrames: 60, track: 'V1' },
+  { kind: 'video', startFrame: 60, durationInFrames: 180, track: 'V1' },
+  { kind: 'text', startFrame: 20, durationInFrames: 180, track: 'V2' },
+] } as TimelineState;
+assert.deepEqual(overviewFrames({}, layered, 240, 4), [25, 30, 65, 90, 150, 210]);
+assert.deepEqual(overviewFrames({ frames: [59, 60, 239] }, layered, 240, 4), [59,60,239]);
+assert.deepEqual(overviewFrames({ count: 2 }, layered, 240, 4), [60,180]);

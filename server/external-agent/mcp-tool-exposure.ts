@@ -1,3 +1,4 @@
+import { minimalTools } from './minimal-tools.ts';
 import { createHash } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
@@ -22,7 +23,7 @@ export async function sendMcpToolListChangedIfChanged(
   await target.server?.sendToolListChanged().catch(() => undefined);
 }
 
-export type McpToolExposureMode = 'progressive' | 'full' | 'claude-code';
+export type McpToolExposureMode = 'minimal' | 'progressive' | 'full' | 'claude-code';
 export interface McpToolExposure {
   readonly mode: McpToolExposureMode;
   readonly names: readonly string[];
@@ -51,6 +52,7 @@ export function requestedMcpToolExposure(req: IncomingMessage): McpToolExposureM
   const headerValue = Array.isArray(header) ? header[0] : header;
   const queryValue = new URL(req.url ?? '/', 'http://openchatcut.local')
     .searchParams.get('toolExposure');
+  if (headerValue === 'minimal' || queryValue === 'minimal') return 'minimal';
   if (headerValue === 'claude-code' || queryValue === 'claude-code') return 'claude-code';
   return headerValue === 'progressive' || queryValue === 'progressive'
     ? 'progressive'
@@ -66,6 +68,7 @@ export function projectMcpToolExposure(
   tools: readonly Tool[],
   controlNames: Readonly<Record<string, true>>,
 ): Tool[] {
+  if (exposure.mode === 'minimal') return minimalTools(tools);
   if (exposure.mode === 'full') return [...tools];
   const visible = new Set(exposure.names);
   if (exposure.mode === 'claude-code') {

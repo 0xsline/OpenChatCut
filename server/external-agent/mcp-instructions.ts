@@ -9,7 +9,9 @@ export function mcpServerInstructions(
     'Bind this MCP transport with target_project before editing. A connected browser is preferred; an existing stored project can use the offline fallback when no browser owns it.',
     'If a browser editor refresh makes the binding stale, keep this MCP transport and call target_project with the same project id. The old draft is not automatically adopted; recover it explicitly or start a new edit session.',
     'The target response and openchatcut_status report bindingMode. Offline bindings expose only server-direct data tools and require approvalMode="auto".',
-    exposureMode === 'claude-code'
+    exposureMode === 'minimal'
+      ? 'All operations below are inner names. Use describe_tools to find schemas and call_tool to execute each, including controls and session management.'
+      : exposureMode === 'claude-code'
       ? 'OpenChatCut provides project and timeline reads, editing sessions, captions, media, generation and export. Use Claude Code native ToolSearch to discover editor tools whose schemas are not loaded. After load_skill, discover any listed tools you still need; activatedTools alone does not load their schemas in Claude Code.'
       : exposureMode === 'progressive'
         ? 'This client negotiated progressive tool exposure. Call ToolSearch for list_edit_sessions and recover_edit_session before browser session recovery; tools/list_changed is sent when the visible set grows.'

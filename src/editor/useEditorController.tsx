@@ -121,10 +121,10 @@ function buildEditorWorkspaceViewProps(
     versionHistory: showVersions ? { projectId: project.id, currentDoc: doc, onRestore: (d) => { commands.applyDoc(d); setShowVersions(false); }, onClose: () => setShowVersions(false) } : null,
     shortcutsDialog: showShortcuts ? { onClose: () => setShowShortcuts(false) } : null,
     settingsDialog: showSettings ? { onClose: () => { setShowSettings(false); setSettingsRoute(undefined); }, initialVendor: settingsRoute } : null,
-    chatPanel: { ctx: agentCtx, projectId: project.id, collapsed: chatCollapsed, onToggleCollapse: () => setChatCollapsed((v) => !v), onPreviewState: setPreviewState, seed: chatSeed, creativeMode, onCreativeModeChange: changeCreativeMode, onImportMedia: importToPool, onOpenSettings: (route?: string) => { setSettingsRoute(route); setShowSettings(true); } },
+    chatPanel: { ctx: agentCtx, pauseForReview: () => playerRef.current?.pause(), projectId: project.id, collapsed: chatCollapsed, onToggleCollapse: () => setChatCollapsed((v) => !v), onPreviewState: setPreviewState, seed: chatSeed, creativeMode, onCreativeModeChange: changeCreativeMode, onImportMedia: importToPool, onOpenSettings: (route?: string) => { setSettingsRoute(route); setShowSettings(true); } },
     chatCollapsed,
     onResizeChat: panelLayout.resizeChat,
-    libraryPanel: { semanticScopeId: project.id,
+    libraryPanel: { reviewProject: doc, semanticScopeId: project.id,
       onSpeechCleanup: (review, picks, label) => {
         if (docRef.current.activeTimelineId !== doc.activeTimelineId) return false;
         const actions = cleanupActions(stateRef.current, review, picks);

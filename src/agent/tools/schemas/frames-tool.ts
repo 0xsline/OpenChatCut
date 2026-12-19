@@ -1,6 +1,8 @@
 import type { AgentToolSchema } from '../../tool-schema';
 
 const sampling = {
+  focus: { type: 'array', minItems: 4, maxItems: 4, items: { type: 'number', minimum: 0, maximum: 1 },
+    description: 'After an overview, inspect a product or small text with normalized [left, top, width, height] (min side .02). Individual crops only. Cross-check conflicting evidence at a second time.' },
   fps: { type: 'number', minimum: 0.01, maximum: 60, description: 'Sample a focused range at this cadence instead of count or exact times. Repeat with fromSeconds=nextStart and the same end for more.' },
   resolution: { type: 'integer', minimum: 160, maximum: 1024, description: 'Long edge of individual frames in pixels (default 640). Sheets use smaller cells.' },
   layout: { type: 'string', enum: ['individual', 'contact_sheet'], description: 'Start with a cheap overview sheet. fps, cuts or resolution default to individual images. Up to 8 per page, fewer if large.' },
@@ -13,7 +15,7 @@ export const FRAMES_TOOL_SCHEMAS: AgentToolSchema[] = [
       'Render still frames of one timeline composition (pending/draft edits included).',
       'frames and seconds are ABSOLUTE TIMELINE coordinates, not source-media positions.',
       'Use after visual edits (MG/text, transitions, zoom, filters, aspect, captions) to verify the composed result.',
-      'Provide exact coordinates or count; with neither, samples evenly (default 4, max 8). Default overview is a labeled contact sheet.',
+      'Provide exact coordinates or count; with neither, samples evenly (default 4 plus up to two overlay checks, max 8). Default overview is a labeled contact sheet.',
     ].join(' '),
     input_schema: {
       type: 'object',

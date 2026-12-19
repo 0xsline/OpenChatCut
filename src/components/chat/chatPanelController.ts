@@ -61,6 +61,7 @@ export interface ChatPanelProps {
   projectId: string;
   collapsed: boolean;
   onToggleCollapse: () => void;
+  pauseForReview: () => void;
   onPreviewState: (state: TimelineState | null) => void;
   seed?: { text: string; nonce: number; references?: RefItem[] } | null;
   creativeMode: string | null;

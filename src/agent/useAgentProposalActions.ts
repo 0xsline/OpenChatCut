@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react';
-import { replayActions } from '../editor/store';
+import { replaySelection } from './proposal-selection';
 import type { ProjectDoc } from '../editor/types';
 import {
   clearProposal,
@@ -160,7 +160,7 @@ export async function applySelectedProposal(
     // operation) is the one step that can throw before any await, and doing it
     // outside left applyingProposalRef stuck true — every later apply in the
     // session would then silently no-op.
-    result = replayActions(currentDoc, chosen.flatMap((operation) => operation.actions));
+    result = replaySelection(currentDoc, chosen);
   } catch {
     state.applyingProposalRef.current = false;
     showProposalError(state, '所选操作无法应用（可能取消勾选了前置步骤），提案未改动工程。');

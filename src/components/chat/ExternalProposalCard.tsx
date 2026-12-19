@@ -112,7 +112,7 @@ function ExternalProposal({ external, onPreviewState }: {
       onReject={external.rejectProposal}
       stale={external.proposalStale}
       onForceApply={external.forceApplyProposal}
-      onPreview={(on) => onPreviewState(on ? proposal.resultState : null)}
+      onPreview={onPreviewState}
     />
   );
 }

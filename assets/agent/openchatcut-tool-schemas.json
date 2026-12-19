@@ -1022,10 +1022,21 @@
     },
     {
       "name": "view_timeline_frames",
-      "description": "Render still frames of one timeline composition (pending/draft edits included). frames and seconds are ABSOLUTE TIMELINE coordinates, not source-media positions. Use after visual edits (MG/text, transitions, zoom, filters, aspect, captions) to verify the composed result. Provide exact coordinates or count; with neither, samples evenly (default 4, max 8). Default overview is a labeled contact sheet.",
+      "description": "Render still frames of one timeline composition (pending/draft edits included). frames and seconds are ABSOLUTE TIMELINE coordinates, not source-media positions. Use after visual edits (MG/text, transitions, zoom, filters, aspect, captions) to verify the composed result. Provide exact coordinates or count; with neither, samples evenly (default 4 plus up to two overlay checks, max 8). Default overview is a labeled contact sheet.",
       "input_schema": {
         "type": "object",
         "properties": {
+          "focus": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "description": "After an overview, inspect a product or small text with normalized [left, top, width, height] (min side .02). Individual crops only. Cross-check conflicting evidence at a second time."
+          },
           "fps": {
             "type": "number",
             "minimum": 0.01,
@@ -1093,6 +1104,17 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "focus": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "description": "After an overview, inspect a product or small text with normalized [left, top, width, height] (min side .02). Individual crops only. Cross-check conflicting evidence at a second time."
+          },
           "fps": {
             "type": "number",
             "minimum": 0.01,
@@ -6030,10 +6052,21 @@
     },
     {
       "name": "view_timeline_frames",
-      "description": "Render still frames of one timeline composition (pending/draft edits included). frames and seconds are ABSOLUTE TIMELINE coordinates, not source-media positions. Use after visual edits (MG/text, transitions, zoom, filters, aspect, captions) to verify the composed result. Provide exact coordinates or count; with neither, samples evenly (default 4, max 8). Default overview is a labeled contact sheet.",
+      "description": "Render still frames of one timeline composition (pending/draft edits included). frames and seconds are ABSOLUTE TIMELINE coordinates, not source-media positions. Use after visual edits (MG/text, transitions, zoom, filters, aspect, captions) to verify the composed result. Provide exact coordinates or count; with neither, samples evenly (default 4 plus up to two overlay checks, max 8). Default overview is a labeled contact sheet.",
       "input_schema": {
         "type": "object",
         "properties": {
+          "focus": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "description": "After an overview, inspect a product or small text with normalized [left, top, width, height] (min side .02). Individual crops only. Cross-check conflicting evidence at a second time."
+          },
           "fps": {
             "type": "number",
             "minimum": 0.01,
@@ -6101,6 +6134,17 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "focus": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "description": "After an overview, inspect a product or small text with normalized [left, top, width, height] (min side .02). Individual crops only. Cross-check conflicting evidence at a second time."
+          },
           "fps": {
             "type": "number",
             "minimum": 0.01,
