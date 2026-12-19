@@ -183,7 +183,7 @@ export function normalizeVideoGenerationRequest(
       }
     }
   }
-  if (model && !raw.multiPrompts) {
+  if (model && model !== 'bao-wan2gp' && !raw.multiPrompts) {
     const parseDuration = (): number | undefined => {
       const value = raw.durationSeconds;
       if (value === undefined || value === null || value === '') return undefined;

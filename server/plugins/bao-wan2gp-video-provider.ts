@@ -57,11 +57,12 @@ export async function generateBaoWan2gpVideo(
     const schema = (schemaPayload.schema ?? schemaPayload) as Record<string, any>;
     const metadata = schema.metadata ?? {};
     const imageRoles = metadata.media_inputs?.image ?? {};
-    const fps = Number(metadata.fps) || 24;
+    const fps = Number(schema.fps ?? metadata.fps) || 24;
     const frameStep = Number(schema.frames_steps ?? metadata.frames_steps) || 1;
     const frameOffset = Number(schema.frames_offset) || 0;
     const frameMin = Number(schema.frames_minimum ?? metadata.frames_minimum) || fps;
-    const frameMax = Number(schema.frames_selection_maximum ?? schema.frames_maximum ?? metadata.frames_maximum) || fps * 8;
+    const frameMax = Number(schema.frames_selection_maximum ?? schema.definition?.frames_selection_maximum) ||
+      ((metadata.sliding_window === true || schema.definition?.sliding_window === true) ? 737 : 337);
     const isFrames = input.generationMode === 'frames';
     const isIngredients = input.generationMode === 'ingredients';
     if (isFrames && (imageRoles.start !== true || imageRoles.end !== true)) throw new Error('Selected WanGP model does not support both start and end frames.');
@@ -88,8 +89,8 @@ export async function generateBaoWan2gpVideo(
     const resolution = String(input.resolution || '');
     const allowedResolutions = Array.isArray(schema.resolution_choices) ? schema.resolution_choices.map((choice: any) => String(choice.value)) : [];
     if (!allowedResolutions.includes(resolution)) throw new Error('Resolution ' + resolution + ' is not supported by ' + modelType);
-    const requestedFrames = Math.ceil((input.durationSeconds * fps - frameOffset) / frameStep) * frameStep + frameOffset;
-    const maximumFrames = metadata.sliding_window === true ? fps * 30 : frameMax;
+    const requestedFrames = Math.ceil((input.durationSeconds * fps - frameOffset) / frameStep - 1e-8) * frameStep + frameOffset;
+    const maximumFrames = frameMax;
     const alignedMaximumFrames = Math.floor((maximumFrames - frameOffset) / frameStep) * frameStep + frameOffset;
     if (input.durationSeconds * fps > alignedMaximumFrames + frameStep || input.durationSeconds * fps < frameMin - frameStep) throw new Error('Duration is outside the selected model schema limits.');
     const frames = Math.max(frameMin, Math.min(alignedMaximumFrames, requestedFrames));

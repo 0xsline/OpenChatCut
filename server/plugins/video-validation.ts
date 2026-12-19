@@ -250,8 +250,8 @@ export function validateVideoRequest(input: VideoRequest): ValidVideoRequest {
   if (input.model === 'bao-wan2gp') {
     const normalized = common(input, 'bao-wan2gp');
     if (!normalized.prompt || normalized.prompt.length > 12000) throw new Error('Bao Wan2GP prompt is required and must be at most 12,000 characters');
-    const maximumDuration = 30;
-    if (!Number.isFinite(normalized.durationSeconds) || normalized.durationSeconds < 1 || normalized.durationSeconds > maximumDuration) throw new Error(`Bao WanGP durationSeconds must be between 1 and ${maximumDuration} seconds for this mode`);
+    const maximumDuration = 600;
+    if (!Number.isFinite(normalized.durationSeconds) || normalized.durationSeconds <= 0 || normalized.durationSeconds > maximumDuration) throw new Error(`Bao WanGP durationSeconds must be positive and at most ${maximumDuration} seconds`);
 
 
     const requestedModelType = String(normalized.model_type || normalized.modelType || normalized.settings?.model_type || '').trim();
