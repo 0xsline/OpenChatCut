@@ -200,12 +200,13 @@ const SELECTED_STYLE_RENDER_TOOLS = [
 ] as const;
 const SELECTED_STYLE_MARKER = '[bao_video_style_selection:';
 
-function selectedStyleRenderRequest(request: string): boolean {
-  const markerAt = request.indexOf(SELECTED_STYLE_MARKER);
+export function isSelectedStyleRenderRequest(request: string): boolean {
+  const normalized = request.toLowerCase();
+  const markerAt = normalized.indexOf(SELECTED_STYLE_MARKER);
   if (markerAt < 0) return false;
   // Ignore the injected style policy when judging user intent. It mentions
   // render/audio terms even when the user is only discussing an idea.
-  const userRequest = request.slice(0, markerAt);
+  const userRequest = normalized.slice(0, markerAt);
   return /(?:\b(?:create|make|render|export|produce|film)\b|tạo|dựng|làm|xuất|render)/i.test(userRequest)
     && /(?:\b(?:video|film|movie|mp4)\b|phim|video|mp4|thành phẩm)/i.test(userRequest);
 }
@@ -219,7 +220,7 @@ export interface RoutedToolSelection {
 
 export function routedToolSelection(request: string, readOnly: boolean): RoutedToolSelection {
   const normalized = request.toLowerCase();
-  if (!readOnly && selectedStyleRenderRequest(normalized)) {
+  if (!readOnly && isSelectedStyleRenderRequest(normalized)) {
     return { names: new Set(SELECTED_STYLE_RENDER_TOOLS), matchedGroupCount: 1, overflow: false };
   }
   const markerAt = normalized.indexOf(SELECTED_STYLE_MARKER);

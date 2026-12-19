@@ -5,6 +5,7 @@ import { activationProviderOptions, ToolActivation } from './tool-activation';
 import { normalizeLlmMessages, prepareMessagesForProvider } from './messages';
 import { TOOL_SCHEMAS } from './tools';
 import { execCoreTool } from './tools/core-tools';
+import { isSelectedStyleRenderRequest } from './tool-routing';
 
 const schema = (name: string): AgentToolSchema => ({
   name,
@@ -84,6 +85,8 @@ assert.ok(styledVideo.names().includes('create_motion_graphic_from_code'));
 assert.ok(styledVideo.names().includes('edit_item'));
 assert.ok(styledVideo.names().includes('submit_render_job'), 'selected-style video always gets local render tools');
 assert.ok(styledVideo.names().includes('track_export'), 'selected-style video can follow local render completion');
+assert.equal(isSelectedStyleRenderRequest('Tạo video hoàn chỉnh 20 giây [BAO_VIDEO_STYLE_SELECTION: colored-pencil-atlas]'), true);
+assert.equal(isSelectedStyleRenderRequest('Hỏi ý tưởng trước [BAO_VIDEO_STYLE_SELECTION: colored-pencil-atlas]'), false);
 assert.equal(styledVideo.names().includes('submit_voice'), false, 'negated TTS policy does not route audio tools');
 assert.equal(styledVideo.names().includes('submit_video'), false, 'selected-style render excludes paid video generation');
 const styledDiscussion = new ToolActivation(catalog, [{
