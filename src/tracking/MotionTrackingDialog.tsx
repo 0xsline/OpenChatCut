@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import type { EditorCommands } from '../editor/store';
 import type { TimelineItem, TimelineState } from '../editor/types';
 import { Icon } from '../components/icons';
-import { getLocale, useT } from '../i18n/locale';
+import { useT } from '../i18n/locale';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { analyzeMotion } from './analyzeMotion';
 import { buildTrackingKeyframeActions, trackingTargets, type TrackingApplyMode } from './keyframeActions';
@@ -138,7 +138,7 @@ export function MotionTrackingDialog({ state, commands, item, onClose }: MotionT
       <TrackingHeader item={item} close={close} />
       <div className="cc-tracking-body"><main>
         <button type="button" disabled={analysis.running || state.tracks?.[item.track]?.locked} className="cc-screen-open" onClick={() => setPlanar(true)}>
-          {getLocale() === 'zh' ? '四角平面跟踪与屏幕替换' : 'Planar tracking and screen replacement'}
+          {t('四角平面跟踪与屏幕替换')}
         </button>
         <TrackingRegionPicker item={item} fps={state.fps} region={region} points={analysis.result?.points ?? []} disabled={analysis.running} onChange={changeRegion} />
         <p>{t('在起始画面拖拽框选纹理清晰的目标；按住 Ctrl/⌘ 滚轮可缩放预览。分析后轨迹会显示在画面上。')}</p>

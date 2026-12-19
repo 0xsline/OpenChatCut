@@ -43,6 +43,3 @@ assert.deepEqual(actions.at(-2), { type: 'setKeyframe', id: 'target', prop: 'x',
 assert.deepEqual(actions.at(-1), { type: 'setKeyframe', id: 'target', prop: 'y', frame: 15, value: 18, easing: 'linear' });
 
 console.log('motion tracking verification passed');
-
-// The planar checks also exercise a real history transaction.
-import './planar/screen.verify';

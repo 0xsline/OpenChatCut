@@ -101,7 +101,7 @@
     "verify:fal": "node --import tsx server/plugins/fal-catalog-input.verify.ts && node --import tsx server/plugins/fal-provider.verify.ts && node --import tsx server/plugins/fal-client.verify.ts && node --import tsx server/plugins/fal-routing.verify.ts",
     "verify:system-fonts": "tsx server/plugins/system-fonts.verify.ts && tsx --tsconfig tsconfig.app.json src/fonts/systemFonts.verify.ts && tsx --tsconfig tsconfig.app.json src/editor/TimelineGraphicLayers.verify.ts",
     "verify:jev": "tsx server/decision/jev.verify.ts && tsx src/decision/jev.verify.ts && tsx src/decision/editor.verify.ts",
-    "verify:new-features": "tsx src/agent/team/review.verify.ts && tsx src/agent/team/timeline.verify.ts && npm run verify:jev && tsx server/plugins/object-tracking.verify.ts && tsx src/agent/tools/object-tracking-tools.verify.ts && tsx server/plugins/video-edit-media.verify.ts && tsx server/plugins/video-edit-route.verify.ts && tsx src/agent/tools/video-edit.verify.ts && tsx src/mg/scene3dStarter.verify.ts && node remotion/mg-3d-render.verify.mjs"
+    "verify:new-features": "tsx src/audio/fitMusic.verify.ts && tsx src/multicam/waveform.verify.ts && tsx src/tracking/planar/screen.verify.ts && tsx src/agent/team/review.verify.ts && tsx src/agent/team/timeline.verify.ts && npm run verify:jev && tsx server/plugins/object-tracking.verify.ts && tsx src/agent/tools/object-tracking-tools.verify.ts && tsx server/plugins/video-edit-media.verify.ts && tsx server/plugins/video-edit-route.verify.ts && tsx src/agent/tools/video-edit.verify.ts && tsx src/mg/scene3dStarter.verify.ts && node remotion/mg-3d-render.verify.mjs"
   },
   "dependencies": {
     "@ai-sdk/alibaba": "^2.0.73",

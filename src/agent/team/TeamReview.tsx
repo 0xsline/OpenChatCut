@@ -24,7 +24,7 @@ export function TeamReview({ busy, draft, capture, model }: Props) {
     brief: t('剪辑要求'),
     example: t('例如，把标题改得更简洁，增大字号，背景音乐调到 −18 dB，再检查节奏。'),
     selected: t('仅选中的片段'),
-    clips: t('个片段'),
+    clips: t('分析范围（片段）'),
     copy: t('文案校对'),
     layout: t('画面参数'),
     sound: t('混音'),
@@ -161,7 +161,7 @@ export function TeamReview({ busy, draft, capture, model }: Props) {
           value={brief} disabled={running || !!all.length} onChange={e => setBrief(e.target.value)} />
         <div className="cc-team-controls">
           <label><input type="checkbox" disabled={running} checked={selected} onChange={e => reset(e.target.checked)} />{labels.selected}</label>
-          <span>{snapshot?.clips.length ?? 0} {labels.clips}</span>
+          <span>{labels.clips} · {snapshot?.clips.length ?? 0}</span>
         </div>
         <div className="cc-team-controls">
           {roles.map(role => <label key={role}>

@@ -7,7 +7,7 @@ export default {
   '剪辑要求': 'Editing brief',
   '例如，把标题改得更简洁，增大字号，背景音乐调到 −18 dB，再检查节奏。': 'For example, shorten the title, increase its size, set the music to −18 dB and review pacing.',
   '仅选中的片段': 'Selected clips only',
-  '个片段': 'clips',
+  '分析范围（片段）': 'Clips in scope',
   '文案校对': 'Copy',
   '画面参数': 'Layout',
   '混音': 'Mix',
