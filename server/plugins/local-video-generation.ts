@@ -39,6 +39,14 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
 function runBin(bin: string, args: string[]): Promise<void> {
   return new Promise((resolvePromise, rejectPromise) => {
     const child = spawnMediaProcess(bin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    const timeout = setTimeout(() => {
+      child.kill('SIGTERM');
+      const forceKill = setTimeout(() => child.kill('SIGKILL'), 5_000);
+      forceKill.unref();
+      rejectPromise(new Error(bin + ' timed out after 8 minutes'));
+    }, 8 * 60_000);
+    child.once('close', () => clearTimeout(timeout));
+    child.once('error', () => clearTimeout(timeout));
     let stderr = '';
     child.stderr?.on('data', (chunk: Buffer) => {
       stderr = (stderr + chunk.toString()).slice(-4000);
@@ -163,8 +171,11 @@ export async function renderStyledScenes(input: unknown): Promise<{ url: string;
       const mp4 = join(work, 'part-' + i + '.mp4');
       await writeFile(svg, styledSceneSvg(scenes[i]!));
       await runBin(process.platform === 'linux' ? '/usr/bin/ffmpeg' : ffmpegBin(), ['-nostdin','-v','error','-y','-f','image2','-vcodec','librsvg','-i',svg,'-frames:v','1',png]);
+      const motion = i % 2 === 0
+        ? "zoompan=z='1.035':x='(iw-iw/zoom)/2+on*0.05':y='(ih-ih/zoom)/2':d=1:s=1280x720:fps=30,format=yuv420p"
+        : "zoompan=z='1.035':x='(iw-iw/zoom)/2-on*0.05':y='(ih-ih/zoom)/2':d=1:s=1280x720:fps=30,format=yuv420p";
       await runBin(ffmpegBin(), ['-nostdin','-v','error','-y','-loop','1','-framerate','30','-i',png,
-        '-t',String(scenes[i]!.seconds),'-vf','format=yuv420p','-c:v','libx264','-preset','ultrafast','-threads','2','-crf','22',mp4]);
+        '-t',String(scenes[i]!.seconds),'-vf',motion,'-c:v','libx264','-preset','ultrafast','-threads','2','-crf','22',mp4]);
       parts.push("file '" + mp4 + "'");
     }
     const list = join(work, 'parts.txt'), output = join(work, 'output.mp4');

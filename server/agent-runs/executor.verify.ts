@@ -66,7 +66,21 @@ const selectedStyleMessages: ModelMessage[] = [{
   content: 'Tạo video 20 giây [BAO_VIDEO_STYLE_SELECTION: colored-pencil-atlas]',
 }];
 assert.equal(requiredSelectedStyleTool(selectedStyleMessages, 1), 'create_styled_video_scenes', 'selected style creates structured scenes');
-assert.equal(requiredSelectedStyleTool(selectedStyleMessages, 2), null, 'subsequent turns can render');
+assert.equal(requiredSelectedStyleTool(selectedStyleMessages, 2), null, 'render is not forced before the scene plan succeeds');
+const successfulStylePlan = {
+  role: 'tool',
+  content: [{
+    type: 'tool-result',
+    toolCallId: 'style-plan-call',
+    toolName: 'create_styled_video_scenes',
+    output: { type: 'json', value: { ok: true, styleId: 'colored-pencil-atlas', scenes: [] } },
+  }],
+} as unknown as ModelMessage;
+assert.equal(
+  requiredSelectedStyleTool([...selectedStyleMessages, successfulStylePlan], 2),
+  'submit_styled_video_render',
+  'a successful selected-style scene plan forces the dedicated local render tool',
+);
 assert.equal(requiredSelectedStyleTool(selectedStyleMessages, 3), null, 'remaining workflow continues with automatic tool choice');
 assert.equal(requiredSelectedStyleTool([{
   role: 'user',
@@ -197,9 +211,9 @@ assert.deepEqual(
     stepMs: 90_000,
     firstChunkMs: 20_000,
     chunkMs: 30_000,
-    toolMs: 24 * 60 * 60_000,
+    toolMs: 10 * 60_000,
   },
-  'provider stalls stay bounded without imposing a short deadline on browser-owned tools',
+  'orphaned browser tool requests have a finite timeout',
 );
 assert.deepEqual(
   serverProviderOptions('anthropic', 'chat', 'short'),

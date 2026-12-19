@@ -74,7 +74,12 @@ export async function executeBrowserTool(
     activation.lastSuccessfulPureTool = undefined;
     // Register before announcing: the browser claims every tool-request it sees,
     // and a claim for a request that was never registered abandons the run.
-    const delivery = registerToolRequest(run, toolCallId, schema.name, argsDigest);
+    const timeoutMs = schema.name === 'create_styled_video_scenes'
+      ? 2 * 60_000
+      : schema.name === 'submit_styled_video_render'
+        ? 10 * 60_000
+        : undefined;
+    const delivery = registerToolRequest(run, toolCallId, schema.name, argsDigest, timeoutMs);
     try {
       pushRunEvent(run, 'tool-request', { toolCallId, name: schema.name, args, argsDigest });
     } catch (error) {

@@ -195,8 +195,7 @@ export function hasMutationRoutingIntent(request: string): boolean {
 
 const MAX_ROUTING_GROUPS = 4;
 const SELECTED_STYLE_RENDER_TOOLS = [
-  'read_project', 'read_timeline', 'create_styled_video_scenes', 'submit_styled_video_render', 'create_motion_graphic_from_code', 'edit_item',
-  'manage_timelines', 'submit_render_job', 'track_export', 'verify_export',
+  'read_project', 'create_styled_video_scenes', 'submit_styled_video_render',
 ] as const;
 const SELECTED_STYLE_MARKER = '[bao_video_style_selection:';
 

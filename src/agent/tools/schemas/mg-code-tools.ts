@@ -3,16 +3,38 @@ import type { AgentToolSchema } from '../../tool-schema';
 export const MG_CODE_TOOL_SCHEMAS: AgentToolSchema[] = [
   {
     name: 'submit_styled_video_render',
-    description: 'Render the complete styled video timeline to MP4 and save it in My Media and Results. No frame range is needed. The tool returns completed with the verified download URL when the local render finishes.',
-    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+    description: 'Render the supplied 99 Style scene plan to a local MP4 and save it in My Media and Results. This does not read or change the project timeline. No GPU or paid video provider is used.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        styleId: { type: 'string', description: 'The exact selected style ID.' },
+        durationSeconds: { type: 'number', minimum: 1, maximum: 180, description: 'Exact target duration. The scene durations must sum to this value.' },
+        scenes: {
+          type: 'array', minItems: 1, maxItems: 12,
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string', maxLength: 65 },
+              caption: { type: 'string', maxLength: 125 },
+              illustration: { type: 'string', enum: ['globe','conversation','people','document','compass','heart','airplane','passport','suitcase','rings','map_pin','home','phone','calendar','checklist','handshake','envelope','coin','family','certificate','ticket','bridge','clock','book','flower','shield','camera','train','courthouse','lightbulb','chart'] },
+              seconds: { type: 'number', minimum: 1, maximum: 15 },
+            },
+            required: ['title','caption','illustration','seconds'],
+          },
+        },
+      },
+      required: ['styleId','durationSeconds','scenes'],
+      additionalProperties: false,
+    },
   },
   {
     name: 'create_styled_video_scenes',
-    description: 'Create and place a complete sequence of illustrated scenes on an empty timeline using the selected 99 Style. Write short titles and captions in the user language. Choose an illustration per scene. After this call submit_styled_video_render.',
+    description: 'Create a complete illustrated scene plan for the exact selected 99 Style. Write topic-specific short titles and captions in the user language, choose an illustration per scene, and make the scene durations sum to the requested total. This does not read or change the timeline. Then call submit_styled_video_render with the returned styleId and scenes.',
     input_schema: {
       type: 'object',
       properties: {
         styleId: { type: 'string', description: 'The exact selected style ID from BAO_VIDEO_STYLE_SELECTION.' },
+        durationSeconds: { type: 'number', minimum: 1, maximum: 180, description: 'Exact requested total video duration in seconds.' },
         scenes: {
           type: 'array', minItems: 1, maxItems: 12,
           items: {
@@ -20,14 +42,14 @@ export const MG_CODE_TOOL_SCHEMAS: AgentToolSchema[] = [
             properties: {
               title: { type: 'string', description: 'Short scene heading.' },
               caption: { type: 'string', description: 'One short explanatory sentence.' },
-              illustration: { type: 'string', enum: ['globe','conversation','people','document','compass','heart'] },
+              illustration: { type: 'string', enum: ['globe','conversation','people','document','compass','heart','airplane','passport','suitcase','rings','map_pin','home','phone','calendar','checklist','handshake','envelope','coin','family','certificate','ticket','bridge','clock','book','flower','shield','camera','train','courthouse','lightbulb','chart'] },
               seconds: { type: 'number', minimum: 1, maximum: 15 },
             },
             required: ['title','caption','illustration','seconds'],
           },
         },
       },
-      required: ['styleId','scenes'],
+      required: ['styleId','durationSeconds','scenes'],
     },
   },
   {

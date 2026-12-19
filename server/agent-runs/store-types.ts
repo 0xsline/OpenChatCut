@@ -6,7 +6,8 @@ export const MAX_SERVER_RUN_EVENTS = MAX_EVENTS_PER_RUN;
 export const MAX_SERVER_EVENT_BYTES = 64 * 1024;
 export const MAX_SERVER_TOOL_REQUEST_EVENT_BYTES = 512 * 1024;
 export const MAX_SERVER_RUN_BYTES = 1024 * 1024;
-export const SERVER_TOOL_RESULT_TIMEOUT_MS = 24 * 60 * 60_000;
+// Fail orphaned browser tool requests within minutes instead of leaving a run parked for a day.
+export const SERVER_TOOL_RESULT_TIMEOUT_MS = 10 * 60_000;
 
 export type ServerRunStatus =
   | 'queued'

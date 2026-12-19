@@ -32,6 +32,8 @@ const catalog = [
   schema('music_edit_plan'),
   schema('sync_cuts_to_music'),
   schema('create_motion_graphic_from_code'),
+  schema('create_styled_video_scenes'),
+  schema('submit_styled_video_render'),
   schema('manage_timelines'),
   schema('submit_render_job'),
   schema('track_export'),
@@ -81,10 +83,11 @@ const styledVideo = new ToolActivation(catalog, [{
   role: 'user',
   content: 'Tạo video 20 giây theo style. Không gọi TTS/music/GPU.\n\n[BAO_VIDEO_STYLE_SELECTION: colored-pencil-atlas]\nPolicy says render the local video after creating scenes.',
 }]);
-assert.ok(styledVideo.names().includes('create_motion_graphic_from_code'));
-assert.ok(styledVideo.names().includes('edit_item'));
-assert.ok(styledVideo.names().includes('submit_render_job'), 'selected-style video always gets local render tools');
-assert.ok(styledVideo.names().includes('track_export'), 'selected-style video can follow local render completion');
+assert.ok(styledVideo.names().includes('create_styled_video_scenes'));
+assert.ok(styledVideo.names().includes('submit_styled_video_render'), 'selected-style video gets its dedicated local renderer');
+assert.equal(styledVideo.names().includes('create_motion_graphic_from_code'), false, 'selected-style video cannot fall back to generic motion-graphic tools');
+assert.equal(styledVideo.names().includes('submit_render_job'), false, 'selected-style video cannot fall back to generic timeline export');
+assert.equal(styledVideo.names().includes('track_export'), false, 'selected-style local render does not create a background export job');
 assert.equal(isSelectedStyleRenderRequest('Tạo video hoàn chỉnh 20 giây [BAO_VIDEO_STYLE_SELECTION: colored-pencil-atlas]'), true);
 assert.equal(isSelectedStyleRenderRequest('Hỏi ý tưởng trước [BAO_VIDEO_STYLE_SELECTION: colored-pencil-atlas]'), false);
 assert.equal(styledVideo.names().includes('submit_voice'), false, 'negated TTS policy does not route audio tools');
@@ -94,6 +97,7 @@ const styledDiscussion = new ToolActivation(catalog, [{
   content: 'Mình muốn hỏi về nội dung trước.\n\n[BAO_VIDEO_STYLE_SELECTION: colored-pencil-atlas]\nWhen user asks to create a finished video, render it locally.',
 }]);
 assert.equal(styledDiscussion.names().includes('submit_render_job'), false, 'style context alone does not authorize rendering');
+assert.equal(styledDiscussion.names().includes('submit_styled_video_render'), false, 'style discussion does not expose render tools until the user asks to make a video');
 
 const routed = new ToolActivation(catalog, [{ role: 'user', content: '把 V1 轨道片段移动并剪辑一下' }]);
 assert.ok(routed.names().includes('edit_item'));

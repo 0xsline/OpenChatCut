@@ -2,7 +2,6 @@ import { useState, useRef, useEffect, type ChangeEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { theme } from '../../theme';
 import { Icon } from '../icons';
-import { generateAgentText } from '../../agent/client';
 import type { QuickAction } from './chatPanelPresets';
 import { VIDEO_STYLE_CATEGORIES, VIDEO_STYLES } from '../../library/videoStyleCatalog';
 import wanCatalog from '../../library/wanVideoCatalog.json';
@@ -51,7 +50,7 @@ interface QuickActionModalProps {
   action: QuickAction;
   assets: AssetRef[];
   projectId: string;
-  initialMode?: 'frames' | 'ingredients';
+  initialMode?: 'frames' | 'ingredients' | 'style';
   onClose: () => void;
   t: (key: string, params?: Record<string, string | number>) => string;
   onGeneratedVideo?: (src: string, name: string) => Promise<void> | void;
@@ -123,9 +122,6 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     });
   };
     const [pendingIngredientKind, setPendingIngredientKind] = useState<'background' | 'character' | 'image' | 'voice' | 'video' | null>(null);
-  const [styleBusy, setStyleBusy] = useState(false);
-  const [styleProgress, setStyleProgress] = useState<string | null>(null);
-  const [styleResult, setStyleResult] = useState<{ url: string; name: string; durationSeconds?: number } | null>(null);
   const ingredientInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputsRef = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -586,141 +582,6 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
       setError(t('Không lưu được phong cách: {msg}', { msg: String(err) }));
     }
   };
-  const handleCreateStyleVideo = async () => {
-    if (!selectedStyle) { setError(t('Vui lòng chọn 1 phong cách trong 99 Video Styles')); return; }
-    setStyleBusy(true);
-    setError(null);
-    setStyleResult(null);
-    try {
-      setStyleProgress(t('Bước 1/3: LLM chia kịch bản theo phong cách {name}…', { name: selectedStyle.name }));
-      const llmText = await generateAgentText({
-        system: `Bạn là đạo diễn video. Phong cách hình ảnh BẮT BUỘC: ${selectedStyle.name} — ${selectedStyle.look}. Tạo 3 cảnh ngắn liên tục thể hiện phong cách này. Trả về DUY NHẤT một mảng JSON, không thêm chữ nào khác: [{"prompt":"mô tả hình ảnh và chuyển động của cảnh bằng tiếng Anh cho model video, tuân thủ đúng phong cách trên","narration":"lời dẫn tiếng Việt cho cảnh, tối đa 25 từ"}]`,
-        prompt: `Tạo video demo phong cách ${selectedStyle.name}`,
-        maxOutputTokens: 2000,
-      });
-      let parsed: Array<{ prompt?: string; narration?: string }> = [];
-      try {
-        const match = llmText?.match(/\[[\s\S]*\]/);
-        if (match) parsed = JSON.parse(match[0]) as Array<{ prompt?: string; narration?: string }>;
-      } catch { parsed = []; }
-      const scenes = (Array.isArray(parsed) ? parsed : [])
-        .filter((scene) => scene && typeof scene.prompt === 'string' && scene.prompt.trim())
-        .slice(0, 3)
-        .map((scene) => ({
-          prompt: (scene.prompt as string).trim(),
-          narration: typeof scene.narration === 'string' && scene.narration.trim() ? scene.narration.trim() : undefined,
-        }));
-      if (!scenes.length) scenes.push({ prompt: `Demo phong cách ${selectedStyle.name}`, narration: `Phong cách ${selectedStyle.name}` });
-
-      setStyleProgress(t('Bước 2/3: Đang dựng video bằng code ({name})…', { name: selectedStyle.name }));
-      const localRes = await fetch('/generate/video-local', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: scenes.map((sc) => sc.prompt).join(' | '),
-          narration: scenes.map((sc) => sc.narration).filter(Boolean).join(' '),
-          durationSeconds: 8,
-          styleName: selectedStyle.name,
-          styleLook: selectedStyle.look,
-          styleCategory: selectedStyle?.category || 'general',
-        }),
-      });
-      const localData = await localRes.json();
-      if (!localRes.ok || !localData.ok) throw new Error(localData.error || 'Tạo video bằng code thất bại');
-      const localUrl = localData.url || localData.videoUrl || localData.video;
-      if (typeof localUrl !== 'string' || !localUrl.startsWith('/media/uploads/')) {
-        throw new Error('Renderer không trả về đường dẫn MP4 hợp lệ.');
-      }
-      const durationSeconds = Number(localData.durationSeconds);
-      if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
-        throw new Error('MP4 không có thời lượng hợp lệ; chưa thể báo hoàn tất.');
-      }
-      const mediaCheck = await fetch(localUrl, { headers: { Range: 'bytes=0-15' } });
-      const contentType = mediaCheck.headers.get('content-type') || '';
-      const signature = new Uint8Array(await mediaCheck.arrayBuffer());
-      const boxType = signature.length >= 8 ? String.fromCharCode(...signature.subarray(4, 8)) : '';
-      if (!mediaCheck.ok || !contentType.includes('video/mp4') || boxType !== 'ftyp') {
-        throw new Error('File renderer trả về không phải MP4 hợp lệ.');
-      }
-      const videoName = `99-style-${selectedStyle.name}`;
-      if (onGeneratedVideo) await onGeneratedVideo(localUrl, videoName);
-      setStyleResult({ url: localUrl, name: videoName, durationSeconds });
-      setStyleProgress(t('Hoàn tất! MP4 đã được kiểm tra và lưu vào project.'));
-      setStyleBusy(false);
-      return;
-      const refSrc = undefined;
-      const assembled: Array<{ video: string; audio?: string }> = [];
-      for (let i = 0; i < scenes.length; i++) {
-        const scene = scenes[i];
-        setStyleProgress(t('Bước 2/3: Tạo cảnh {n}/{total} (video + giọng đọc)…', { n: i + 1, total: scenes.length }));
-        let audio: string | undefined;
-        if (scene.narration) {
-          try {
-            const voiceResponse = await fetch('/generate/voice', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ provider: 'vieneu', text: scene.narration }),
-            });
-            if (voiceResponse.ok) {
-              const voiceData = await voiceResponse.json();
-              audio = voiceData.path || voiceData.url;
-            }
-          } catch { audio = undefined; }
-        }
-        const response = await fetch('/generate/video', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            model: 'bao-wan2gp',
-            prompt: `${scene.prompt}. Visual style: ${selectedStyle.name} — ${selectedStyle.look}`,
-            model_type: 'ltx2_25_22B',
-            refImages: refSrc ? [refSrc] : [],
-            durationSeconds: 8,
-            resolution: '720p',
-            ratio: '16:9',
-            name: `${selectedStyle.name} (cảnh ${i + 1})`,
-          }),
-        });
-        if (!response.ok) {
-          const errData = await response.json().catch(() => ({}));
-          throw new Error(errData.error || `HTTP ${response.status}`);
-        }
-        const result = await response.json();
-        const jobId = result.operationId || result.id;
-        if (!jobId) throw new Error(t('Video generation did not return a job id'));
-        const videoUrl = await pollVideoJob(jobId);
-        assembled.push({ video: videoUrl, audio });
-      }
-
-      setStyleProgress(t('Bước 3/3: Ghép MP4 hoàn chỉnh + lồng giọng đọc…'));
-      const assembleResponse = await fetch('/generate/style-assemble', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: `${selectedStyle.name}`, scenes: assembled }),
-      });
-      if (!assembleResponse.ok) {
-        const errData = await assembleResponse.json().catch(() => ({}));
-        throw new Error(errData.detail || errData.error || `HTTP ${assembleResponse.status}`);
-      }
-      const assembledData = await assembleResponse.json();
-      const finalName = `${selectedStyle.name}.mp4`;
-      setStyleResult({
-        url: assembledData.url,
-        name: finalName,
-        durationSeconds: typeof assembledData.durationSeconds === 'number' ? assembledData.durationSeconds : undefined,
-      });
-      try { window.localStorage.setItem(`bao.video-style.selection:${projectId}`, JSON.stringify({ styleCategory, visualStyleId })); } catch { /* ignore */ }
-      window.dispatchEvent(new Event('bao-video-style-changed'));
-      if (onGeneratedVideo) {
-        try { await onGeneratedVideo(assembledData.url, finalName); } catch { /* Result stays playable in this modal. */ }
-      }
-    } catch (err) {
-      setError(t('Tạo video từ phong cách thất bại: {msg}', { msg: err instanceof Error ? err.message : String(err) }));
-    } finally {
-      setStyleBusy(false);
-      setStyleProgress(null);
-    }
-  };
 
   const canGenerate = mode === 'ingredients'
     ? ingredients.some((i) => ['background', 'image', 'character', 'voice', 'video'].includes(i.kind) && i.asset)
@@ -1015,7 +876,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                   </label>
                 </div>
                 {selectedStyle && <div className="qa-style-preview"><strong>{selectedStyle.name}</strong><p>{selectedStyle.look}</p></div>}
-                <button className="qa-primary" data-testid="qa-style-create-tab" onClick={handleSaveStyleMode} disabled={!visualStyleId || styleBusy}>{t('Dùng style này trong chat')}</button>
+                <button className="qa-primary" data-testid="qa-style-create-tab" onClick={handleSaveStyleMode} disabled={!visualStyleId}>{t('Dùng style này trong chat')}</button>
                 {error && <p role="alert">{error}</p>}
               </section>
             </div>

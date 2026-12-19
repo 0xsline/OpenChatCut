@@ -1,85 +1,67 @@
-import { drawings, palettes, lines } from '../../library/styledSceneArtwork';
+import { drawings } from '../../library/styledSceneArtwork';
 import { VIDEO_STYLES } from '../../library/videoStyleCatalog';
 import type { AgentContext } from '../context';
-import { execMgCodeTool } from './mg-code-tools';
 
 type Scene = { title: string; caption: string; illustration: string; seconds: number };
-/** Produce a regular motion graphic from a scene description using the editor's component contract. */
-export function styledSceneCode(scene: Scene, styleId: string): string {
-  const style = VIDEO_STYLES.find((s) => s.id === styleId);
-  const [paper, ink, accent, secondary] = palettes[style?.category ?? 'Illustration'];
-  const drawing = drawings[scene.illustration] ?? drawings.compass;
-  const data = JSON.stringify({
-    title: lines(scene.title, 24, 3),
-    caption: lines(scene.caption, 42, 3),
-    paper, ink, accent, secondary,
-    pencil: style?.category === 'Illustration' || style?.category === 'Handmade Materials' || style?.category === 'Print & Surface',
-    seed: [...styleId].reduce((n, c) => n + c.charCodeAt(0), 0) % 13,
-  }).replace(/</g, '\\u003c');
-  return 'const Scene = ({ item }) => {' +
-    'const d = ' + data + ';' +
-    'const frame = useCurrentFrame(); const cfg = useVideoConfig();' +
-    'const t = Math.min(1, frame / Math.max(1, cfg.fps * 0.7));' +
-    'const motion = "translate(" + (22 * (1-t)) + " " + (10 * (1-t)) + ")";' +
-    'const rootStyle = {position:"absolute",inset:0,backgroundColor:d.paper,overflow:"hidden"};' +
-    'return <div style={rootStyle}><svg viewBox="0 0 1280 720" width="100%" height="100%">' +
-    '<defs><pattern id="grain" width="11" height="13" patternUnits="userSpaceOnUse"><path d="M0 2 L11 8 M-3 9 L5 13" stroke={d.ink} strokeWidth="0.8" opacity="0.12"/></pattern></defs>' +
-    '<rect width="1280" height="720" fill={d.paper}/>' +
-    '<rect width="1280" height="720" fill="url(#grain)" opacity={d.pencil ? 1 : 0.28}/>' +
-    '<path d="M64 64 H1216 M64 656 H1216" stroke={d.ink} strokeWidth="2" opacity="0.45"/>' +
-    '<path d="M64 64 H310" stroke={d.accent} strokeWidth="7"/>' +
-    '<g transform={motion}><rect x="66" y="130" width="475" height="450" rx={8 + d.seed} fill={d.secondary} opacity="0.19"/>' +
-    '<circle cx="302" cy="354" r="180" fill={d.accent} opacity="0.18"/>' +
-    '<g transform="translate(122 174)" stroke={d.ink} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" fill="none">' + drawing + '</g>' +
-    '<path d="M96 551 H220 M96 562 H174" stroke={d.accent} strokeWidth="4"/>' +
-    '{d.title.map((s,i)=><text key={i} x="596" y={220+i*68} fontFamily="Georgia, serif" fontSize="56" fontWeight="bold" fill={d.ink}>{s}</text>)}' +
-    '{d.caption.map((s,i)=><text key={i} x="598" y={455+i*35} fontFamily="Arial, sans-serif" fontSize="26" fill={d.ink}>{s}</text>)}' +
-    '</g></svg></div>};';
-}
+type StyledScene = Scene & { styleId: string };
 
-export async function createStyledVideoScenes(args: Record<string, unknown>, ctx: AgentContext): Promise<unknown> {
+/** Validate an LLM-authored scene plan without touching the user's timeline. */
+export async function createStyledVideoScenes(args: Record<string, unknown>, _ctx: AgentContext): Promise<unknown> {
   const styleId = String(args.styleId ?? '');
-  if (!VIDEO_STYLES.some((s) => s.id === styleId)) return { error: 'Choose a valid styleId from the selected style.' };
+  if (!VIDEO_STYLES.some((style) => style.id === styleId)) return { error: 'Choose a valid styleId from the selected style.' };
   if (!Array.isArray(args.scenes) || args.scenes.length < 1 || args.scenes.length > 12) return { error: 'Provide 1 to 12 scenes.' };
-  const scenes: Scene[] = [];
+  const durationSeconds = Number(args.durationSeconds);
+  if (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > 180) return { error: 'Provide the exact requested video duration in whole seconds (1 to 180).' };
+  const scenes: StyledScene[] = [];
   for (const value of args.scenes) {
     if (!value || typeof value !== 'object') return { error: 'Invalid scene.' };
-    const s = value as Record<string, unknown>;
-    const title = String(s.title ?? '').trim();
-    const caption = String(s.caption ?? '').trim();
-    const illustration = String(s.illustration ?? '');
-    const seconds = Number(s.seconds);
-    if (!title || title.length > 65 || !caption || caption.length > 125 || !drawings[illustration] || !Number.isFinite(seconds) || seconds < 1 || seconds > 15) return { error: 'Each scene needs a short title, caption, valid illustration and 1 to 15 seconds.' };
-    scenes.push({ title, caption, illustration, seconds });
+    const scene = value as Record<string, unknown>;
+    const title = String(scene.title ?? '').trim();
+    const caption = String(scene.caption ?? '').trim();
+    const illustration = String(scene.illustration ?? '');
+    const seconds = Number(scene.seconds);
+    if (!title || title.length > 65 || !caption || caption.length > 125 || !drawings[illustration]
+      || !Number.isFinite(seconds) || seconds < 1 || seconds > 15) {
+      return { error: 'Each scene needs a short title, caption, valid illustration and 1 to 15 seconds.' };
+    }
+    scenes.push({ title, caption, illustration, seconds, styleId });
   }
-  if (ctx.getState().items.length) return { error: 'Use an empty timeline for a new styled video. Existing clips were preserved.' };
-  const fps = ctx.getState().fps || 30;
-  let startFrame = 0;
-  const placed: string[] = [];
-  for (const scene of scenes) {
-    const durationInFrames = Math.round(scene.seconds * fps);
-    const result = await execMgCodeTool('create_motion_graphic_from_code', {
-      code: styledSceneCode(scene, styleId), name: scene.title, width: 1280, height: 720, durationInFrames,
-      properties: [{ key: "__styledScene", defaultValue: { ...scene, styleId } }],
-    }, ctx) as { ok?: boolean; assetId?: string; error?: string };
-    if (!result.ok || !result.assetId) return { error: result.error ?? 'Could not create scene.', placed };
-    const asset = ctx.getDoc().assets.find((a) => a.id === result.assetId);
-    if (!asset) return { error: 'Scene asset missing.', placed };
-    placed.push(ctx.commands.addMediaItem(asset, { startFrame }));
-    startFrame += durationInFrames;
-  }
-  return { ok: true, placed, durationSeconds: startFrame / fps, next: 'Call submit_styled_video_render.' };
+  const sceneDuration = scenes.reduce((sum, scene) => sum + scene.seconds, 0);
+  if (sceneDuration !== durationSeconds) return { error: 'Scene durations total ' + sceneDuration + 's; the requested duration is ' + durationSeconds + 's. Adjust the scenes and retry.' };
+  return {
+    ok: true,
+    styleId,
+    scenes,
+    durationSeconds,
+    next: 'Call submit_styled_video_render with this exact styleId and scenes array.',
+  };
 }
 
 
-
-/** Export the structured scene sequence using the local software renderer. */
-export async function renderStyledVideo(ctx: AgentContext): Promise<unknown> {
+/** Render the supplied scene plan locally and save the verified MP4 as a media asset. */
+export async function renderStyledVideo(args: Record<string, unknown>, ctx: AgentContext): Promise<unknown> {
   const projectId = ctx.getProjectId?.();
-  if (!projectId) return { error: 'Open a project before rendering.' };
-  const items = [...ctx.getState().items].sort((a,b) => a.startFrame - b.startFrame);
-  const scenes = items.map(item => item.props?.__styledScene as (Scene & { styleId: string }) | undefined);
-  if (!scenes.length || scenes.some(s => !s)) return { error: 'The timeline must contain only the selected styled scenes.' };
+  const styleId = String(args.styleId ?? '');
+  if (!VIDEO_STYLES.some((style) => style.id === styleId)) return { error: 'The selected style is invalid. Re-select one of the 99 styles.' };
+  if (!Array.isArray(args.scenes) || args.scenes.length < 1 || args.scenes.length > 12) return { error: 'The scene plan is missing or invalid. Create the styled scenes first.' };
+  const durationSeconds = Number(args.durationSeconds);
+  if (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > 180) return { error: 'The exact requested duration is missing or invalid.' };
+  const scenes: StyledScene[] = args.scenes.map((value) => {
+    const scene = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+    return {
+      title: String(scene.title ?? '').trim(),
+      caption: String(scene.caption ?? '').trim(),
+      illustration: String(scene.illustration ?? ''),
+      seconds: Number(scene.seconds),
+      styleId,
+    };
+  });
+  if (scenes.some((scene) => !scene.title || scene.title.length > 65 || !scene.caption || scene.caption.length > 125
+    || !drawings[scene.illustration] || !Number.isFinite(scene.seconds) || scene.seconds < 1 || scene.seconds > 15)) {
+    return { error: 'The scene plan contains invalid details. Recreate the scenes before rendering.' };
+  }
+  const plannedDuration = scenes.reduce((sum, scene) => sum + scene.seconds, 0);
+  if (plannedDuration !== durationSeconds) return { error: 'Scene durations total ' + plannedDuration + 's, but the requested video is ' + durationSeconds + 's.' };
   const startedAt = Date.now();
   try {
     const response = await fetch('/generate/video-local', {
@@ -89,25 +71,31 @@ export async function renderStyledVideo(ctx: AgentContext): Promise<unknown> {
     if (!response.ok || !result.ok || !result.url?.startsWith('/media/uploads/') || !result.durationSeconds) {
       return { error: result.error ?? 'Local video rendering failed.' };
     }
+    if (Math.abs(result.durationSeconds - durationSeconds) > 0.25) {
+      return { error: 'Renderer output duration mismatch: requested ' + durationSeconds + 's, got ' + result.durationSeconds + 's.' };
+    }
     const check = await fetch(result.url, { headers: { Range: 'bytes=0-15' } });
     const signature = new Uint8Array(await check.arrayBuffer());
     if (!check.ok || !check.headers.get('content-type')?.includes('video/mp4') ||
         String.fromCharCode(...signature.slice(4,8)) !== 'ftyp') return { error: 'Rendered file is not a valid MP4.' };
-    const fps = ctx.getState().fps || 30;
-    const asset = { id: crypto.randomUUID(), name: '99 Style.mp4', kind: 'video' as const,
-      src: result.url, durationInFrames: Math.round(result.durationSeconds * fps), width: 1280, height: 720 };
-    ctx.commands.addAsset(asset);
-    const { appendCreationLog } = await import('../../export/creationLog');
+    const styleName = VIDEO_STYLES.find((style) => style.id === styleId)!.name;
     const finishedAt = Date.now();
-    appendCreationLog(projectId, { jobId: asset.id, projectId, label: asset.name, targetPath: result.url,
-      phase: 'completed', startedAt, finishedAt, elapsedMs: finishedAt-startedAt,
-      detail: '99 Style · 16:9 · ' + result.durationSeconds + 's', renderEngine: 'local-code',
-      engineLabel: 'FFmpeg software', outputSize: result.sizeBytes ?? null,
-      processedFrames: asset.durationInFrames, totalFrames: asset.durationInFrames,
-      progressDetail: null, qaStatus: 'MP4 signature verified', error: null, costUsd: 0,
-      costNote: 'Render trên VPS — không phát sinh phí API video' });
-    return { ok: true, status: 'completed', downloadUrl: result.url, durationSeconds: result.durationSeconds,
-      mediaAssetId: asset.id, note: 'MP4 saved in My Media and Results.' };
+    if (projectId) {
+      const { appendCreationLog } = await import('../../export/creationLog');
+      try {
+        appendCreationLog(projectId, { jobId: crypto.randomUUID(), projectId, label: styleName + '.mp4', targetPath: result.url,
+          phase: 'completed', startedAt, finishedAt, elapsedMs: finishedAt-startedAt,
+          detail: '99 Style · ' + styleId + ' · 16:9 · ' + result.durationSeconds + 's', renderEngine: 'local-code',
+          engineLabel: 'FFmpeg software', outputSize: result.sizeBytes ?? null,
+          processedFrames: Math.round(result.durationSeconds * 30), totalFrames: Math.round(result.durationSeconds * 30),
+          progressDetail: null, qaStatus: 'MP4 signature verified', error: null, costUsd: 0,
+          costNote: 'Render trên VPS — không phát sinh phí API video' });
+      } catch { /* A local history write must not hide a verified server result. */ }
+    }
+    return { ok: true, status: 'completed', styleId, styleName,
+      downloadUrl: result.url, durationSeconds: result.durationSeconds,
+      sizeBytes: result.sizeBytes ?? null,
+      note: 'Verified MP4 saved in server Results. The project timeline was not changed.' };
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };
   }
