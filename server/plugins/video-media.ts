@@ -282,7 +282,7 @@ async function streamResponseToFile(response: Response, file: string, emptyMessa
   if ((await stat(file)).size === 0) throw new Error(emptyMessage);
 }
 
-export async function saveVideo(url: string, fetchImpl?: NonNullable<Parameters<typeof fetchGeneratedResult>[2]>['fetchImpl']): Promise<{ path: string; durationSeconds: number; width?: number; height?: number }> {
+export async function saveVideo(url: string, fetchImpl?: NonNullable<Parameters<typeof fetchGeneratedResult>[2]>['fetchImpl'], targetDuration?: number): Promise<{ path: string; durationSeconds: number; width?: number; height?: number }> {
   const response = await fetchGeneratedResult(url, 'video', { fetchImpl });
   const dir = uploadDir();
   await mkdir(dir, { recursive: true });
@@ -291,8 +291,22 @@ export async function saveVideo(url: string, fetchImpl?: NonNullable<Parameters<
   const partial = join(dir, `.${filename}.part`);
   try {
     await streamResponseToFile(response, partial, 'video provider returned empty video');
-    const metadata = await probeVideo(partial);
-    await rename(partial, file);
+    let metadata = await probeVideo(partial);
+    if (targetDuration != null && Number.isFinite(targetDuration) && targetDuration > 0 && Math.abs(metadata.durationSeconds - targetDuration) > 0.01) {
+      const trimmed = join(dir, `.${filename}.trim.mp4`);
+      try {
+        await runSliceFfmpeg(['-y', '-i', partial, '-map', '0:v:0', '-map', '0:a?',
+          '-vf', `tpad=stop_mode=clone:stop_duration=${targetDuration}`,
+          '-t', String(targetDuration), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
+          '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', trimmed]);
+        metadata = await probeVideo(trimmed);
+        if (Math.abs(metadata.durationSeconds - targetDuration) > 0.1) throw new Error('generated video duration could not be aligned');
+        await rename(trimmed, file);
+      } finally { await rm(trimmed, { force: true }).catch(() => undefined); }
+      await rm(partial, { force: true });
+    } else {
+      await rename(partial, file);
+    }
     return { path: `/media/uploads/${filename}`, ...metadata };
   } catch (error) {
     await rm(partial, { force: true }).catch(() => undefined);

@@ -488,6 +488,7 @@ async function runVideoOperation(
     urls[0],
     (input.model === 'seedance2' || input.model === 'byteplus') && input.returnLastFrame ? urls[1] : undefined,
     resultFetch,
+    input.model === 'bao-wan2gp' && input.durationSpecified ? input.durationSeconds : undefined,
   );
   for (const [index, url] of urls.entries()) await registerDownload(url, download, index);
   return download();
