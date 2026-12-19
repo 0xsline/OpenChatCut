@@ -20,7 +20,6 @@ import { ASK_MODE_TOOL_SCHEMAS } from './ask-mode-tools';
 import type { AgentToolSchema } from './tool-schema';
 import type { AgentRunRecorder } from './runtime-ledger';
 import { ToolActivation } from './tool-activation';
-import { isSelectedStyleRenderRequest } from './tool-routing';
 import {
   harnessContextForModelRound,
   type HarnessToolExecutionContext,
@@ -281,7 +280,6 @@ class ApiAgentRunner {
       const outcome = await runApiRequestAttempt({
         ...prepared,
         messages: prepared.requestMessages,
-        requireToolCall: this.toolTurns === 0 && isSelectedStyleRenderRequest(latestUserText(this.conv)),
         requestIndex,
         system: this.input.system,
         maxOutputTokens: this.input.maxOutputTokens,

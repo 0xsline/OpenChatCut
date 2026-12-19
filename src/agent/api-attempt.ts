@@ -46,7 +46,6 @@ export interface ApiAttemptOptions {
   readonly system: string;
   readonly messages: ModelMessage[];
   readonly tools: ToolSet;
-  readonly requireToolCall?: boolean;
   readonly maxOutputTokens: number;
   readonly signal?: AbortSignal;
   readonly providerOptions?: ProviderOptions;
@@ -224,7 +223,6 @@ class ApiRequestAttempt {
         system: this.options.system,
         messages: this.requestMessages,
         tools: this.options.tools,
-        ...(this.options.requireToolCall ? { toolChoice: 'required' as const } : {}),
         maxOutputTokens: this.options.maxOutputTokens,
         maxRetries: 0,
         abortSignal: this.options.signal,

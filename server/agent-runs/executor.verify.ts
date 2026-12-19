@@ -18,6 +18,7 @@ import {
   resolveServerRunMaxOutputTokens,
   serverRunTextMetadata,
   turnDisposition,
+  shouldRequireSelectedStyleCreateTool,
 } from './executor.ts';
 import { ToolActivation } from '../../src/agent/tool-activation.ts';
 import { ToolFailureTracker } from '../../src/agent/toolFailure.ts';
@@ -60,6 +61,19 @@ assert.match(prompt.instructions, /EditorCommands/);
 assert.equal(prompt.messages.length, 1, 'system instructions must not be mixed into AI SDK v7 message history');
 assert.equal(prompt.messages[0]?.role, 'user');
 assert.equal(prompt.messages[0]?.content, 'Read this project.');
+assert.equal(shouldRequireSelectedStyleCreateTool([{
+  role: 'user',
+  content: 'Tạo video 20 giây [BAO_VIDEO_STYLE_SELECTION: colored-pencil-atlas]',
+}], 1), true, 'selected-style video must begin with a real creation tool call');
+assert.equal(shouldRequireSelectedStyleCreateTool([{
+  role: 'user',
+  content: 'Tôi muốn trao đổi ý tưởng [BAO_VIDEO_STYLE_SELECTION: colored-pencil-atlas]',
+}], 1), false, 'style discussion remains conversational');
+assert.equal(shouldRequireSelectedStyleCreateTool([{
+  role: 'user',
+  content: 'Tạo video 20 giây [BAO_VIDEO_STYLE_SELECTION: colored-pencil-atlas]',
+}], 2), false, 'only the initial selected-style turn is forced');
+
 const hostile = buildServerRunPrompt({
   projectId: 'project-message-check',
   askOnly: false,

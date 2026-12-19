@@ -32,6 +32,7 @@ import {
 import { redactTextForAgentRuntime } from '../../src/agent/runtime-artifact';
 import type { AgentToolSchema } from '../../src/agent/tool-schema';
 import { ToolActivation } from '../../src/agent/tool-activation';
+import { isSelectedStyleRenderRequest } from '../../src/agent/tool-routing';
 import {
   buildServerRunPrompt,
   SERVER_RUN_AI_TIMEOUT,
@@ -93,6 +94,21 @@ export interface ServerRunInput {
 /** Narrow a persisted or request-supplied backend string to the known set. */
 export function serverRunBackend(value: unknown): ModelBackend {
   return value === 'codex' || value === 'copilot' || value === 'claude-code' ? value : 'api';
+}
+
+export function shouldRequireSelectedStyleCreateTool(messages: readonly ModelMessage[], requestIndex: number): boolean {
+  if (requestIndex !== 1) return false;
+  const user = [...messages].reverse().find((message) => message.role === 'user');
+  if (!user) return false;
+  const content = user.content;
+  const text = typeof content === 'string'
+    ? content
+    : Array.isArray(content)
+      ? content.map((part) => part && typeof part === 'object' && 'text' in part
+        ? String(part.text ?? '')
+        : '').join(' ')
+      : '';
+  return isSelectedStyleRenderRequest(text);
 }
 
 type ServerTurnInput = Omit<ServerContextInput, 'schemas'> & {
@@ -183,6 +199,9 @@ async function runServerTurnOnce(
     instructions: input.instructions,
     messages: prepared.messages,
     tools,
+    ...(shouldRequireSelectedStyleCreateTool(input.messages, input.requestIndex)
+      ? { toolChoice: { type: 'tool' as const, toolName: 'create_motion_graphic_from_code' as const } }
+      : {}),
     ...(options ? { providerOptions: options } : {}),
     maxOutputTokens,
     maxRetries: 0,
