@@ -14,9 +14,9 @@ import { serverProviderOptions } from './model';
 import { persistServerCheckpoint, type ServerRun } from './store';
 import { SERVER_TOOL_RESULT_TIMEOUT_MS } from './store-types';
 export const SERVER_RUN_AI_TIMEOUT = {
-  stepMs: SERVER_TOOL_RESULT_TIMEOUT_MS,
-  firstChunkMs: 30_000,
-  chunkMs: 120_000,
+  stepMs: 90_000,
+  firstChunkMs: 20_000,
+  chunkMs: 30_000,
   toolMs: SERVER_TOOL_RESULT_TIMEOUT_MS,
 } as const;
 const SERVER_SUMMARY_TIMEOUT = { stepMs: 120_000 } as const;

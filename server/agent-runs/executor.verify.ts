@@ -194,9 +194,9 @@ assert.throws(
 assert.deepEqual(
   SERVER_RUN_AI_TIMEOUT,
   {
-    stepMs: 24 * 60 * 60_000,
-    firstChunkMs: 30_000,
-    chunkMs: 120_000,
+    stepMs: 90_000,
+    firstChunkMs: 20_000,
+    chunkMs: 30_000,
     toolMs: 24 * 60 * 60_000,
   },
   'provider stalls stay bounded without imposing a short deadline on browser-owned tools',
