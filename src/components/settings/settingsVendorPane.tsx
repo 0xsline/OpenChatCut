@@ -447,7 +447,7 @@ function SelectInput({ field, status, shown, options, onStage }: {
   if (!service) return picker;
   const model = shown || defaultDecisionModel(service);
   return <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-    <img alt="" width={20} height={20} src={decisionMark(service, model)} style={{ objectFit: 'contain', borderRadius: 4, background: '#f5f5f5' }} />
+    <img alt="" width={20} height={20} src={decisionMark(service, model)} style={{ objectFit: 'contain', borderRadius: 4, background: `light-dark(${theme.panel}, ${theme.textStrong})` }} />
     {picker}
   </div>;
 }

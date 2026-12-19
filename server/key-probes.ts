@@ -31,12 +31,11 @@ import {
   parseModelCatalog,
   parseOpperChatModelCatalog,
   parseTextModelCatalog,
-  sanitizeProbeText,
   type ProbeResult,
 } from './key-probe-result.ts';
 import { PROBE_TIMEOUT_MS, runDataDirProbe, runProxyProbe } from './key-probe-local.ts';
 import { falProbe, jevProbe, localAsrProbe } from './key-probe-media.ts';
-export { classifyStatus, networkMessage, parseModelCatalog, type ProbeResult } from './key-probe-result.ts';
+export { classifyStatus, networkMessage, parseModelCatalog, sanitizeProbeText as sanitize, type ProbeResult } from './key-probe-result.ts';
 export { doubaoPostCheck, minimaxPostCheck } from './key-probe-result.ts';
 export { runDataDirProbe, runProxyProbe } from './key-probe-local.ts';
 // Proxy-aware fetch: attaches the configured outbound proxy (keystore
@@ -110,11 +109,6 @@ function llmProbe(provider: LlmProvider): ProbeDef {
     },
     models: parseModelCatalog,
   };
-}
-
-/** The provider's error copy is flattened before entering the results: line breaks and truncation are removed. Never splice any key values.*/
-export function sanitize(text: string): string {
-  return sanitizeProbeText(text);
 }
 
 // The four capability pages of MiniMax share one detection: POST /v1/get_voice (free read-only;

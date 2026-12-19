@@ -1,0 +1,16 @@
+export const itSettingsDecision: Record<string, string> = {
+  '决策模型': 'Modelli decisionali',
+  '决策服务': 'Fornitori decisionali',
+  '当前决策服务': 'Servizio decisionale attivo',
+  '可选增强。只使用左侧指定的服务，功能开关全局生效。未配置时保留原有剪辑流程。': 'Facoltativo. Solo il servizio selezionato riceve richieste. Le opzioni valgono per tutti i fornitori. Il montaggio funziona anche senza configurazione.',
+  '仅检查本地配置，不调用付费接口。': 'Controlla la configurazione locale senza richieste a pagamento.',
+  '本地凭据已填写，未验证鉴权或消耗额度。': 'Credenziali presenti. Nessuna verifica di accesso o richiesta a pagamento.',
+  '素材与口播检索': 'Ricerca di risorse e parlato',
+  '字幕翻译复查': 'Revisione della traduzione dei sottotitoli',
+  '发布文案复查': 'Revisione del testo da pubblicare',
+  '检查配置': 'Verifica configurazione',
+  '高光会发送候选文字稿、主题和筛选要求，精剪会发送当前片段文字稿。工具补选会发送本次请求或工具查询、工具名和简短用途。检索会发送查询、候选说明或口播片段，复查会发送字幕原译文或发布标题与简介。不上传音视频。': 'Per i momenti salienti vengono inviati trascrizioni, argomento e criteri di selezione. La pulizia invia la trascrizione della clip. I suggerimenti inviano la richiesta o la ricerca corrente, i nomi e brevi descrizioni degli strumenti. Le ricerche inviano la query e le descrizioni o gli estratti. La revisione invia i sottotitoli e le traduzioni o il titolo e la descrizione della bozza. Nessun file audio o video viene caricato.',
+  '智能高光筛选': 'Selezione dei momenti salienti',
+  '口播精剪建议': 'Suggerimenti per la pulizia del parlato',
+  'Agent 工具补选': 'Suggerimenti per altri strumenti per l’agente',
+};
