@@ -194,6 +194,22 @@ export function hasMutationRoutingIntent(request: string): boolean {
 
 
 const MAX_ROUTING_GROUPS = 4;
+const SELECTED_STYLE_RENDER_TOOLS = [
+  'read_project', 'read_timeline', 'create_motion_graphic_from_code', 'edit_item',
+  'manage_timelines', 'submit_render_job', 'track_export', 'verify_export',
+] as const;
+const SELECTED_STYLE_MARKER = '[bao_video_style_selection:';
+
+function selectedStyleRenderRequest(request: string): boolean {
+  const markerAt = request.indexOf(SELECTED_STYLE_MARKER);
+  if (markerAt < 0) return false;
+  // Ignore the injected style policy when judging user intent. It mentions
+  // render/audio terms even when the user is only discussing an idea.
+  const userRequest = request.slice(0, markerAt);
+  return /(?:\b(?:create|make|render|export|produce|film)\b|tạo|dựng|làm|xuất|render)/i.test(userRequest)
+    && /(?:\b(?:video|film|movie|mp4)\b|phim|video|mp4|thành phẩm)/i.test(userRequest);
+}
+
 export interface RoutedToolSelection {
   readonly names: ReadonlySet<string>;
   readonly matchedGroupCount: number;
@@ -203,8 +219,13 @@ export interface RoutedToolSelection {
 
 export function routedToolSelection(request: string, readOnly: boolean): RoutedToolSelection {
   const normalized = request.toLowerCase();
+  if (!readOnly && selectedStyleRenderRequest(normalized)) {
+    return { names: new Set(SELECTED_STYLE_RENDER_TOOLS), matchedGroupCount: 1, overflow: false };
+  }
+  const markerAt = normalized.indexOf(SELECTED_STYLE_MARKER);
+  const routingRequest = markerAt < 0 ? normalized : normalized.slice(0, markerAt);
   const matching = ROUTING_GROUPS.filter((group) => (
-    (!group.mutating || !readOnly) && routingGroupMatches(group, normalized)
+    (!group.mutating || !readOnly) && routingGroupMatches(group, routingRequest)
   ));
   const selected = matching.slice(0, MAX_ROUTING_GROUPS);
   return {

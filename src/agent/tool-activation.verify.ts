@@ -30,6 +30,10 @@ const catalog = [
   schema('search_stock_media'),
   schema('music_edit_plan'),
   schema('sync_cuts_to_music'),
+  schema('create_motion_graphic_from_code'),
+  schema('manage_timelines'),
+  schema('submit_render_job'),
+  schema('track_export'),
 ];
 
 const neutral = new ToolActivation(catalog, [{ role: 'user', content: '你好' }]);
@@ -71,6 +75,22 @@ assert.deepEqual(
   neutral.names(),
   'bare provider names do not activate speech tools without TTS/transcription intent',
 );
+
+const styledVideo = new ToolActivation(catalog, [{
+  role: 'user',
+  content: 'Tạo video 20 giây theo style. Không gọi TTS/music/GPU.\n\n[BAO_VIDEO_STYLE_SELECTION: colored-pencil-atlas]\nPolicy says render the local video after creating scenes.',
+}]);
+assert.ok(styledVideo.names().includes('create_motion_graphic_from_code'));
+assert.ok(styledVideo.names().includes('edit_item'));
+assert.ok(styledVideo.names().includes('submit_render_job'), 'selected-style video always gets local render tools');
+assert.ok(styledVideo.names().includes('track_export'), 'selected-style video can follow local render completion');
+assert.equal(styledVideo.names().includes('submit_voice'), false, 'negated TTS policy does not route audio tools');
+assert.equal(styledVideo.names().includes('submit_video'), false, 'selected-style render excludes paid video generation');
+const styledDiscussion = new ToolActivation(catalog, [{
+  role: 'user',
+  content: 'Mình muốn hỏi về nội dung trước.\n\n[BAO_VIDEO_STYLE_SELECTION: colored-pencil-atlas]\nWhen user asks to create a finished video, render it locally.',
+}]);
+assert.equal(styledDiscussion.names().includes('submit_render_job'), false, 'style context alone does not authorize rendering');
 
 const routed = new ToolActivation(catalog, [{ role: 'user', content: '把 V1 轨道片段移动并剪辑一下' }]);
 assert.ok(routed.names().includes('edit_item'));
