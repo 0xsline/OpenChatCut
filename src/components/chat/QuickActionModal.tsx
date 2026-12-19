@@ -191,10 +191,10 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     let cancelled = false;
     const refreshPricing = async () => {
       try {
-        const response = await fetch('/generate/video-pricing', { credentials: 'same-origin', signal: AbortSignal.timeout(10000) });
+        const response = await fetch('https://taovideoai-api.bao-trangia012.workers.dev/v1/pricing', { signal: AbortSignal.timeout(10000) });
         if (!response.ok) return;
-        const data = await response.json() as { pricing?: WanVideoConfig['pricing'] };
-        if (!cancelled && data.pricing?.models?.some((m) => m.modality === 'video' && m.rates?.length)) setPublishedPricing(data.pricing);
+        const data = await response.json() as WanVideoConfig['pricing'];
+        if (!cancelled && data?.models?.some((m) => m.modality === 'video' && m.rates?.length)) setPublishedPricing(data);
       } catch { /* The last published snapshot remains available offline. */ }
     };
     void refreshPricing();
