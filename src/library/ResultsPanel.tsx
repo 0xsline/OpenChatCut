@@ -263,6 +263,15 @@ export function ResultsPanel({ active, onClose, onAddVideoFileToTimeline, projec
   const [busyId, setBusyId] = useState('');
   const [authNeeded, setAuthNeeded] = useState(false);
   // Editor-export creation log (persisted per project by subscribeExportCreationLog).
+  const [recentStyledVideos, setRecentStyledVideos] = useState<Array<{ path: string; createdAt: number; sizeBytes: number }>>([]);
+  useEffect(() => {
+    if (active === false) return;
+    let cancelled = false;
+    fetch('/generate/video-local').then(r => r.ok ? r.json() : null).then(data => {
+      if (!cancelled && data?.ok && Array.isArray(data.videos)) setRecentStyledVideos(data.videos);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [active, projectId]);
   const [exportLog, setExportLog] = useState<CreationLogEntry[]>(() => (projectId ? loadCreationLog(projectId) : []));
   useEffect(() => {
     if (projectId) setExportLog(loadCreationLog(projectId));
@@ -561,6 +570,19 @@ export function ResultsPanel({ active, onClose, onAddVideoFileToTimeline, projec
           </section>
         )}
 
+        {recentStyledVideos.filter(v => !exportLog.some(e => e.targetPath === v.path)).length > 0 && (
+          <section style={{ display: 'grid', gap: 8 }}>
+            <b style={{ fontSize: 12 }}>🎬 Video 99 Style gần đây trên máy chủ</b>
+            {recentStyledVideos.filter(v => !exportLog.some(e => e.targetPath === v.path)).map(video => (
+              <div key={video.path} style={{ display: 'grid', gap: 5 }}>
+                <span style={{ fontSize: 12 }}>99 Style.mp4 · {fmtTime(video.createdAt)}</span>
+                <video aria-label="Xem video 99 Style" controls preload="metadata" src={video.path}
+                  style={{ width: '100%', maxHeight: 320, borderRadius: 8, background: '#000' }} />
+                <a href={video.path} download="99 Style.mp4" style={{ ...btn, width: 'fit-content', textDecoration: 'none' }}>Tải MP4</a>
+              </div>
+            ))}
+          </section>
+        )}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <b style={{ fontSize: 12 }}>🎬 Nhật ký xuất video bằng nút Xuất ({exportLog.length})</b>
           {exportLog.length > 0 && projectId && (

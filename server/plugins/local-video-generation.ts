@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, stat, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { uploadDir } from '../media-dir.ts';
@@ -184,6 +184,22 @@ export function localVideoGenerationPlugin(): Plugin {
     name: 'openchatcut-local-video-generation',
     configureServer(server) {
       server.middlewares.use('/generate/video-local', async (req: IncomingMessage, res: ServerResponse) => {
+        if (req.method === 'GET') {
+          try {
+            const dir = uploadDir();
+            const names = (await readdir(dir)).filter(n => /^styled-\d+-[a-z0-9]+\.mp4$/.test(n))
+              .sort((a,b) => Number(b.split('-')[1]) - Number(a.split('-')[1])).slice(0, 20);
+            const videos = await Promise.all(names.map(async name => {
+              const info = await stat(join(dir, name));
+              return { path: '/media/uploads/' + name, createdAt: Number(name.split('-')[1]), sizeBytes: info.size };
+            }));
+            send(res, 200, { ok: true, videos });
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'ENOENT') send(res, 200, { ok: true, videos: [] });
+            else send(res, 500, { error: 'Could not list styled videos' });
+          }
+          return;
+        }
         if (req.method !== 'POST') { send(res, 405, { error: 'method not allowed — use POST' }); return; }
         try {
           const body = await readJsonBody(req);
