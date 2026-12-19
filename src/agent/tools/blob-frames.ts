@@ -2,6 +2,7 @@
 // view_asset_frames can use editor-local bytes before remoteUrl exists; this is
 // Browser fallback: <video> seek + canvas → tile via /api is unavailable for
 // blob URLs, so we assemble a simple grid with Canvas 2D in the page.
+import { DETAIL_HEIGHT, narrowPreview, refineOverview } from '../../../shared/observation-detail';
 import { observationGrid, previewSize, SHEET_BASE64_LIMIT } from '../../../shared/observation-grid';
 import type { MediaAsset } from '../../editor/types';
 
@@ -66,6 +67,7 @@ export async function extractBlobContactSheet(
   opts: {
     sourceTimesMs?: number[];
     count?: number;
+    adaptive?: boolean;
     fromMs?: number;
     toMs?: number;
   } = {},
@@ -86,30 +88,54 @@ export async function extractBlobContactSheet(
     const times = opts.sourceTimesMs?.length
       ? opts.sourceTimesMs.filter(t => Number.isFinite(t) && t >= 0).slice(0, MAX_SAMPLES)
       : sampleTimesMs(durationMs, opts.count ?? 12, opts.fromMs ?? 0, opts.toMs);
-    const samples: { ms: number; image: HTMLCanvasElement }[] = [];
-    const decoded = new Map<number, HTMLCanvasElement>();
+    const adaptive = opts.adaptive && !opts.sourceTimesMs?.length && opts.count === 6
+      && narrowPreview(video.videoWidth, video.videoHeight);
+    const draw = (height?: number) => {
+      const size = previewSize(video.videoWidth, video.videoHeight, times.length > 9 ? 280 : 320, height);
+      const image = document.createElement('canvas');
+      image.width = size.width;
+      image.height = size.height;
+      const ctx = image.getContext('2d');
+      if (!ctx) throw new Error('Canvas unavailable');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(video, 0, 0, size.width, size.height);
+      return image;
+    };
+    type Sample = { timeMs: number; image: HTMLCanvasElement; fine?: HTMLCanvasElement };
+    const decoded = new Map<number, Sample>();
+    const read = async (timeMs: number): Promise<Sample> => {
+      const cached = decoded.get(timeMs);
+      if (cached) return cached;
+      await seekTo(video, timeMs / 1000);
+      const sample: Sample = { timeMs, image: draw() };
+      if (adaptive) {
+        try { sample.fine = draw(DETAIL_HEIGHT); } catch { /* Keep the standard preview. */ }
+      }
+      decoded.set(timeMs, sample);
+      return sample;
+    };
+    let samples: Sample[] = [];
     for (const ms of times) {
       if (ms > durationMs) continue;
-      let image = decoded.get(ms);
-      if (!image) {
-        try {
-          await seekTo(video, ms / 1000);
-          const size = previewSize(video.videoWidth, video.videoHeight, times.length > 9 ? 280 : 320);
-          image = document.createElement('canvas');
-          image.width = size.width;
-          image.height = size.height;
-          const ctx = image.getContext('2d');
-          if (!ctx) continue;
-          ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(video, 0, 0, size.width, size.height);
-          decoded.set(ms, image);
-        } catch {
-          continue;
-        }
-      }
-      samples.push({ ms, image });
+      try { samples.push(await read(ms)); } catch { /* Skip only the failed seek. */ }
     }
     if (!samples.length) return null;
+    if (adaptive) {
+      const refined = await refineOverview(samples, Math.max(0, opts.fromMs ?? 0),
+        Math.min(durationMs, opts.toMs ?? durationMs), async ({ fine }) => {
+          const ctx = fine?.getContext('2d');
+          if (!fine || !ctx) throw new Error('Detail preview unavailable');
+          const { width, height } = fine;
+          const { data } = ctx.getImageData(0, 0, width, height);
+          const pixels = new Uint8Array(width * height);
+          for (let i = 0; i < pixels.length; i++) {
+            const j = i * 4;
+            pixels[i] = (54 * data[j]! + 183 * data[j + 1]! + 19 * data[j + 2]!) >> 8;
+          }
+          return { width, pixels };
+        }, read).catch(() => null);
+      if (refined?.detail) samples = refined.samples.map(s => ({ timeMs: s.timeMs, image: s.fine ?? s.image }));
+    }
     const grid = observationGrid(samples.length, Math.max(...samples.map(s => s.image.width)),
       Math.max(...samples.map(s => s.image.height)));
     const canvas = document.createElement('canvas');
@@ -121,12 +147,12 @@ export async function extractBlobContactSheet(
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#fff';
     ctx.font = '10px monospace';
-    const labels = samples.map(({ ms, image }, i) => {
+    const labels = samples.map(({ timeMs, image }, i) => {
       const x = (i % grid.cols) * grid.width;
       const y = Math.floor(i / grid.cols) * grid.height;
       ctx.drawImage(image, x + Math.floor((grid.width - image.width) / 2),
         y + Math.floor((grid.height - 12 - image.height) / 2));
-      const label = formatLabel(ms);
+      const label = formatLabel(timeMs);
       ctx.fillText(label, x + 2, y + grid.height - 2, grid.width - 4);
       return label;
     });
@@ -135,7 +161,7 @@ export async function extractBlobContactSheet(
       if (base64.length <= SHEET_BASE64_LIMIT) break;
       base64 = canvas.toDataURL('image/jpeg', quality).split(',')[1]!;
     }
-    return { base64, labels, sourceTimesMs: samples.map(s => s.ms), sampleCount: samples.length };
+    return { base64, labels, sourceTimesMs: samples.map(s => s.timeMs), sampleCount: samples.length };
   } finally {
     video.removeAttribute('src');
     video.load();

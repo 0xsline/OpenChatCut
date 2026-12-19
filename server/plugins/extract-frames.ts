@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { isSafeUploadName, resolveUploadFile } from '../media-dir.ts';
 import { formatTimeLabel } from '../frame-grid.ts';
 import { readVideoSample } from '../last-video-frame.ts';
-import { observationSheet } from '../observation-grid.ts';
+import { observationSheet, refineAssetFrames } from '../observation-grid.ts';
 import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
 import { resolveHwDecodeArgs } from '../media-acceleration.ts';
 import { ffmpegThreadArgs, spawnMediaProcess } from '../media-process.ts';
@@ -224,6 +224,7 @@ export function extractFramesPlugin(): Plugin {
             cols?: number;
             resolution?: number;
             individual?: boolean;
+            adaptive?: boolean;
           };
           const src = String(body.src ?? '').trim();
           const name = uploadNameFromSrc(src);
@@ -238,6 +239,7 @@ export function extractFramesPlugin(): Plugin {
           }
 
           let times: number[];
+          let overview: { fromMs: number; toMs: number } | undefined;
           if (Array.isArray(body.sourceTimesMs) && body.sourceTimesMs.length) {
             times = body.sourceTimesMs
               .map((t) => Number(t))
@@ -250,6 +252,9 @@ export function extractFramesPlugin(): Plugin {
               ? Math.min(body.toMs, durationMs)
               : durationMs;
             const count = typeof body.count === 'number' ? body.count : DEFAULT_SAMPLES;
+            if (body.adaptive === true && count === 6 && !body.individual && body.resolution === undefined && body.cols === undefined) {
+              overview = { fromMs, toMs };
+            }
             // Changes are given priority (the fixed camera position will not return N pictures of the same image); analysis failure automatically returns to uniform sampling
             const scenes = await sceneChangeTimesMs(inputPath, fromMs, toMs);
             times = scenes.length
@@ -266,16 +271,19 @@ export function extractFramesPlugin(): Plugin {
             sendJson(res, 400, { error: 'Invalid resolution' });
             return;
           }
-          const cells: { jpeg: Buffer; label: string; timeMs: number }[] = [];
+          let cells: { jpeg: Buffer; label: string; timeMs: number }[] = [];
           const decoded = new Map<number, Buffer>();
-          for (let i = 0; i < times.length; i += 1) {
-            const t = times[i]!;
-            const framePath = join(work, `f-${i}.jpg`);
+          let attempt = 0;
+          const read = async (t: number) => {
+            const framePath = join(work, `f-${attempt++}.jpg`);
+            const jpeg = decoded.get(t) ?? await readVideoSample(inputPath, framePath, t / 1000,
+              at => extractOneFrame(inputPath, at * 1000, framePath, size ?? (body.individual ? 640 : undefined)));
+            decoded.set(t, jpeg);
+            return { timeMs: t, jpeg, label: formatTimeLabel(t) };
+          };
+          for (const t of times) {
             try {
-              const jpeg = decoded.get(t) ?? await readVideoSample(inputPath, framePath, t / 1000,
-                at => extractOneFrame(inputPath, at * 1000, framePath, size ?? (body.individual ? 640 : undefined)));
-              decoded.set(t, jpeg);
-              cells.push({ timeMs: t, jpeg, label: formatTimeLabel(t) });
+              cells.push(await read(t));
             } catch (err) {
               server.config.logger.info(
                 `[extract-frames] skip t=${t}ms: ${err instanceof Error ? err.message : String(err)}`,
@@ -291,12 +299,18 @@ export function extractFramesPlugin(): Plugin {
             sendJson(res, 200, { samples: cells.map(({ jpeg, timeMs }) => ({ timeMs, base64: jpeg.toString('base64') })) });
             return;
           }
+          let detail = false;
+          if (overview) {
+            const refined = await refineAssetFrames(cells, overview.fromMs, overview.toMs, read);
+            cells = refined.samples;
+            detail = refined.detail;
+          }
           const cols = typeof body.cols === 'number' && body.cols > 0
             ? Math.min(8, Math.round(body.cols))
             : undefined;
           const sheet = await observationSheet(cells, {
             cellWidth: cells.length > 9 ? 280 : 320,
-            cols,
+            cols, detail,
           });
 
           const base64 = sheet.toString('base64');

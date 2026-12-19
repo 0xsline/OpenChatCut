@@ -1,8 +1,8 @@
 /** Fit inside the existing preview box. Keep all samples and reserve a label
  * strip outside the source image (numbers and subtitles can touch any edge). */
-export function previewSize(width: number, height: number, maxWidth: number) {
+export function previewSize(width: number, height: number, maxWidth: number, heightLimit?: number) {
   if (!(width > 0 && height > 0)) throw new Error('Missing preview dimensions');
-  const maxHeight = Math.round(maxWidth * 9 / 16) & ~1;
+  const maxHeight = heightLimit ?? (Math.round(maxWidth * 9 / 16) & ~1);
   const scale = Math.min(maxWidth / width, maxHeight / height);
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }

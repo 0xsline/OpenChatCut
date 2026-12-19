@@ -15,9 +15,9 @@ import { MAX_FRAMES, pickFrames } from './frames-pick';
 
 // view_timeline_frames + view_asset_frames provide visual inspection tools.
 //
-// - view_asset_frames: media contact sheet (sourceTimesMs midpoints, up to 8 samples)
+// - view_asset_frames: media contact sheet (up to 8 samples in source-time order)
 // - view_timeline_frames: COMPOSED timeline stills (draft edits included)
-// Both return labeled JPEG evidence the model can SEE (multimodal tool_result).
+// Both return labeled image evidence the model can SEE (multimodal tool_result).
 //
 // Local paths:
 // - Asset videos under /media/uploads → fast ffmpeg /api/extract-frames (contact sheet)
@@ -260,6 +260,7 @@ async function extractAssetContactSheet(
   if (sourceTimesMs) {
     body.sourceTimesMs = sourceTimesMs;
   } else {
+    if (args.count === undefined) body.adaptive = true;
     body.count = Math.max(1, Math.min(MAX_FRAMES, Math.round(Number(args.count) || DEFAULT_ASSET_SCAN)));
     if (typeof args.fromSeconds === 'number') body.fromMs = Math.round(args.fromSeconds * 1000);
     if (typeof args.toSeconds === 'number') body.toMs = Math.round(args.toSeconds * 1000);
@@ -303,7 +304,7 @@ async function extractAssetContactSheet(
         `源资产「${asset.name}」contact sheet`,
         data.sampleCount ? `${data.sampleCount} samples` : '',
         labelLine,
-        '（未进时间线合成；每格≈对应源时间区间中点）',
+        '（未进时间线合成；按素材时间顺序排列）',
       ].filter(Boolean).join(' · '),
       renderedBy: data.renderedBy ?? 'ffmpeg',
       sampleCount: data.sampleCount,
@@ -428,6 +429,7 @@ async function viewAssetFrames(args: Args, ctx: AgentContext): Promise<unknown> 
       const sourceTimesMs = explicitSourceTimesMs(constrainedArgs, fps);
       const sheet = await extractBlobContactSheet(asset.src, {
         sourceTimesMs,
+        adaptive: constrainedArgs.count === undefined && !sourceTimesMs,
         count,
         fromMs: typeof constrainedArgs.fromSeconds === 'number'
           ? Math.round(constrainedArgs.fromSeconds * 1000)
