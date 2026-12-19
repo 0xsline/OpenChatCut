@@ -14,6 +14,11 @@ if (imageOutput.type !== 'content') throw new Error('expected content output');
 assert.equal(imageOutput.value[0]?.type, 'file');
 assert.equal(imageOutput.value[1]?.type, 'text');
 
+const png = toolResultModelOutput({ __images: [{ frame: 3, base64: 'iVBORw0KGgo=' }] });
+if (png.type !== 'content' || png.value[0]?.type !== 'file') throw new Error('expected PNG attachment');
+assert.equal(png.value[0].mediaType, 'image/png');
+assert.equal(png.value[0].filename, 'timeline-frame-3.png');
+
 const malformed = toolResultModelOutput({
   __images: [{ frame: 'not-a-frame', base64: 12 }],
   ok: true,

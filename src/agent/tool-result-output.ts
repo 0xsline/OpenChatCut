@@ -1,3 +1,4 @@
+import { frameMime } from '../../shared/observation-grid.ts';
 import type { ToolResultPart } from 'ai';
 import { compactToolResultForModel } from './tool-result-compaction';
 
@@ -53,8 +54,8 @@ export function toolResultModelOutput(
         ...images.map((image) => ({
           type: 'file' as const,
           data: { type: 'data' as const, data: image.base64 },
-          mediaType: 'image/jpeg',
-          filename: `timeline-frame-${image.frame}.jpg`,
+          mediaType: frameMime(image.base64),
+          filename: `timeline-frame-${image.frame}.${frameMime(image.base64) === 'image/png' ? 'png' : 'jpg'}`,
         })),
         {
           type: 'text' as const,

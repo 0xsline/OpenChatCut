@@ -1,3 +1,4 @@
+import { frameMime } from '../../shared/observation-grid.ts';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
   redactTextForAgentRuntime,
@@ -73,7 +74,7 @@ export function toStructuredContent(result: unknown): Record<string, unknown> {
     ...rest,
     images: images.map((image) => ({
       frame: image.frame,
-      mimeType: image.mimeType ?? 'image/jpeg',
+      mimeType: image.mimeType ?? frameMime(image.base64),
     })),
   };
 }
@@ -85,7 +86,7 @@ export function toMcpContent(result: unknown): CallToolResult['content'] {
     ...embeddedImages(result).map((image) => ({
       type: 'image' as const,
       data: image.base64,
-      mimeType: image.mimeType ?? 'image/jpeg',
+      mimeType: image.mimeType ?? frameMime(image.base64),
     })),
   ];
 }

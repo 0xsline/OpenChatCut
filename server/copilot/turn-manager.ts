@@ -1,3 +1,4 @@
+import { frameMime } from '../../shared/observation-grid.ts';
 import { randomUUID } from 'node:crypto';
 import { ToolSet, defineTool, type CopilotSession, type SessionConfig, type Tool } from '@github/copilot-sdk';
 import type {
@@ -119,7 +120,7 @@ function successToolResult(result: unknown, toolName: string): unknown {
     textResultForLlm: JSON.stringify({ ...rest, note }),
     binaryResultsForLlm: images.map((image) => ({
       type: 'image' as const,
-      mimeType: 'image/jpeg',
+      mimeType: frameMime(image.base64),
       data: image.base64,
     })),
   };

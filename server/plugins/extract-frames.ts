@@ -1,14 +1,17 @@
 // POST /api/extract-frames — ffmpeg contact sheet for a local /media/uploads video.
 // view_asset_frames fast path: sample sourceTimesMs (or evenly spaced midpoints),
-// stamp labels, and tile them into one JPEG without invoking Remotion.
+// stamp labels, and tile them into one image without invoking Remotion.
+import { frameMime } from '../../shared/observation-grid.ts';
 import type { Plugin } from 'vite';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isSafeUploadName, resolveUploadFile } from '../media-dir.ts';
-import { formatTimeLabel, tileContactSheet } from '../frame-grid.ts';
+import { formatTimeLabel } from '../frame-grid.ts';
+import { readVideoSample } from '../last-video-frame.ts';
+import { observationSheet } from '../observation-grid.ts';
 import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
 import { resolveHwDecodeArgs } from '../media-acceleration.ts';
 import { ffmpegThreadArgs, spawnMediaProcess } from '../media-process.ts';
@@ -104,7 +107,7 @@ export function sampleTimesMs(fromMs: number, toMs: number, count: number): numb
   const lo = Math.max(0, fromMs);
   const hi = Math.max(lo + 1, toMs);
   const span = hi - lo;
-  return Array.from({ length: n }, (_, i) => Math.round(lo + ((i + 0.5) / n) * span));
+  return Array.from({ length: n }, (_, i) => Math.min(Math.ceil(hi) - 1, Math.round(lo + ((i + 0.5) / n) * span)));
 }
 
 // ── Remove nearly duplicates ───────────────────────────────────────────────────────
@@ -264,15 +267,15 @@ export function extractFramesPlugin(): Plugin {
             return;
           }
           const cells: { jpeg: Buffer; label: string; timeMs: number }[] = [];
+          const decoded = new Map<number, Buffer>();
           for (let i = 0; i < times.length; i += 1) {
             const t = times[i]!;
             const framePath = join(work, `f-${i}.jpg`);
             try {
-              await extractOneFrame(inputPath, t, framePath, size ?? (body.individual ? 640 : undefined));
-              cells.push({
-                timeMs: t, jpeg: await readFile(framePath),
-                label: formatTimeLabel(t),
-              });
+              const jpeg = decoded.get(t) ?? await readVideoSample(inputPath, framePath, t / 1000,
+                at => extractOneFrame(inputPath, at * 1000, framePath, size ?? (body.individual ? 640 : undefined)));
+              decoded.set(t, jpeg);
+              cells.push({ timeMs: t, jpeg, label: formatTimeLabel(t) });
             } catch (err) {
               server.config.logger.info(
                 `[extract-frames] skip t=${t}ms: ${err instanceof Error ? err.message : String(err)}`,
@@ -291,15 +294,16 @@ export function extractFramesPlugin(): Plugin {
           const cols = typeof body.cols === 'number' && body.cols > 0
             ? Math.min(8, Math.round(body.cols))
             : undefined;
-          const sheet = await tileContactSheet(cells, {
+          const sheet = await observationSheet(cells, {
             cellWidth: cells.length > 9 ? 280 : 320,
             cols,
           });
 
+          const base64 = sheet.toString('base64');
           sendJson(res, 200, {
             ok: true,
-            base64: sheet.toString('base64'),
-            mediaType: 'image/jpeg',
+            base64,
+            mediaType: frameMime(base64),
             sampleCount: cells.length,
             sourceTimesMs: cells.map(cell => cell.timeMs),
             labels: cells.map((c) => c.label),
