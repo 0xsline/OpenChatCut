@@ -1,17 +1,40 @@
+import { DETAIL_HEIGHT, narrowPreview, refineOverview } from '../shared/observation-detail.ts';
 import { createRequire } from 'node:module';
 import { observationGrid, previewSize, SHEET_BASE64_LIMIT } from '../shared/observation-grid.ts';
 import { tileContactSheet, type GridCell, type TileOptions } from './frame-grid.ts';
 
+const loadSharp = () => createRequire(import.meta.url)('sharp') as typeof import('sharp').default;
+
+export async function refineAssetFrames<T extends GridCell & { timeMs: number }>(
+  cells: T[], fromMs: number, toMs: number, read: (timeMs: number) => Promise<T>,
+) {
+  const original = { samples: cells, detail: false };
+  if (!cells.length) return original;
+  try {
+    const sharp = loadSharp();
+    const { width, height } = await sharp(cells[0]!.jpeg).metadata();
+    if (!narrowPreview(width, height)) return original;
+    const size = previewSize(width, height, 320, DETAIL_HEIGHT);
+    return await refineOverview(cells, fromMs, toMs, async cell => ({
+      width: size.width,
+      pixels: await sharp(cell.jpeg).resize(size.width, size.height, { fit: 'fill' }).greyscale().raw().toBuffer(),
+    }), read);
+  } catch {
+    // If pixel inspection is unavailable, keep the original overview.
+    return original;
+  }
+}
+
 /** Render once from the source JPEGs. Keep the old FFmpeg backend for desktop
  * packages without native image support. Single-image callers include scopes. */
-export async function observationSheet(cells: GridCell[], opts: TileOptions = {}): Promise<Buffer> {
+export async function observationSheet(cells: GridCell[], opts: TileOptions & { detail?: boolean } = {}): Promise<Buffer> {
   if (cells.length < 2) return tileContactSheet(cells, opts);
   try {
-    const sharp = createRequire(import.meta.url)('sharp') as typeof import('sharp').default;
+    const sharp = loadSharp();
     const maxWidth = Math.max(120, Math.min(640, opts.cellWidth ?? 320)) & ~1;
     const sizes = await Promise.all(cells.map(async cell => {
       const { width, height } = await sharp(cell.jpeg).metadata();
-      return previewSize(width, height, maxWidth);
+      return previewSize(width, height, maxWidth, opts.detail && narrowPreview(width, height) ? DETAIL_HEIGHT : undefined);
     }));
     const grid = observationGrid(cells.length, Math.max(...sizes.map(s => s.width)),
       Math.max(...sizes.map(s => s.height)), opts.cols);

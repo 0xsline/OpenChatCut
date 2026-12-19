@@ -104,6 +104,18 @@ try {
     { getDoc: () => doc, getState: () => state } as unknown as Parameters<typeof execFramesTool>[2]) as Record<string, unknown>;
   assert.deepEqual(result.frameTimesMs, [1000, 1500]);
   assert.equal(result.missingCount, 2);
+  const requests: Record<string, unknown>[] = [];
+  globalThis.fetch = async (_, init) => {
+    requests.push(JSON.parse(String(init?.body)));
+    return Response.json({ base64: 'eA==', sampleCount: 1, sourceTimesMs: [500] });
+  };
+  for (const extra of [{}, { count: 6 }, { seconds: [0, 1] }]) {
+    await execFramesTool('view_asset_frames', { assetId: 'a', ...extra },
+      { getDoc: () => doc, getState: () => state } as unknown as Parameters<typeof execFramesTool>[2]);
+  }
+  assert.deepEqual(requests.map(r => r.adaptive), [true, undefined, undefined]);
+  assert.deepEqual(requests.map(r => r.count), [6, 6, undefined]);
+  assert.deepEqual(requests[2]!.sourceTimesMs, [0, 1000]);
 } finally {
   globalThis.fetch = fetchBeforeFrames;
 }

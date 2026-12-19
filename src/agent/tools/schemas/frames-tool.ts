@@ -36,7 +36,7 @@ export const FRAMES_TOOL_SCHEMAS: AgentToolSchema[] = [
       'Pass assetId for the full pool source, or itemId to constrain sampling to that placed clip’s visible source window (srcInFrame + playbackRate aware).',
       'sourceTimesMs, frames, seconds, and fromSeconds/toSeconds are all SOURCE-MEDIA coordinates. With itemId, samples are clamped to its visible source window.',
       'Use for source selection/quality inspection; use view_timeline_frames for composed timeline proof. Audio has no frames.',
-      'Default broad scan = 6 source-window midpoints, max 8. Reuse the contact sheet instead of repeatedly sampling the same range. Finalized uploaded video prefers ffmpeg; blob/image/MG paths use browser or Remotion rendering.',
+      'Default scan takes 6 video samples and may add up to 2 distinct title or ending frames for narrow portrait footage. Set count for a fixed budget. Reuse the contact sheet instead of repeatedly sampling the same range. Finalized uploaded video prefers ffmpeg; blob/image/MG paths use browser or Remotion rendering.',
     ].join(' '),
     input_schema: {
       type: 'object',
@@ -53,7 +53,7 @@ export const FRAMES_TOOL_SCHEMAS: AgentToolSchema[] = [
         },
         frames: { type: 'array', items: { type: 'number' }, maxItems: 8, description: 'Source-media frame numbers (project/source timebase).' },
         seconds: { type: 'array', items: { type: 'number' }, maxItems: 8, description: 'Source-media seconds.' },
-        count: { type: 'number', minimum: 1, maximum: 8, description: 'Even source-window midpoints (default 6 for video, max 8).' },
+        count: { type: 'number', minimum: 1, maximum: 8, description: 'Source sample budget (1–8). Omit for an adaptive video overview.' },
         fromSeconds: { type: 'number', description: 'Source-media range start; intersected with the clip window when itemId is used.' },
         toSeconds: { type: 'number', description: 'Source-media range end; intersected with the clip window when itemId is used.' },
       },

@@ -5,10 +5,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { hasFinePrint, narrowPreview, refineOverview } from '../shared/observation-detail.ts';
 import { frameMime, observationGrid, previewSize, SHEET_BASE64_LIMIT } from '../shared/observation-grid.ts';
 import { ffmpegBin } from './media-binaries.ts';
 import { lastDisplayTime, readVideoSample } from './last-video-frame.ts';
-import { observationSheet } from './observation-grid.ts';
+import { observationSheet, refineAssetFrames } from './observation-grid.ts';
 import { sampleTimesMs } from './plugins/extract-frames.ts';
 
 const size = previewSize(1080, 1920, 320);
@@ -35,6 +36,56 @@ for (const [index, cell] of cells.entries()) {
     .removeAlpha().raw().toBuffer();
   assert.ok(pixels.equals(await sharp(cell.jpeg).raw().toBuffer()), 'preserve every pixel and frame order');
 }
+
+// Simulate a short opening card that changes wording before the first cut.
+// The second card shares a background but has distinct stroke positions.
+const plain = { width: 96, pixels: new Uint8Array(96 * 180) };
+function card(row: number, background = 0) {
+  const pixels = new Uint8Array(plain.pixels.length).fill(background);
+  for (let y = row; y < row + 9; y++) {
+    for (let x = 18; x < 78; x += 4) pixels.fill(235, y * 96 + x, y * 96 + x + 2);
+  }
+  return { width: 96, pixels };
+}
+assert.equal(narrowPreview(1080, 1920), true);
+assert.equal(narrowPreview(1920, 1080), false);
+assert.equal(hasFinePrint(plain), false);
+assert.equal(hasFinePrint(card(45)), true);
+const base = [6000, 7000, 8200, 9500, 11000, 12400].map(timeMs => ({ timeMs, preview: plain }));
+const overview = (read: (timeMs: number) => Promise<typeof base[number]>) =>
+  refineOverview(base, 4000, 14000, async sample => sample.preview, read);
+const cards = await overview(async timeMs => ({ timeMs, preview: card(timeMs < 5000 ? 45 : 90) }));
+assert.deepEqual(cards.samples.map(s => s.timeMs), [4400, 5200, ...base.map(s => s.timeMs)]);
+assert.equal(cards.detail, true);
+const sameTitle = await overview(async timeMs => ({
+  timeMs, preview: timeMs < 6000 ? card(45, timeMs < 5000 ? 0 : 100) : card(100),
+}));
+assert.deepEqual(sameTitle.samples.map(s => s.timeMs), [4400, ...base.map(s => s.timeMs), 13700],
+  'do not spend a second slot on a background fade with the same title');
+const noTitle = await overview(async timeMs => ({ timeMs, preview: plain }));
+assert.strictEqual(noTitle.samples, base);
+assert.equal(noTitle.detail, false);
+const failed = await overview(async () => { throw Error('unreadable candidate'); });
+assert.strictEqual(failed.samples, base);
+const duplicate = await refineOverview([{ timeMs: 3 }, { timeMs: 3 }], 3, 4,
+  async () => plain, async () => { throw Error('no room'); });
+assert.deepEqual(duplicate.samples.map(s => s.timeMs), [3, 3]);
+const basic = cells.map((c, i) => ({ ...c, timeMs: base[i]!.timeMs }));
+const fallback = await refineAssetFrames(basic, 4000, 14000, async () => { throw Error('unexpected'); });
+assert.strictEqual(fallback.samples, basic, 'small source frames must not be upscaled for refinement');
+const high = await sharp({ create: { width: 540, height: 960, channels: 3, background: 'black' } }).jpeg().toBuffer();
+const portrait = basic.map(c => ({ ...c, jpeg: high }));
+const refined = await refineAssetFrames(portrait, 4000, 14000, async timeMs => {
+  const image = card(timeMs === 4400 ? 45 : 90);
+  const jpeg = await sharp(image.pixels, { raw: { width: image.width, height: 180, channels: 1 } })
+    .resize(540, 960, { fit: 'fill' }).jpeg().toBuffer();
+  return { timeMs, jpeg, label: 'title' };
+});
+assert.equal(refined.samples.length, 8);
+const expanded = await observationSheet(refined.samples, { detail: refined.detail });
+const metadata = await sharp(expanded).metadata();
+assert.deepEqual([metadata.width, metadata.height], [476, 448]);
+assert.ok(expanded.toString('base64').length <= SHEET_BASE64_LIMIT);
 
 const tail = {
   format: { start_time: '2' },
