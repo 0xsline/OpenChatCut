@@ -86,6 +86,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   const [wanConfig, setWanConfig] = useState<WanVideoConfig | null>(() => readWanConfigCache() ?? wanCatalog as WanVideoConfig);
   const [isLoadingWanConfig, setIsLoadingWanConfig] = useState(true);
   const [wanConfigVerified, setWanConfigVerified] = useState(false);
+  const [publishedPricing, setPublishedPricing] = useState<WanVideoConfig["pricing"]>();
   const [wanConfigError, setWanConfigError] = useState<string | null>(null);
   const [frameModelType, setFrameModelType] = useState('ltx2_25_22B_distilled');
   const [frameAspect, setFrameAspect] = useState('16:9');
@@ -188,6 +189,21 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
 
   useEffect(() => {
     let cancelled = false;
+    const refreshPricing = async () => {
+      try {
+        const response = await fetch('/generate/video-pricing', { credentials: 'same-origin', signal: AbortSignal.timeout(10000) });
+        if (!response.ok) return;
+        const data = await response.json() as { pricing?: WanVideoConfig['pricing'] };
+        if (!cancelled && data.pricing?.models?.some((m) => m.modality === 'video' && m.rates?.length)) setPublishedPricing(data.pricing);
+      } catch { /* The last published snapshot remains available offline. */ }
+    };
+    void refreshPricing();
+    const timer = window.setInterval(() => { void refreshPricing(); }, 300_000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
     const loadWanSchema = async () => {
       setIsLoadingWanConfig(true);
       setWanConfigVerified(false);
@@ -250,7 +266,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     if (mode !== 'frames' || isRendering || !selectedFrameModel) return;
     const timer = window.setTimeout(() => { void handleGetFrameQuote(); }, 450);
     return () => window.clearTimeout(timer);
-  }, [mode, frameQuoteRequestKey, wanConfigVerified]);
+  }, [mode, frameQuoteRequestKey, wanConfigVerified, publishedPricing]);
 
   useEffect(() => {
     if (mode !== 'ingredients' || isRendering || !ingredientModel) return;
@@ -293,10 +309,11 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
 
   const publishedQuote = (modelType: string, modelName: string, resolution: string, frames: number, fps: number) => {
     const snapshotPricing = (wanCatalog as WanVideoConfig).pricing;
-    const liveRate = publishedVideoRate(wanConfig?.pricing, modelType, modelName, resolution);
+    const currentPricing = publishedPricing ?? wanConfig?.pricing;
+    const liveRate = publishedVideoRate(currentPricing, modelType, modelName, resolution);
     const rate = liveRate ?? publishedVideoRate(snapshotPricing, modelType, modelName, resolution);
     if (rate == null || !Number.isFinite(fps) || fps <= 0) throw new Error('Chưa có giá công bố cho cấu hình này.');
-    return { price_usd: Math.round(frames / fps * rate * 100000) / 100000, pricing_version: liveRate != null ? wanConfig?.pricing?.version : snapshotPricing?.version };
+    return { price_usd: Math.round(frames / fps * rate * 100000) / 100000, pricing_version: liveRate != null ? currentPricing?.version : snapshotPricing?.version };
   };
   const requestWanEstimate = async (body: Record<string, unknown>) => {
     const response = await fetch('/generate/video-estimate', {

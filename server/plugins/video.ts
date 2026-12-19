@@ -521,6 +521,32 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
     name: 'openchatcut-video-generation',
     configureServer(server) {
       let schemaCache: { key: string; expiresAt: number; body: unknown } | null = null;
+      let pricingCache: { pricing: VideoPricing; refreshedAt: number } | null = null;
+      let pricingRequest: Promise<VideoPricing> | null = null;
+      server.middlewares.use('/generate/video-pricing', async (req, res) => {
+        if (req.method !== 'GET') { sendJson(res, 405, { error: 'method not allowed' }); return; }
+        try {
+          const base = new URL(options.baoWan2gpBaseUrl || 'https://taovideoai-api.bao-trangia012.workers.dev');
+          if (base.protocol !== 'https:' || base.hostname !== 'taovideoai-api.bao-trangia012.workers.dev') throw new Error('Invalid WanGP API host');
+          if (!pricingCache || Date.now() - pricingCache.refreshedAt > 300_000) {
+            if (!pricingRequest) {
+              pricingRequest = (async () => {
+                const response = await fetchWithProxy(base.origin + '/v1/pricing', { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+                if (!response.ok) throw new Error('WanGP pricing unavailable');
+                const pricing = await response.json() as VideoPricing;
+                if (!Array.isArray(pricing.models) || !pricing.models.some((m) => m.modality === 'video' && Array.isArray(m.rates) && m.rates.length)) throw new Error('Invalid WanGP pricing');
+                pricingCache = { pricing, refreshedAt: Date.now() };
+                return pricing;
+              })().finally(() => { pricingRequest = null; });
+            }
+            await pricingRequest;
+          }
+          sendJson(res, 200, pricingCache);
+        } catch {
+          if (pricingCache) sendJson(res, 200, { ...pricingCache, stale: true });
+          else sendJson(res, 503, { error: 'WanGP pricing unavailable' });
+        }
+      });
       server.middlewares.use('/generate/video-models', async (req, res) => {
         if (req.method !== 'GET') { sendJson(res, 405, { error: 'method not allowed - use GET' }); return; }
         try {
