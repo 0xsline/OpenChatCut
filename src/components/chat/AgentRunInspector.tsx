@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { exportProjectDiagnostics } from '../../persist/projectActivityLog';
 import { useT } from '../../i18n/locale';
 import {
   loadAgentRuntimeSidecar,
@@ -365,6 +366,7 @@ export function AgentRunInspector({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (open && box) requestAnimationFrame(() => closeRef.current?.focus());
   }, [box, open]);
+  const [exportStatus, setExportStatus] = useState("");
   const latest = sidecar?.runs[0];
   return <>
     <button ref={triggerRef} type="button" aria-haspopup="dialog" aria-expanded={open} aria-controls="cc-agent-run-inspector"
@@ -381,6 +383,15 @@ export function AgentRunInspector({ projectId }: { projectId: string }) {
             <div><strong style={{ fontSize: 13 }}>{t('Agent 运行检查器')}</strong><div style={subtle}>{t('只读诊断，不会执行或恢复任何操作。')}</div></div>
             <button ref={closeRef} type="button" onClick={close} aria-label={t('关闭')} title={t('关闭')} className="cc-header-btn" style={closeButton}><Icon name="x" size={14} /></button>
           </header>
+          <div style={{ padding: '8px 12px' }}>
+            <button type="button" onClick={() => {
+              setExportStatus('Đang chuẩn bị…');
+              void exportProjectDiagnostics(projectId).then(() => setExportStatus('Đã tải bản chẩn đoán.'))
+                .catch(() => setExportStatus('Không thể tải bản chẩn đoán. Vui lòng thử lại.'));
+            }}>Tải nhật ký chẩn đoán</button>
+            <div style={subtle}>Bao gồm chat đã lưu, lượt Agent và thao tác chỉnh sửa. Kiểm tra nội dung trước khi chia sẻ.</div>
+            {exportStatus && <div role="status" style={subtle}>{exportStatus}</div>}
+          </div>
           <div style={scroll}><InspectorContent sidecar={sidecar} loading={loading} failed={failed} t={t} /></div>
         </section>
       </div>, document.body,

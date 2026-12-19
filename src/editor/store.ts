@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useReducer, useRef } from 'react';
+import { diagnosticErrorDetail, recordProjectActivity } from '../persist/projectActivityLog';
+import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import type { ProjectDoc, Timeline, TimelineState } from './types';
 import { activeEditorState } from './types';
 import type { AnyAction, ProjectDispatch } from './reduce';
@@ -33,7 +34,19 @@ export function useEditor(initial: ProjectDoc): {
   const docRef = useRef(doc);
   docRef.current = doc;
 
-  const commands = useMemo<EditorCommands>(() => buildCommands(dispatch, () => docRef.current), []);
+  const loggedDispatch = useCallback<ProjectDispatch>((action) => {
+    recordProjectActivity(initial.id, { category: 'editor', action: action.type,
+      ...(action.type === 'batch' ? { count: action.actions.length } : {}) });
+    dispatch(action);
+  }, [initial.id]);
+  useEffect(() => {
+    const onError = (event: ErrorEvent) => recordProjectActivity(initial.id, { category: 'error', action: 'window-error', detail: diagnosticErrorDetail(event.error ?? event.message) });
+    const onRejection = (event: PromiseRejectionEvent) => recordProjectActivity(initial.id, { category: 'error', action: 'unhandled-rejection', detail: diagnosticErrorDetail(event.reason) });
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => { window.removeEventListener('error', onError); window.removeEventListener('unhandledrejection', onRejection); };
+  }, [initial.id]);
+  const commands = useMemo<EditorCommands>(() => buildCommands(loggedDispatch, () => docRef.current), [loggedDispatch]);
 
   const pastRef = useRef(h.past);
   pastRef.current = h.past;
