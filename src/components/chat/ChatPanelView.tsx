@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import { theme } from '../../theme';
 import { BrandMark, Icon, OpenChatCutWordmark } from '../icons';
 import { AgentChangeLogMenu } from './AgentChangeLogMenu';
-import { AgentRunInspector } from './AgentRunInspector';
 import { ChatComposer } from './ChatComposer';
 import { ChatMessage } from './ChatMessage';
 import { ChatRunStatus } from './ChatRunStatus.tsx';
@@ -60,7 +59,6 @@ function ChatHeader({ controller }: { controller: ChatPanelController }) {
         <small>{t('Agent 工作台')}</small>
       </span>
     </div>
-    <AgentRunInspector projectId={props.projectId} />
     <button type="button" onClick={agent.clearHistory} title={t('清空对话')}
       style={{ background: 'none', border: 'none', color: theme.textDim, cursor: 'pointer', opacity: agent.running ? 0.4 : 1, padding: 2, lineHeight: 0 }}>
       <Icon name="trash" size={14} />
