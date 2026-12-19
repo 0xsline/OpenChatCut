@@ -26,6 +26,9 @@ const HOP_BY_HOP = new Set(['host', 'connection', 'keep-alive', 'proxy-authoriza
 const NEVER_FORWARD: Record<string, true> = {
   'x-openchatcut-provider': true,
   cookie: true,
+  // The editor checks the browser origin on ingress. Local model servers may
+  // reject that same origin when it arrives on a server-to-server request.
+  origin: true,
 };
 
 export interface ProxyRoute {

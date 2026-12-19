@@ -104,7 +104,7 @@ const explicit = expandLlmProviderPatch(new Map([
 assert.equal(explicit.get('LLM_MODEL'), 'gpt-custom');
 assert.equal(explicit.get('LLM_BASE_URL'), 'https://relay.test/v2');
 
-const seen: Array<{ url: string; authorization?: string; provider?: string; body: string; cookie?: string }> = [];
+const seen: Array<{ url: string; authorization?: string; provider?: string; body: string; cookie?: string; origin?: string }> = [];
 const upstream = createServer(async (req, res) => {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(Buffer.from(chunk));
@@ -115,8 +115,14 @@ const upstream = createServer(async (req, res) => {
       ? req.headers['x-openchatcut-provider']
       : undefined,
     cookie: typeof req.headers.cookie === 'string' ? req.headers.cookie : undefined,
+    origin: typeof req.headers.origin === 'string' ? req.headers.origin : undefined,
     body: Buffer.concat(chunks).toString('utf8'),
   });
+  if (req.headers.origin) {
+    res.writeHead(403);
+    res.end('Cross-origin requests disabled');
+    return;
+  }
   if (req.url?.includes('/unauthorized')) {
     res.writeHead(401, { 'content-type': 'application/json' });
     res.end('{"error":{"type":"vendor_auth_error","secret_debug":"raw body must stay hidden"}}');
@@ -172,12 +178,13 @@ try {
     body: '{"model":"openai"}',
   });
 
-  // Browser cookies (shared across every localhost port) must never reach upstream.
-  await fetch(`http://127.0.0.1:${proxyPort}/llm/responses`, {
+  // Browser cookies (shared across every localhost port) and the app's Origin must never reach upstream.
+  const fromBrowser = await fetch(`http://127.0.0.1:${proxyPort}/llm/responses`, {
     method: 'POST',
-    headers: { 'x-openchatcut-provider': 'kimi', cookie: 'session=must-not-leak' },
+    headers: { 'x-openchatcut-provider': 'kimi', cookie: 'session=must-not-leak', origin: `http://127.0.0.1:${proxyPort}` },
     body: '{"model":"openai"}',
   });
+  assert.equal(fromBrowser.status, 200, 'the upstream should accept a relayed browser request');
 
   assert.deepEqual(seen, [
     {
@@ -185,6 +192,7 @@ try {
       authorization: 'Bearer server-secret',
       provider: undefined,
       cookie: undefined,
+      origin: undefined,
       body: '{"model":"compatible"}',
     },
     {
@@ -192,6 +200,7 @@ try {
       authorization: 'Bearer server-secret',
       provider: undefined,
       cookie: undefined,
+      origin: undefined,
       body: '{"model":"openai"}',
     },
     {
@@ -199,6 +208,7 @@ try {
       authorization: 'Bearer server-secret',
       provider: undefined,
       cookie: undefined,
+      origin: undefined,
       body: '{"model":"openai"}',
     },
   ]);
