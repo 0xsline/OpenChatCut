@@ -1,0 +1,108 @@
+.cc-quick-action-modal {
+  scrollbar-width: thin;
+}
+
+.cc-quick-action-modal .qa-frame-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(150px, 0.75fr);
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  background: linear-gradient(145deg, #1b1d26, #151720);
+}
+
+.cc-quick-action-modal .qa-frame-field {
+  display: block;
+  min-width: 0;
+  color: #aab3c7;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cc-quick-action-modal .qa-frame-field select {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 7px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 9px;
+  background: #11131b;
+  color: #f3f5fb;
+  font-size: 13px;
+}
+
+.cc-quick-action-modal .qa-frame-field input[type='range'] {
+  display: block;
+  width: 100%;
+  margin: 14px 0 4px;
+  accent-color: #fb7434;
+}
+
+.cc-quick-action-modal .qa-frame-model,
+.cc-quick-action-modal .qa-frame-status,
+.cc-quick-action-modal .qa-frame-price {
+  grid-column: 1 / -1;
+}
+
+.cc-quick-action-modal .qa-frame-price {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 11px;
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.cc-quick-action-modal .qa-frame-price strong {
+  display: block;
+  color: #f5f7fc;
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+
+.cc-quick-action-modal .qa-frame-price small {
+  display: block;
+  margin-top: 4px;
+  color: #9ca7bc;
+  font-size: 11px;
+}
+
+.cc-quick-action-modal .qa-frame-status {
+  margin: 0;
+  color: #aab3c7;
+  font-size: 11px;
+}
+
+@media (max-width: 640px) {
+  .cc-quick-action-modal-overlay {
+    align-items: flex-end !important;
+    padding: 8px !important;
+  }
+
+  .cc-quick-action-modal {
+    max-height: calc(100dvh - 16px) !important;
+    border-radius: 16px 16px 10px 10px !important;
+  }
+
+  .cc-quick-action-modal .qa-frame-controls {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .cc-quick-action-modal .qa-frame-model,
+  .cc-quick-action-modal .qa-frame-status,
+  .cc-quick-action-modal .qa-frame-price {
+    grid-column: 1 / -1;
+  }
+
+  .cc-quick-action-modal .qa-frame-price {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
