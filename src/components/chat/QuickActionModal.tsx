@@ -6,6 +6,7 @@ import { generateAgentText } from '../../agent/client';
 import type { QuickAction } from './chatPanelPresets';
 import { VIDEO_STYLE_CATEGORIES, VIDEO_STYLES } from '../../library/videoStyleCatalog';
 import wanCatalog from '../../library/wanVideoCatalog.json';
+import './QuickActionModal.css';
 
 interface AssetRef {
   id: string;
@@ -71,8 +72,9 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   const [renderStatus, setRenderStatus] = useState<string | null>(null);
   const [mode, setMode] = useState<'frames' | 'ingredients' | 'style'>(initialMode ?? 'frames');
   const [framesQuantity, setFramesQuantity] = useState<number>(1);
-  const [wanConfig, setWanConfig] = useState<WanVideoConfig | null>(() => wanCatalog as WanVideoConfig);
-  const [isLoadingWanConfig, setIsLoadingWanConfig] = useState(false);
+  const [wanConfig, setWanConfig] = useState<WanVideoConfig | null>(() => readWanConfigCache() ?? wanCatalog as WanVideoConfig);
+  const [isLoadingWanConfig, setIsLoadingWanConfig] = useState(true);
+  const [wanConfigVerified, setWanConfigVerified] = useState(false);
   const [wanConfigError, setWanConfigError] = useState<string | null>(null);
   const [frameModelType, setFrameModelType] = useState('ltx2_25_22B_distilled');
   const [frameAspect, setFrameAspect] = useState('16:9');
@@ -123,8 +125,13 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     ? Math.max(selectedFrameModel.frameMin, Math.min(selectedFrameModel.frameMax, Math.ceil((framesDuration * selectedFrameModel.fps - selectedFrameModel.frameOffset) / selectedFrameModel.frameStep) * selectedFrameModel.frameStep + selectedFrameModel.frameOffset))
     : Math.max(17, Math.round((framesDuration * 24 - 1) / 8) * 8 + 1);
   const frameResolutions = selectedFrameModel?.resolutions ?? [];
-  const frameAspects = Array.from(new Set(frameResolutions.map((item) => item.label.match(/\b\d{1,2}:\d{1,2}\b/)?.[0]).filter((value): value is string => Boolean(value))));
-  const visibleFrameResolutions = frameResolutions.filter((item) => !frameAspects.length || item.label.includes(frameAspect) || item.value === framesResolution);
+  const frameAspectForResolution = (choice?: FrameModelSchema['resolutions'][number]) =>
+    choice?.label.match(/\b\d{1,2}:\d{1,2}\b/)?.[0] ?? '';
+  const selectedFrameResolution = frameResolutions.find((item) => item.value === framesResolution);
+  const selectedFrameAspect = frameAspectForResolution(selectedFrameResolution) || frameAspect;
+  const frameAspects = Array.from(new Set(frameResolutions.map((item) => frameAspectForResolution(item)).filter(Boolean)));
+  const visibleFrameResolutions = frameResolutions.filter((item) => !frameAspects.length || frameAspectForResolution(item) === frameAspect);
+  const frameOutputSeconds = frameVideoLength / (selectedFrameModel?.fps ?? 24);
   const frameQuoteRequestKey = JSON.stringify({ quantity: framesQuantity, modelType: selectedFrameModel?.modelType ?? frameModelType, resolution: framesResolution, ratio: frameAspect, videoLength: frameVideoLength });
   const hasCurrentFrameQuote = framesQuote?.requestKey === frameQuoteRequestKey;
   const ingredientPrompt = prompt.trim() + (ingredients.length ? ' Ingredients: ' + ingredients.map((i) => i.label).join(', ') : '');
@@ -152,12 +159,49 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     ingredientBackgroundCount <= (ingredientModel?.supportsBackground ? 1 : 0) && ingredientReferenceTotal > 0;
 
   useEffect(() => {
-    const config = wanCatalog as WanVideoConfig;
-    setWanConfig(config);
-    const im = config.ingredientModels.find((model) => model.modelType === 'ltx2_25_22B_msr') ?? config.ingredientModels[0];
-    if (im) { setIngredientModelType(im.modelType); if (im.resolutions[0]) setIngredientResolution(im.resolutions[0].value); setIngredientDuration(Math.max(im.minSeconds, Math.min(im.maxSeconds, 8))); }
-    const fm = config.frameModels.find((model) => model.modelType === frameModelType) ?? config.frameModels[0];
-    if (fm) { setFrameModelType(fm.modelType); if (fm.resolutions[0]) setFramesResolution(fm.resolutions[0].value); setFramesDuration(Math.max(fm.minSeconds, Math.min(fm.maxSeconds, 8))); }
+    let cancelled = false;
+    const loadWanSchema = async () => {
+      setIsLoadingWanConfig(true);
+      setWanConfigVerified(false);
+      setWanConfigError(null);
+      try {
+        const response = await fetch('/generate/video-models', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+        const payload = await response.json() as WanVideoConfig & { error?: string };
+        if (!response.ok) throw new Error(payload.error || 'HTTP ' + response.status);
+        if (!Array.isArray(payload.frameModels) || !Array.isArray(payload.ingredientModels) || payload.frameModels.length === 0) {
+          throw new Error('WanGP không trả về danh sách model hợp lệ.');
+        }
+        if (cancelled) return;
+        setWanConfig(payload);
+        setWanConfigVerified(true);
+        try { localStorage.setItem(WAN_CONFIG_KEY, JSON.stringify({ config: payload, savedAt: Date.now() })); } catch { /* local cache is optional */ }
+        const frameDefault = payload.frameModels.find((model) => model.modelType === frameModelType) ?? payload.frameModels[0];
+        if (frameDefault) {
+          setFrameModelType((current) => payload.frameModels.some((model) => model.modelType === current) ? current : frameDefault.modelType);
+          const frameChoice = frameDefault.resolutions.find((item) => item.value === framesResolution) ?? frameDefault.resolutions[0];
+          if (frameChoice) {
+            setFramesResolution((current) => frameDefault.resolutions.some((item) => item.value === current) ? current : frameChoice.value);
+            setFrameAspect(frameAspectForResolution(frameChoice) || '16:9');
+          }
+          setFramesDuration((current) => Math.min(frameDefault.maxSeconds, Math.max(frameDefault.minSeconds, current)));
+        }
+        const ingredientDefault = payload.ingredientModels.find((model) => model.modelType === ingredientModelType)
+          ?? payload.ingredientModels.find((model) => model.modelType === 'ltx2_25_22B_msr')
+          ?? payload.ingredientModels[0];
+        if (ingredientDefault) {
+          setIngredientModelType((current) => payload.ingredientModels.some((model) => model.modelType === current) ? current : ingredientDefault.modelType);
+          const choice = ingredientDefault.resolutions.find((item) => item.value === ingredientResolution) ?? ingredientDefault.resolutions[0];
+          if (choice) setIngredientResolution((current) => ingredientDefault.resolutions.some((item) => item.value === current) ? current : choice.value);
+          setIngredientDuration((current) => Math.min(ingredientDefault.maxSeconds, Math.max(ingredientDefault.minSeconds, current)));
+        }
+      } catch (loadError) {
+        if (!cancelled) setWanConfigError(loadError instanceof Error ? loadError.message : String(loadError));
+      } finally {
+        if (!cancelled) setIsLoadingWanConfig(false);
+      }
+    };
+    void loadWanSchema();
+    return () => { cancelled = true; };
   }, []);
   useEffect(() => {
     if (!selectedFrameModel) return;
@@ -173,21 +217,18 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   useEffect(() => {
     if (frameAspects.length && !frameAspects.includes(frameAspect)) setFrameAspect(frameAspects[0]);
   }, [selectedFrameModel?.modelType, frameAspects.join(','), frameAspect]);
-  useEffect(() => {
-    const choice = frameResolutions.find((item) => item.label.includes(frameAspect));
-    if (choice && choice.value !== framesResolution) setFramesResolution(choice.value);
-  }, [frameAspect, selectedFrameModel?.modelType]);
-  useEffect(() => {
-    if (mode !== 'frames' || isRendering || !selectedFrameModel) return;
-    const timer = window.setTimeout(() => { void handleGetFrameQuote(); }, 450);
-    return () => window.clearTimeout(timer);
-  }, [mode, frameQuoteRequestKey]);
 
   useEffect(() => {
-    if (mode !== 'ingredients' || isRendering || !ingredientModel) return;
+    if (mode !== 'frames' || isRendering || !selectedFrameModel || !wanConfigVerified) return;
+    const timer = window.setTimeout(() => { void handleGetFrameQuote(); }, 450);
+    return () => window.clearTimeout(timer);
+  }, [mode, frameQuoteRequestKey, wanConfigVerified]);
+
+  useEffect(() => {
+    if (mode !== 'ingredients' || isRendering || !ingredientModel || !wanConfigVerified) return;
     const timer = window.setTimeout(() => { void handleGetIngredientQuote(); }, 450);
     return () => window.clearTimeout(timer);
-  }, [mode, ingredientQuoteRequestKey, hasImageIngredients]);
+  }, [mode, ingredientQuoteRequestKey, hasImageIngredients, wanConfigVerified]);
 
   const assetLabel = (index: number) => config?.assetLabels?.[index] ?? `Ảnh ${index + 1}`;
 
@@ -222,18 +263,24 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     }
   };
 
-  const quoteFromSavedTable = (modelType: string, resolution: string, durationSeconds: number) => {
-    const family = modelType.startsWith('ltx2_25') ? 'ltx2_5' : modelType.startsWith('ltx2_3') ? 'ltx2_3' : modelType.startsWith('minimax_h3') ? 'minimax_h3' : '';
-    const table = wanConfig?.pricing?.models?.find((item) => item.modality === 'video');
-    const tier = /2160|4k/i.test(resolution) ? '2160p' : /1440|2k/i.test(resolution) ? '1440p' : /1080|1920x/i.test(resolution) ? '1080p' : /480/i.test(resolution) ? '480p' : /540/i.test(resolution) ? '540p' : '720p';
-    const rate = table?.rates?.find((item) => item.family === family && item.resolution === tier && item.unit === 'output_second');
-    if (!rate || !Number.isFinite(rate.price_usd)) return null;
-    return { price_usd: Number((durationSeconds * rate.price_usd).toFixed(5)), pricing_version: wanConfig?.pricingVersion };
+  const requestWanEstimate = async (body: Record<string, unknown>) => {
+    const response = await fetch('/generate/video-estimate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      credentials: 'same-origin', body: JSON.stringify(body),
+    });
+    const result = await response.json() as { price_usd?: number; pricing_version?: string; error?: string };
+    if (!response.ok) throw new Error(result.error || 'HTTP ' + response.status);
+    if (typeof result.price_usd !== 'number' || !Number.isFinite(result.price_usd)) throw new Error('WanGP không trả về báo giá hợp lệ.');
+    return { price_usd: result.price_usd, pricing_version: result.pricing_version };
   };
-  const requestFrameQuote = async (_prompt: string) => {
-    const quote = quoteFromSavedTable(selectedFrameModel?.modelType ?? frameModelType, framesResolution, frameVideoLength / (selectedFrameModel?.fps ?? 24));
-    if (!quote) throw new Error('Chua co gia cong bo cho model va do phan giai nay.');
-    return quote;
+  const requestFrameQuote = async (estimatePrompt: string) => {
+    if (!wanConfigVerified) throw new Error('Đang xác minh schema model WanGP. Vui lòng đợi một chút.');
+    return requestWanEstimate({
+      prompt: estimatePrompt || 'Video generation estimate',
+      model_type: selectedFrameModel?.modelType ?? frameModelType,
+      resolution: framesResolution,
+      durationSeconds: framesDuration,
+    });
   };
   const handleGetFrameQuote = async () => {
 
@@ -252,10 +299,17 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     }
   };
 
-  const requestIngredientQuote = async (_prompt: string) => {
-    const quote = quoteFromSavedTable(ingredientModel?.modelType ?? ingredientModelType, ingredientResolution, ingredientVideoLength / (ingredientModel?.fps ?? 24));
-    if (!quote) throw new Error('Chua co gia cong bo cho model va do phan giai nay.');
-    return quote;
+  const requestIngredientQuote = async (estimatePrompt: string) => {
+    if (!wanConfigVerified) throw new Error('Đang xác minh schema model WanGP. Vui lòng đợi một chút.');
+    return requestWanEstimate({
+      prompt: estimatePrompt || 'Video generation estimate',
+      model_type: ingredientModel?.modelType ?? ingredientModelType,
+      resolution: ingredientResolution,
+      durationSeconds: ingredientDuration,
+      refImagePaths: ingredientReferencePaths,
+      refVideoPaths: ingredientVideoReferencePaths,
+      refAudioPaths: ingredientAudioReferencePaths,
+    });
   };
   const handleGetIngredientQuote = async () => {
 
@@ -357,7 +411,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
           settings: isFrames ? undefined : { video_prompt_type: hasBackgroundIngredient ? 'KI' : 'I' },
           durationSeconds: isFrames ? framesDuration : ingredientDuration,
           resolution: isFrames ? framesResolution : ingredientResolution,
-          ratio: isFrames ? frameAspect : '16:9',
+          ratio: isFrames ? selectedFrameAspect : '16:9',
           name: `${t(action.label)} - ${new Date().toLocaleTimeString('vi-VN')}`,
         };
         const response = await fetch('/generate/video', {
@@ -730,7 +784,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
     }}>
       <div className="cc-quick-action-modal" onClick={(e) => e.stopPropagation()} style={{
-        width: '100%', maxWidth: 720, maxHeight: '90vh', overflow: 'auto',
+        width: '100%', maxWidth: 900, maxHeight: 'min(92dvh, 960px)', overflow: 'auto',
         background: theme.panel, border: `1px solid ${theme.border}`, borderRadius: 12,
         boxShadow: '0 20px 60px rgba(0,0,0,0.4)', color: theme.text,
       }}>
@@ -760,36 +814,48 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
 
         <div style={{ padding: 20 }}>
           {mode === 'frames' && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 16, padding: 14, border: '1px solid ' + theme.border, borderRadius: 8, background: theme.panelAlt }}>
-              <label>{t('Model AI')}
-                <select style={{display:'block',width:'100%',minWidth:0,boxSizing:'border-box',marginTop:6,padding:'7px 8px',border:'1px solid '+theme.border,borderRadius:6,background:theme.panel,color:theme.text,fontSize:12}} data-testid="qa-frames-model" disabled={!wanConfig} value={selectedFrameModel?.modelType ?? ''} onChange={(e) => { setFrameModelType(e.target.value); setFramesQuote(null); setError(null); }}>
+            <div className="qa-frame-controls">
+              <label className="qa-frame-field qa-frame-model">{t('Model AI')}
+                <select data-testid="qa-frames-model" disabled={!wanConfig || isLoadingWanConfig || !wanConfigVerified} value={selectedFrameModel?.modelType ?? ''} onChange={(e) => { setFrameModelType(e.target.value); setFramesQuote(null); setError(null); }}>
                   {!wanConfig && <option value="">{isLoadingWanConfig ? t('Dang tai model...') : t('Khong tai duoc model')}</option>}
                   {(wanConfig?.frameModels ?? []).map((model) => <option key={model.modelType} value={model.modelType}>{model.name}</option>)}
                 </select>
               </label>
-              <label>{t('Tỷ lệ khung hình')}
-                <select value={frameAspect} onChange={(e) => setFrameAspect(e.target.value)}>
+              <label className="qa-frame-field">{t('Tỷ lệ khung hình')}
+                <select value={frameAspect} disabled={!wanConfigVerified} onChange={(e) => {
+                  const aspect = e.target.value;
+                  setFrameAspect(aspect);
+                  const choice = frameResolutions.find((item) => frameAspectForResolution(item) === aspect);
+                  if (choice) setFramesResolution(choice.value);
+                }}>
                   {frameAspects.map((aspect) => <option key={aspect} value={aspect}>{aspect}</option>)}
                 </select>
               </label>
-              <label>{t('Độ phân giải')}
-                <select data-testid="qa-frames-resolution" value={framesResolution} onChange={(e) => setFramesResolution(e.target.value)}>
-                  {visibleFrameResolutions.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+              <label className="qa-frame-field">{t('Độ phân giải')}
+                <select data-testid="qa-frames-resolution" value={framesResolution} disabled={!wanConfigVerified} onChange={(e) => {
+                  const choice = frameResolutions.find((item) => item.value === e.target.value);
+                  setFramesResolution(e.target.value);
+                  if (choice) setFrameAspect(frameAspectForResolution(choice) || frameAspect);
+                }}>
+                  {visibleFrameResolutions.map((choice) => <option key={choice.value} value={choice.value}>{choice.tier ? choice.label + ' · ' + choice.tier : choice.label}</option>)}
                 </select>
               </label>
-              <label>{t('Thời lượng')} · {framesDuration} giây
-                <input data-testid="qa-frames-duration" type="range" min={selectedFrameModel?.minSeconds ?? 1} max={selectedFrameModel?.maxSeconds ?? 1} disabled={!selectedFrameModel} step={frameDurationStep} value={framesDuration} onChange={(e) => setFramesDuration(Number(e.target.value))} />
-                <small>{frameVideoLength} frames · {selectedFrameModel?.minSeconds}-{selectedFrameModel?.maxSeconds} giây</small>
+              <label className="qa-frame-field">{t('Thời lượng yêu cầu')} · {framesDuration} giây
+                <input data-testid="qa-frames-duration" type="range" min={selectedFrameModel?.minSeconds ?? 1} max={selectedFrameModel?.maxSeconds ?? 1} disabled={!selectedFrameModel || !wanConfigVerified} step={frameDurationStep} value={framesDuration} onChange={(e) => setFramesDuration(Number(e.target.value))} />
+                <small style={{ display:'block', color:theme.textDim, fontSize:11 }}>{t('WanGP sẽ dựng')} {frameVideoLength} {t('khung')} · {frameOutputSeconds.toFixed(2)}s · {selectedFrameModel?.minSeconds}-{selectedFrameModel?.maxSeconds}s</small>
               </label>
-              <label>{t('Số lượng')}
+              <label className="qa-frame-field">{t('Số lượng job')}
                 <select data-testid="qa-frames-quantity" value={framesQuantity} onChange={(e) => setFramesQuantity(Number(e.target.value))}>
                   {[1, 2, 3, 4].map((q) => <option key={q} value={q}>x{q}</option>)}
                 </select>
               </label>
-              <div><span>{t('Báo giá WanGP · tổng chi phí')}</span><div data-testid="qa-frames-estimate">
-                {hasCurrentFrameQuote && framesQuote ? '$' + (framesQuote.priceUsd * framesQuantity).toFixed(4) + ' USD' : isQuoting ? t('Đang tính báo giá…') : quoteFailed ? t('Không lấy được báo giá') : t('Chưa có báo giá')}
-              </div></div>
-              {wanConfigError && <p role="alert">{wanConfigError}</p>}
+              <div className="qa-frame-price"><div><span style={{ color:theme.textDim, fontSize:12 }}>{t('Báo giá trực tiếp từ WanGP')}</span><small>{selectedFrameModel?.name} · {selectedFrameResolution?.value ?? framesResolution} ({selectedFrameAspect}){selectedFrameResolution?.tier ? ' · ' + selectedFrameResolution.tier : ''} · {frameOutputSeconds.toFixed(2)}s × {framesQuantity}</small></div><strong data-testid="qa-frames-estimate">
+                {hasCurrentFrameQuote && framesQuote ? '$' + (framesQuote.priceUsd * framesQuantity).toFixed(4) + ' USD' : isQuoting ? t('Đang tính báo giá…') : quoteFailed ? t('Không lấy được báo giá') : t('Đang chờ báo giá')}
+              </strong></div>
+              <p className="qa-frame-status" role="status">
+                {isLoadingWanConfig ? t('Đang cập nhật giới hạn từ schema WanGP…') : wanConfigVerified ? t('Thông số đã đồng bộ với schema WanGP mới nhất. API key chỉ cần khi gửi job.') : t('Chưa xác minh được model.')}
+              </p>
+              {wanConfigError && <p role="alert" className="qa-frame-status">{t('Không cập nhật được model từ WanGP')}: {wanConfigError}</p>}
             </div>
           )}
           {mode === 'ingredients' && (
@@ -954,8 +1020,8 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
               }} placeholder={t('Mô tả video bạn muốn tạo — hành động, bối cảnh, ánh sáng, phong cách...')} />
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
 
-                <button data-testid="qa-frame-submit" onClick={() => handleRenderVideo()} disabled={isRendering || !prompt.trim() || !canGenerate || !hasCurrentFrameQuote} style={{
-                  padding: '8px 16px', background: theme.accent, border: 'none', borderRadius: 6, color: theme.onAccent, cursor: (isRendering || !prompt.trim() || !canGenerate || !hasCurrentFrameQuote) ? 'not-allowed' : 'pointer', fontSize: 12, fontWeight: 500,
+                <button data-testid="qa-frame-submit" onClick={() => handleRenderVideo()} disabled={isRendering || !prompt.trim() || !canGenerate || !hasCurrentFrameQuote || !wanConfigVerified} style={{
+                  padding: '8px 16px', background: theme.accent, border: 'none', borderRadius: 6, color: theme.onAccent, cursor: (isRendering || !prompt.trim() || !canGenerate || !hasCurrentFrameQuote || !wanConfigVerified) ? 'not-allowed' : 'pointer', fontSize: 12, fontWeight: 500,
                 }}>{isRendering ? t('⏳ Đang chờ job WanGP…') : hasCurrentFrameQuote && framesQuote ? t('✅ Xác nhận $ {amount} USD · gửi x{n} job', { amount: (framesQuote.priceUsd * framesQuantity).toFixed(4), n: framesQuantity }) : t('🚀 Gửi job WanGP vào hàng đợi · x{n}', { n: framesQuantity })}</button>
               </div>
               {renderStatus && <p data-testid="qa-render-status" role="status" style={{ margin: '12px 0 0', color: theme.accent, fontSize: 12 }}>{renderStatus}</p>}
