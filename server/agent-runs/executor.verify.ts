@@ -18,7 +18,7 @@ import {
   resolveServerRunMaxOutputTokens,
   serverRunTextMetadata,
   turnDisposition,
-  shouldRequireSelectedStyleCreateTool,
+  requiredSelectedStyleTool,
 } from './executor.ts';
 import { ToolActivation } from '../../src/agent/tool-activation.ts';
 import { ToolFailureTracker } from '../../src/agent/toolFailure.ts';
@@ -61,18 +61,17 @@ assert.match(prompt.instructions, /EditorCommands/);
 assert.equal(prompt.messages.length, 1, 'system instructions must not be mixed into AI SDK v7 message history');
 assert.equal(prompt.messages[0]?.role, 'user');
 assert.equal(prompt.messages[0]?.content, 'Read this project.');
-assert.equal(shouldRequireSelectedStyleCreateTool([{
+const selectedStyleMessages: ModelMessage[] = [{
   role: 'user',
   content: 'Tạo video 20 giây [BAO_VIDEO_STYLE_SELECTION: colored-pencil-atlas]',
-}], 1), true, 'selected-style video must begin with a real creation tool call');
-assert.equal(shouldRequireSelectedStyleCreateTool([{
+}];
+assert.equal(requiredSelectedStyleTool(selectedStyleMessages, 1), 'load_skill', 'load authoring contract before code');
+assert.equal(requiredSelectedStyleTool(selectedStyleMessages, 2), 'create_motion_graphic_from_code', 'then create a real scene asset');
+assert.equal(requiredSelectedStyleTool(selectedStyleMessages, 3), null, 'remaining workflow continues with automatic tool choice');
+assert.equal(requiredSelectedStyleTool([{
   role: 'user',
   content: 'Tôi muốn trao đổi ý tưởng [BAO_VIDEO_STYLE_SELECTION: colored-pencil-atlas]',
-}], 1), false, 'style discussion remains conversational');
-assert.equal(shouldRequireSelectedStyleCreateTool([{
-  role: 'user',
-  content: 'Tạo video 20 giây [BAO_VIDEO_STYLE_SELECTION: colored-pencil-atlas]',
-}], 2), false, 'only the initial selected-style turn is forced');
+}], 1), null, 'style discussion remains conversational');
 
 const hostile = buildServerRunPrompt({
   projectId: 'project-message-check',

@@ -13,7 +13,7 @@ export const MG_CODE_TOOL_SCHEMAS: AgentToolSchema[] = [
     input_schema: {
       type: 'object',
       properties: {
-        code: { type: 'string', description: 'Inline Motion Graphic React/JSX. Not a file path.' },
+        code: { type: 'string', description: 'Complete pure-JavaScript JSX component. Must include a top-level declaration such as const Scene = ({ item }) => { const frame = useCurrentFrame(); const rootStyle = { position: \"absolute\", inset: 0, backgroundColor: \"transparent\" }; return <div style={rootStyle}>...</div>; }; (component name may vary). No import/export/TypeScript. Do not send only a function body.' },
         name: { type: 'string', description: 'Asset display name.' },
         width: { type: 'number', description: 'Natural box width in pixels.' },
         height: { type: 'number', description: 'Natural box height in pixels.' },

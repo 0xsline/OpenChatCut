@@ -96,10 +96,12 @@ export function serverRunBackend(value: unknown): ModelBackend {
   return value === 'codex' || value === 'copilot' || value === 'claude-code' ? value : 'api';
 }
 
-export function shouldRequireSelectedStyleCreateTool(messages: readonly ModelMessage[], requestIndex: number): boolean {
-  if (requestIndex !== 1) return false;
+export function requiredSelectedStyleTool(
+  messages: readonly ModelMessage[],
+  requestIndex: number,
+): 'load_skill' | 'create_motion_graphic_from_code' | null {
   const user = [...messages].reverse().find((message) => message.role === 'user');
-  if (!user) return false;
+  if (!user) return null;
   const content = user.content;
   const text = typeof content === 'string'
     ? content
@@ -108,7 +110,10 @@ export function shouldRequireSelectedStyleCreateTool(messages: readonly ModelMes
         ? String(part.text ?? '')
         : '').join(' ')
       : '';
-  return isSelectedStyleRenderRequest(text);
+  if (!isSelectedStyleRenderRequest(text)) return null;
+  if (requestIndex === 1) return 'load_skill';
+  if (requestIndex === 2) return 'create_motion_graphic_from_code';
+  return null;
 }
 
 type ServerTurnInput = Omit<ServerContextInput, 'schemas'> & {
@@ -199,8 +204,8 @@ async function runServerTurnOnce(
     instructions: input.instructions,
     messages: prepared.messages,
     tools,
-    ...(shouldRequireSelectedStyleCreateTool(input.messages, input.requestIndex)
-      ? { toolChoice: { type: 'tool' as const, toolName: 'create_motion_graphic_from_code' as const } }
+    ...(requiredSelectedStyleTool(input.messages, input.requestIndex)
+      ? { toolChoice: { type: 'tool' as const, toolName: requiredSelectedStyleTool(input.messages, input.requestIndex)! } }
       : {}),
     ...(options ? { providerOptions: options } : {}),
     maxOutputTokens,
