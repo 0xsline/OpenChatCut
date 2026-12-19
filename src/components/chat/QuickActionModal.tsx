@@ -795,7 +795,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
           {mode === 'ingredients' && (
             <div style={{ marginBottom: 16, padding: 14, border: '1px solid ' + theme.border, borderRadius: 8, background: theme.panelAlt }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-                {ingredientModel?.supportsBackground && hasDedicatedBackgroundMode && <button data-testid="qa-ingredient-add-background" onClick={() => handleIngredientPick( background)}>{t(Bối cảnh)}</button>}
+                {ingredientModel?.supportsBackground && hasDedicatedBackgroundMode && <button data-testid="qa-ingredient-add-background" onClick={() => handleIngredientPick( background)}>{t("Bối cảnh")}</button>}
                 {ingredientModel?.supportsReference && <button data-testid="qa-ingredient-add-image" onClick={() => handleIngredientPick(image)}>{ingredientModeLabel}</button>}
                 {ingredientModel?.supportsAudioReference && <button data-testid="qa-ingredient-add-voice" onClick={() => handleIngredientPick('voice')}>{t('＋ Âm thanh tham chiếu')}</button>}
                 {ingredientModel?.supportsVideoReference && <button data-testid="qa-ingredient-add-video" onClick={() => handleIngredientPick('video')}>{t('＋ Video tham chiếu')}</button>}
