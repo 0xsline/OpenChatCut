@@ -1,3 +1,4 @@
+import { fft } from '../audio/beats';
 // Pure audio alignment (DOM-free): cross-correlate two
 // mono signals and return the lag that best lines them up.
 // lagSamples > 0 → `other` content peaks later than `ref` → start other earlier on the timeline.
@@ -57,95 +58,81 @@ export interface AlignResult {
   sampleRate: number;
 }
 
-/**
- * Find lag of `other` vs `ref` via multi-resolution normalized cross-correlation.
- * lag > 0 → template matches later in `other` → other is delayed relative to ref.
- *
- * 1) Coarse: further downsample (~200 Hz) and full lag search (cheap)
- * 2) Fine: refine ±1 coarse step at full rate
- */
+/** Correlate every candidate lag at the actual sample resolution. Decimating
+ * without filtering lost even exact copies when delay was not a multiple
+ * of the decimation step. Reverse one input to turn correlation into convolution. */
 export function findLag(ref: Float32Array, other: Float32Array, sampleRate = TARGET_RATE): AlignResult {
-  if (ref.length < 64 || other.length < 64 || sampleRate <= 0) {
-    return { lagSamples: 0, lagSeconds: 0, confidence: 0, sampleRate };
+  const none = { lagSamples: 0, lagSeconds: 0, confidence: 0, sampleRate };
+  if (!Number.isFinite(sampleRate) || sampleRate <= 0 || Math.min(ref.length, other.length) < 128) return none;
+  const cap = Math.min(Math.floor(MAX_SIGNAL_SEC * sampleRate), 262144);
+  const a = removeDc(ref.subarray(0, cap));
+  const b = removeDc(other.subarray(0, cap));
+  const size = 2 ** Math.ceil(Math.log2(a.length + b.length));
+  const ar = new Float64Array(size), ai = new Float64Array(size);
+  const br = new Float64Array(size), bi = new Float64Array(size);
+  for (let i = 0; i < a.length; i++) ar[a.length - 1 - i] = a[i]!;
+  br.set(b);
+  fft(ar, ai);
+  fft(br, bi);
+  for (let i = 0; i < size; i++) {
+    const real = ar[i]! * br[i]! - ai[i]! * bi[i]!;
+    ai[i] = -(ar[i]! * bi[i]! + ai[i]! * br[i]!);
+    ar[i] = real;
   }
-  const maxSamples = Math.floor(MAX_SIGNAL_SEC * sampleRate);
-  const aFull = removeDc(ref.length > maxSamples ? ref.subarray(0, maxSamples) : ref);
-  const bFull = removeDc(other.length > maxSamples ? other.subarray(0, maxSamples) : other);
-
-  const coarseRate = 200;
-  const aC = downsample(aFull, sampleRate, coarseRate);
-  const bC = downsample(bFull, sampleRate, coarseRate);
-  const coarse = matchTemplate(aC, bC, Math.floor(MAX_LAG_SEC * coarseRate));
-  if (coarse.confidence <= 0) {
-    return { lagSamples: 0, lagSeconds: 0, confidence: 0, sampleRate };
+  fft(ar, ai); // real part of inverse FFT, scaled by size
+  const minOverlap = Math.max(64, Math.floor(Math.min(a.length, b.length) / 3));
+  const bound = Math.floor(MAX_LAG_SEC * sampleRate);
+  const first = Math.max(-bound, minOverlap - a.length);
+  const last = Math.min(bound, b.length - minOverlap);
+  let lag = 0, peak = 0;
+  for (let i = first; i <= last; i++) {
+    const value = Math.abs(ar[a.length - 1 + i]!);
+    if (value > peak) { lag = i; peak = value; }
   }
-
-  // Map coarse lag to fine sample index, refine locally
-  const scale = sampleRate / coarseRate;
-  const roughLag = Math.round(coarse.lagSamples * scale);
-  const maxLag = Math.floor(MAX_LAG_SEC * sampleRate);
-  const window = Math.ceil(scale) + 2;
-  const fine = matchTemplate(aFull, bFull, maxLag, {
-    lagMin: Math.max(-maxLag, roughLag - window),
-    lagMax: Math.min(maxLag, roughLag + window),
-  });
-
-  return {
-    lagSamples: fine.lagSamples,
-    lagSeconds: fine.lagSamples / sampleRate,
-    confidence: fine.confidence,
-    sampleRate,
-  };
-}
-
-/** Slide a template from `ref` over `other`; optional lag range clamp. */
-function matchTemplate(
-  ref: Float32Array,
-  other: Float32Array,
-  maxLag: number,
-  range?: { lagMin: number; lagMax: number },
-): { lagSamples: number; confidence: number } {
-  const tplLen = Math.min(
-    Math.floor(ref.length * 0.5),
-    Math.max(32, Math.floor(other.length * 0.5)),
-  );
-  if (tplLen < 32) return { lagSamples: 0, confidence: 0 };
-  const tplStart = Math.max(0, Math.floor((ref.length - tplLen) / 3));
-  const tpl = ref.subarray(tplStart, tplStart + tplLen);
-  let eT = 0;
-  for (let i = 0; i < tpl.length; i++) eT += tpl[i]! * tpl[i]!;
-  if (eT < 1e-12) return { lagSamples: 0, confidence: 0 };
-
-  const sMin = Math.max(0, tplStart + (range?.lagMin ?? -maxLag));
-  const sMax = Math.min(other.length - tpl.length, tplStart + (range?.lagMax ?? maxLag));
-  if (sMax < sMin) return { lagSamples: 0, confidence: 0 };
-
-  let bestS = sMin;
-  let bestScore = -Infinity;
-  for (let s = sMin; s <= sMax; s++) {
-    let sum = 0;
-    let eB = 0;
-    for (let i = 0; i < tpl.length; i++) {
-      const v = other[s + i]!;
-      sum += tpl[i]! * v;
-      eB += v * v;
+  if (!peak) return none;
+  // Near-tied peaks (e.g. a test tone or repeating click) are ambiguous.
+  for (let i = first; i <= last; i++) {
+    if (Math.abs(i - lag) > sampleRate * 0.015 && Math.abs(ar[a.length - 1 + i]!) >= peak * 0.94) return none;
+  }
+  const start = Math.max(0, -lag);
+  const end = Math.min(ref.length, other.length - lag);
+  let confidence = 1, matches = 0;
+  // A single translation must also fit distant audio, including beyond the
+  // search prefix. Never silently accept drifting clocks or a common intro.
+  for (let k = 0; k < 3; k++) {
+    const width = Math.min(Math.floor((end - start) / 3), Math.floor(sampleRate * 5));
+    const from = start + Math.floor((end - start - width) * k / 2);
+    let x = 0, y = 0, xx = 0, yy = 0, xy = 0;
+    for (let j = from; j < from + width; j++) {
+      const u = ref[j]!, v = other[j + lag]!;
+      x += u; y += v; xx += u * u; yy += v * v; xy += u * v;
     }
-    if (eB < 1e-12) continue;
-    const sc = sum / Math.sqrt(eT * eB);
-    if (sc > bestScore) {
-      bestScore = sc;
-      bestS = s;
-    }
+    xx -= x * x / width;
+    yy -= y * y / width;
+    if (Math.min(xx, yy) < width * 1e-10) continue;
+    const score = Math.abs(xy - x * y / width) / Math.sqrt(xx * yy);
+    if (!Number.isFinite(score) || score < 0.32) return none;
+    confidence = Math.min(confidence, score);
+    matches++;
   }
-  return {
-    lagSamples: bestS - tplStart,
-    confidence: Math.max(0, Math.min(1, bestScore === -Infinity ? 0 : bestScore)),
-  };
+  if (!matches) return none;
+  return { lagSamples: lag, lagSeconds: lag / sampleRate, confidence, sampleRate };
 }
 
 /** Prepare mono 4 kHz float samples from channel data + rate. */
 export function prepareSignal(channels: Float32Array[], length: number, srcRate: number): Float32Array {
-  return downsample(mixToMono(channels, length), srcRate, TARGET_RATE);
+  if (srcRate <= TARGET_RATE) return downsample(mixToMono(channels, length), srcRate, TARGET_RATE);
+  // Average over input bins before decimation. In particular do not pick a
+  // single arbitrary phase of high-frequency content at 44.1/48 kHz.
+  const ratio = srcRate / TARGET_RATE;
+  const out = new Float32Array(Math.floor(length / ratio));
+  for (let i = 0; i < out.length; i++) {
+    const start = Math.floor(i * ratio), end = Math.floor((i + 1) * ratio);
+    let value = 0;
+    for (const channel of channels) for (let j = start; j < end; j++) value += channel[j]!;
+    out[i] = value / ((end - start) * Math.max(1, channels.length));
+  }
+  return out;
 }
 
 export { TARGET_RATE };

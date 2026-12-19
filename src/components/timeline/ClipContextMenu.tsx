@@ -71,7 +71,7 @@ export function ClipContextMenu({ item, transitions, x, y, playhead, commands, t
   const referenceItems = contextReferenceItems(item.id, selectedIds, timeline.items);
   const batchN = batchIds.length;
   // Multicam: need ≥2 selected video/audio with media
-  const multicamIds = (batchN > 1 ? batchIds : selectedIds.length > 1 ? selectedIds : [])
+  const multicamIds = (batchN > 1 ? batchIds : [])
     .map((id) => timeline.items.find((x) => x.id === id))
     .filter((x): x is TimelineItem => !!x && canMulticamItem(x))
     .map((x) => x.id);
@@ -100,10 +100,16 @@ export function ClipContextMenu({ item, transitions, x, y, playhead, commands, t
     if (next !== timeline) commands.applyState(next);
   };
 
-  const runMulticam = async () => {
+  // A result belongs to the exact open menu, selection and timeline snapshot.
+  const requestVersion = useRef(0);
+  const selectionKey = JSON.stringify(selectedIds);
+  useLayoutEffect(() => () => { requestVersion.current++; }, [timeline, item.id, selectionKey]);
+
+  const runMulticam = async (waveformOnly = false) => {
+    const version = requestVersion.current;
     if (!multicamReady || syncBusy) return;
     setSyncBusy(true);
-    setSyncMsg(t('正在读取时间码、采集时钟或音频…'));
+    setSyncMsg(waveformOnly ? t('正在匹配音频波形…') : t('正在读取时间码、采集时钟或音频…'));
     try {
       // Prefer right-clicked item as reference when it's in the set
       const refId = multicamIds.includes(item.id) ? item.id : undefined;
@@ -111,7 +117,12 @@ export function ClipContextMenu({ item, transitions, x, y, playhead, commands, t
         state: timeline,
         itemIds: multicamIds,
         referenceItemId: refId,
+        waveformOnly,
       });
+      if (version !== requestVersion.current) {
+        setSyncMsg(t('时间线已变化，请重新同步'));
+        return;
+      }
       if (result.changed && result.nextState) commands.applyState(result.nextState);
       const methods = [...new Set(result.offsets.map((offset) => offset.method))].join(' / ');
       setSyncMsg(result.groupId
@@ -214,6 +225,10 @@ export function ClipContextMenu({ item, transitions, x, y, playhead, commands, t
         disabled={!multicamReady || syncBusy}
         onClick={() => { void runMulticam(); }}
       />
+      {multicamReady && (
+        <Item label={t('仅按音频波形同步')} icon="users" disabled={syncBusy}
+          onClick={() => { void runMulticam(true); }} />
+      )}
       {syncMsg && (
         <div style={{ padding: '4px 9px 6px', fontSize: 11, color: theme.textMuted, lineHeight: 1.35 }}>
           {syncMsg}
