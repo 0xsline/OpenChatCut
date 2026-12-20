@@ -1,0 +1,12 @@
+[submodule "vendor/style-packs/motion-pack"]
+	path = vendor/style-packs/motion-pack
+	url = https://github.com/ANVEAI/motion-pack.git
+[submodule "vendor/style-packs/open-video-harness"]
+	path = vendor/style-packs/open-video-harness
+	url = https://github.com/ZLHad/OpenVideoHarness.git
+[submodule "vendor/style-packs/animation-styles"]
+	path = vendor/style-packs/animation-styles
+	url = https://github.com/deenukhan/animation-styles.git
+[submodule "vendor/style-packs/art-motion"]
+	path = vendor/style-packs/art-motion
+	url = https://github.com/Hostlife22/art-motion.git
