@@ -23,12 +23,14 @@ export function TeamReview({ busy, projectId, capture, model }: Props) {
     title: t('多 Agent 协作方案'),
     button: t('协作方案'),
     close: t('关闭'),
-    notice: t('助手只读取时间、文字和参数，不读取原始音视频。每个分工单独调用当前模型，最多同时运行两个。只应用勾选的修改。'),
+    notice: t('按需分析原片画面或原声片段。每个分工单独调用当前模型，最多两路并行。只应用勾选的修改。'),
     brief: t('剪辑要求'),
     selected: t('仅选中的片段'),
     clips: t('分析范围（片段）'),
     copy: t('文案校对'),
     layout: t('画面参数'),
+    vision: t('原片画面'),
+    listen: t('原始声音'),
     sound: t('混音'),
     pace: t('节奏与裁剪'),
     running: t('分析中'),
@@ -106,6 +108,7 @@ export function TeamReview({ busy, projectId, capture, model }: Props) {
     setRunning(true);
     try {
       await runTeam({
+        readMedia: snapshot.readMedia,
         clips: snapshot.clips, roles: [role], brief, signal: controller.signal, ask,
         onChange(review) {
           if (batch.current !== controller) return;

@@ -16,6 +16,7 @@ import {
 import {
   MODEL_CAPABILITY_OVERRIDES_KEY,
   copilotProviderForModel,
+  findModelCapabilityOverride,
   parseModelCapabilityOverrides,
   resolveCopilotModelCapabilities,
   resolveModelCapabilities,
@@ -107,6 +108,13 @@ function commitChoices(
     setLlmConfig(runtimeApi.provider, runtimeApi.model, runtimeApi.openAiApiMode);
   }
   commit(choices, activeId, loaded);
+}
+
+export function apiReviewAudioEnabled(choice: AgentModelChoice) {
+  const { provider, model, backend, openAiApiMode } = choice;
+  if (backend !== 'api' || !(provider === 'gemini' || (provider === 'openai' && openAiApiMode === 'chat'))) return false;
+  const policy = findModelCapabilityOverride(capabilityOverrides, { backend, provider, modelId: model });
+  return policy?.allowAudioInput === true && policy.supportsTools !== false;
 }
 
 function safeOverrides(raw: unknown): readonly ModelCapabilityOverride[] {

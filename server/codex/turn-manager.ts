@@ -32,6 +32,7 @@ interface PendingToolCall {
 
 interface TurnSession {
   readonly requestId: string;
+  readonly sourceReview: boolean;
   readonly client: CodexAppServerClient;
   namespaces: ReadonlyMap<string, string | null>;
   readonly emit: StreamSink;
@@ -182,7 +183,8 @@ function threadStartParams(request: CodexTurnRequest, registration: ToolRegistra
     approvalPolicy: 'never',
     sandbox: 'read-only',
     ephemeral: true,
-    baseInstructions: baseInstructions(request, registration.nativeSearch),
+    baseInstructions: request.reviewInput ? request.system : baseInstructions(request, registration.nativeSearch),
+    ...(request.reviewInput ? { environments: [], allowProviderModelFallback: false } : {}),
     dynamicTools: registration.dynamicTools,
     config: {
       features: {
@@ -190,7 +192,7 @@ function threadStartParams(request: CodexTurnRequest, registration: ToolRegistra
         code_mode_host: true,
         ...(registration.nativeSearch ? { code_mode_tool_search: true } : {}),
       },
-      tools: { view_image: false },
+      ...(request.reviewInput ? {} : { tools: { view_image: false } }),
       web_search: 'disabled',
     },
   };
@@ -199,7 +201,12 @@ function threadStartParams(request: CodexTurnRequest, registration: ToolRegistra
 function turnStartParams(threadId: string, request: CodexTurnRequest): Record<string, unknown> {
   return {
     threadId,
-    input: [{ type: 'text', text: request.prompt, text_elements: [] }],
+    input: [
+      ...(request.reviewInput?.data.map(data => request.reviewInput?.kind === 'listen'
+        ? { type: 'audio', url: 'data:audio/wav;base64,' + data }
+        : { type: 'image', url: 'data:image/jpeg;base64,' + data, detail: 'high' }) ?? []),
+      { type: 'text', text: request.prompt, text_elements: [] },
+    ],
     approvalPolicy: 'never',
     ...(request.reasoningEffort?.trim() ? { effort: request.reasoningEffort.trim() } : {}),
   };
@@ -210,6 +217,7 @@ function createSession(request: CodexTurnRequest, client: CodexAppServerClient, 
   let session: TurnSession;
   session = {
     requestId: request.requestId,
+    sourceReview: !!request.reviewInput,
     client,
     namespaces: new Map(),
     emit,
@@ -325,7 +333,10 @@ export class CodexTurnManager {
     ));
     session.threadId = identifier(object(threadResponse?.thread)?.id);
     if (!session.threadId) throw new Error('Codex did not return a thread id.');
-    if (threadResponse?.model !== request.model) session.allowMedia = false;
+    if (threadResponse?.model !== request.model) {
+      if (session.sourceReview && request.model) throw new Error('Review model mismatch');
+      session.allowMedia = false;
+    }
     const turnResponse = object(await session.client.request(
       'turn/start',
       turnStartParams(session.threadId, request),
@@ -343,6 +354,10 @@ export class CodexTurnManager {
     if (turnId && !session.turnId) session.turnId = turnId;
     if (turnId && session.turnId !== turnId) return;
     if (notification.method === 'model/rerouted') {
+      if (session.sourceReview) {
+        session.finish({ type: 'error', message: 'Review model changed.' });
+        return;
+      }
       session.allowMedia = false;
       session.mediaAbort.abort();
     }

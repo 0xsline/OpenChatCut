@@ -1,9 +1,11 @@
 // EN dictionary (field fragmentation, key = Chinese original text). Data files are exempt from the upper limit of row count.
 // Override: components/chat/*. The chat message content ontology (LLM generated text) is not entered into the dictionary, but can only be translated into Chrome.
 export default {
+  '原片画面': 'Source frames',
+  '原始声音': 'Source audio',
   '多 Agent 协作方案': 'Multi-agent edit plan',
   '协作方案': 'Team plan',
-  '助手只读取时间、文字和参数，不读取原始音视频。每个分工单独调用当前模型，最多同时运行两个。只应用勾选的修改。': 'Each role calls your selected model separately, two at a time. Only timing, text and settings are shared, never raw video or audio. Only checked edits are applied.',
+  '按需分析原片画面或原声片段。每个分工单独调用当前模型，最多两路并行。只应用勾选的修改。': 'Source frames or audio excerpts are analyzed when needed. Each role calls your model separately, two at a time. Only checked edits are applied.',
   '剪辑要求': 'Editing brief',
   '仅选中的片段': 'Selected clips only',
   '分析范围（片段）': 'Clips in scope',

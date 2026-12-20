@@ -2,6 +2,7 @@ import { estimateTextTokens } from '../context-compaction';
 import { runCodexTurn } from './client';
 
 export interface CodexSummaryRequest {
+  readonly reviewInput?: import('../../../shared/codex-agent').CodexTurnRequest['reviewInput'];
   readonly system: string;
   readonly prompt: string;
   readonly projectId: string;
@@ -20,6 +21,7 @@ export async function runCodexSummary(request: CodexSummaryRequest): Promise<str
     prompt: request.prompt,
     projectId: request.projectId,
     tools: [],
+    ...(request.reviewInput ? { reviewInput: request.reviewInput } : {}),
     askOnly: true,
     ...(request.model?.trim() ? { model: request.model.trim() } : {}),
     reasoningEffort: request.reasoningEffort?.trim() || null,

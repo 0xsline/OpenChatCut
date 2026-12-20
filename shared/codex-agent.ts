@@ -51,6 +51,7 @@ export interface CodexAgentToolSpec {
 }
 
 export interface CodexTurnRequest {
+  readonly reviewInput?: { readonly kind: 'vision' | 'listen'; readonly data: readonly string[] };
   readonly requestId: string;
   readonly system: string;
   readonly prompt: string;

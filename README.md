@@ -360,7 +360,7 @@ Keep both the server data and the browser's local run records. Recovery and atte
 
 In Agent mode, try “Check the title for typos, review the font size and music volume, and let me approve each change.” The main agent decides when to delegate. It handles simple writing and single tasks directly. Advice appears in chat. For changes that need approval, the editor opens an unchecked list. Apply just the items you want and undo them together.
 
-Each specialist makes a separate request to the selected Codex or API model, with up to two running at once. Specialists read timing, text and relevant settings for up to 80 clips. They cannot judge the actual footage or sound from those fields. Pending checklists live in the current editor. Request another review if the project or selection changes.
+For a source review, try “Check the first ten seconds of the selected clip. What does the sign say and what do you hear?” The Agent can send sampled frames and original audio to separate read-only specialists on the selected model. Each specialist makes its own request, with two running at once. Audio requires a compatible model and runtime. Reviews cover up to 80 clips, with [tighter sampling limits for media](STUDIO-TOOLS.md#review-an-edit-plan). Pending checklists live in the current editor. Request another review if the project or selection changes.
 
 ### Optional decision models
 

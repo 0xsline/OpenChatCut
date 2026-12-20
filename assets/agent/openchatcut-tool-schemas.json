@@ -3,7 +3,7 @@
   "edit": [
     {
       "name": "review_timeline_team",
-      "description": "Delegate independent reviews of existing timeline metadata to parallel read-only specialists. copy=text, layout=font size/scale/opacity, sound=gain, pace=timing. proposal=true shows checkable changes, false returns advice. Never edits or inspects raw media.",
+      "description": "Delegate independent timeline reviews. vision=sample original video frames, listen=hear source audio. Only request media for content questions. Up to 3 clips per modality, 9 frames and 12 seconds of sound total, at source speed. copy=text, layout=font/scale/opacity, sound=gain settings only, pace=timing. proposal=true shows checkable suggestions. Cannot edit.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -23,9 +23,21 @@
                 "copy",
                 "layout",
                 "sound",
-                "pace"
+                "pace",
+                "vision",
+                "listen"
               ]
             }
+          },
+          "fromSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Optional start in timeline seconds (inclusive)."
+          },
+          "toSeconds": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Optional end in timeline seconds (exclusive)."
           },
           "onlySelected": {
             "type": "boolean"

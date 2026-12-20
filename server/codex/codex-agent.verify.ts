@@ -45,7 +45,8 @@ import { createInterface } from 'node:readline';
 const requiredFeatureArgs = ${JSON.stringify(CODEX_DISABLED_FEATURES.map((feature) => `features.${feature}=false`))};
 if (requiredFeatureArgs.some((arg) => !process.argv.includes(arg))) process.exit(71);
 if (!process.argv.includes('features.code_mode_host=true')) process.exit(71);
-if (!process.argv.includes('tools.view_image=false') || !process.argv.includes('web_search=disabled')) process.exit(71);
+const review = process.argv.find(arg => arg.startsWith('--review-'));
+if (process.argv.includes('tools.view_image=false') === Boolean(review) || !process.argv.includes('web_search=disabled')) process.exit(71);
 if (process.argv.includes('debug')) {
   if (process.argv.at(-1) !== 'models') process.exit(82);
   console.log(JSON.stringify({ models: [{ slug: 'gpt-5.4', supports_search_tool: true }] }));
@@ -129,6 +130,25 @@ lines.on('line', (line) => {
     }
     const inputModalities = media === '--media-images' ? ['text', 'image'] : ['text', 'image', 'audio'];
     send({ id: message.id, result: { data: [{ id: 'runtime-model', inputModalities }] } });
+    return;
+  }
+  if (review && message.method === 'thread/start') {
+    const p = message.params;
+    if (p.dynamicTools.length || p.environments.length || p.allowProviderModelFallback !== false ||
+      p.config.tools || p.baseInstructions !== 'Inspect the frame') process.exit(93);
+    activeThread = 'thread-review';
+    send({ id: message.id, result: { thread: { id: activeThread },
+      model: review === '--review-mismatch' ? 'other' : p.model } });
+    return;
+  }
+  if (review && message.method === 'turn/start') {
+    const items = message.params.input;
+    if (items.length !== 2 || items[0].type !== 'image' || items[0].url !== 'data:image/jpeg;base64,/9j/2Q==' ||
+      items[1].type !== 'text') process.exit(94);
+    activeTurn = 'turn-review';
+    send({ id: message.id, result: { turn: { id: activeTurn } } });
+    if (review === '--review-rerouted') send({ method: 'model/rerouted', params: { threadId: activeThread, turnId: activeTurn } });
+    send({ method: 'turn/completed', params: { threadId: activeThread, turn: { id: activeTurn, status: 'completed' } } });
     return;
   }
   if (media && message.method === 'thread/start') {
@@ -348,6 +368,19 @@ try {
     cacheReadTokens: 200,
     noCacheInputTokens: 121,
   });
+  for (const mode of ['--review-image', '--review-mismatch', '--review-rerouted']) {
+    const reader = new CodexAppServerClient(process.execPath, [scriptPath, mode], '0.179.0-alpha.5.1');
+    try {
+      const outcome: CodexTurnStreamEvent[] = [];
+      await manager.run(reader, {
+        ...request, tools: [], system: 'Inspect the frame', reviewInput: { kind: 'vision', data: ['/9j/2Q=='] },
+      }, event => outcome.push(event), new AbortController().signal);
+      assert.deepEqual(outcome.map(e => e.type), [mode === '--review-image' ? 'done' : 'error'], mode);
+      if (mode === '--review-rerouted') assert.match(JSON.stringify(outcome), /model changed/);
+    } finally {
+      reader.stop();
+    }
+  }
   const catalog = { data: [{ id: 'runtime-model', inputModalities: ['text', 'image', 'audio'] }] };
   assert.equal(mapCodexModels(catalog)[0]?.supportsImages, true);
   assert.equal(mapCodexModels({ data: [{ id: 'only-text', inputModalities: ['text'] }] })[0]?.supportsImages, false);
@@ -405,6 +438,22 @@ try {
   if (previousAccessToken === undefined) delete process.env.CODEX_ACCESS_TOKEN;
   else process.env.CODEX_ACCESS_TOKEN = previousAccessToken;
   await rm(directory, { recursive: true, force: true });
+}
+
+{
+  const base = { requestId: 'review', system: 'Read this', prompt: 'Check', projectId: 'test', tools: [], askOnly: true };
+  const bytes = Buffer.alloc(46);
+  bytes.write('RIFF'); bytes.writeUInt32LE(38, 4); bytes.write('WAVEfmt ', 8);
+  bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(1, 20); bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(16000, 24); bytes.writeUInt32LE(32000, 28); bytes.writeUInt16LE(2, 32);
+  bytes.writeUInt16LE(16, 34); bytes.write('data', 36); bytes.writeUInt32LE(2, 40);
+  const reviewInput = { kind: 'listen', data: [bytes.toString('base64')] };
+  assert.deepEqual(parseCodexTurnRequest({ ...base, reviewInput }).reviewInput, reviewInput);
+  assert.throws(() => parseCodexTurnRequest({ ...base, askOnly: false, reviewInput }));
+  for (const data of [[], Array(4).fill(reviewInput.data[0]), ['https://example.org'], ['AA==']]) {
+    assert.throws(() => parseCodexTurnRequest({ ...base, reviewInput: { kind: 'listen', data } }));
+  }
+  assert.throws(() => parseCodexTurnRequest({ ...base, reviewInput: { ...reviewInput, kind: 'vision' } }));
 }
 
 console.log('codex agent verification passed');

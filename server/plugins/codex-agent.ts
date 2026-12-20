@@ -23,6 +23,7 @@ import {
   MINIMUM_CODEX_VERSION,
   type CodexInstallation,
 } from '../codex/installation.ts';
+import { reviewInput, reviewClient } from '../codex/review-input.ts';
 import { codexTurnManager } from '../codex/turn-manager.ts';
 
 const JSON_BODY_LIMIT = 4 * 1024 * 1024;
@@ -321,6 +322,10 @@ export function parseCodexTurnRequest(body: Record<string, unknown>): CodexTurnR
   if (!Array.isArray(body.tools) || body.tools.length > 512 || !body.tools.every(validTool)) {
     throw new HttpError(400, 'tools are invalid');
   }
+  const media = reviewInput(body.reviewInput);
+  if (body.reviewInput !== undefined && (!media || body.askOnly !== true || body.tools.length)) {
+    throw new HttpError(400, 'Invalid review attachments');
+  }
   const names = body.tools.map((tool) => tool.name);
   if (new Set(names).size !== names.length) throw new HttpError(400, 'tool names must be unique');
   if (body.askOnly !== undefined && typeof body.askOnly !== 'boolean') {
@@ -346,6 +351,7 @@ export function parseCodexTurnRequest(body: Record<string, unknown>): CodexTurnR
     ...(resolvedEffort ? { reasoningEffort: resolvedEffort } : {}),
     askOnly: body.askOnly === true,
     tools: body.tools,
+    ...(media ? { reviewInput: media } : {}),
   };
 }
 
@@ -387,7 +393,12 @@ async function streamTurn(req: IncomingMessage, res: ServerResponse, body: Recor
   res.once('close', disconnect);
   if (req.aborted || res.destroyed) disconnect();
   try {
-    await codexTurnManager.run(client, request, emit, controller.signal);
+    const selected = await reviewClient(client, request, controller.signal);
+    try {
+      await codexTurnManager.run(selected, request, emit, controller.signal);
+    } finally {
+      if (selected !== client) selected.stop();
+    }
   } catch {
     emit({ type: 'error', message: 'Codex could not run this turn.' });
   } finally {

@@ -1,3 +1,4 @@
+import { sampleTimes, sourceBounds, type Reader } from './evidence';
 import { connectTeamPanel, reviewTimelineTeam, type TeamPlan } from './automatic';
 import assert from 'node:assert/strict';
 import { runTeam, type Ask, type Clip, type Role, type Review } from './review';
@@ -142,4 +143,79 @@ assert.throws(() => parseReview(output([title]), timing, 'pace'));
   assert.equal((await late).ok, false);
   assert.equal(plans.length, 1);
   assert.equal(edits, 0);
+}
+
+{
+  const projectId = 'review-source-test';
+  const rows: Clip[] = [
+    { id: 'c1', kind: 'video', start: 0, duration: 10, fields: { gainDb: -3, scale: 2 } },
+    { id: 'c2', kind: 'video', start: 10, duration: 4, fields: {} },
+    { id: 'c3', kind: 'audio', start: 3, duration: 3, sourceAudio: false, fields: {} },
+  ];
+  const args = { brief: 'Check sound and picture', roles: ['vision', 'listen'], onlySelected: true, proposal: false, fromSeconds: 2, toSeconds: 10 };
+  const calls: string[] = [];
+  const reads: string[] = [];
+  let empty = false;
+  let stale = false;
+  let malicious = false;
+  const panel = {
+    capture: (selected: boolean) => ({
+      clips: selected ? rows : [],
+      current: () => !stale,
+      apply: () => { throw new Error('read-only'); },
+      readMedia: (async (role, ids, signal, range) => {
+        reads.push(role);
+        assert.deepEqual(ids, ['c1']);
+        assert.deepEqual(range, { from: 2, to: 10 });
+        signal.throwIfAborted();
+        return { samples: empty ? [] : [{ id: 'c1', at: 2, data: role + '-private-bytes' }], missing: [] };
+      }) satisfies Reader,
+    }),
+    model: (): Ask => async ({ role, prompt, media }) => {
+      calls.push(role);
+      assert.deepEqual(JSON.parse(prompt).clips[0].fields, {});
+      assert.equal(JSON.parse(prompt).samples[0].at, 2);
+      assert(!prompt.includes('private-bytes'));
+      assert.equal(media?.samples[0]?.data, role + '-private-bytes');
+      return JSON.stringify({ summary: 'Reviewed', edits: malicious ? [{ id: 'c1', field: 'scale', value: 3 }] : [] });
+    },
+    present: () => { throw new Error('no checklist'); },
+  };
+  const closeMedia = connectTeamPanel(projectId, panel);
+  const invoke = (extra = {}) => reviewTimelineTeam({ projectId, args: { ...args, ...extra } });
+  try {
+    assert.equal((await invoke({ fromSeconds: 10 })).ok, false);
+    assert.equal((await invoke({ fromSeconds: -1 })).ok, false);
+    assert.equal((await invoke({ fromSeconds: 20, toSeconds: 24 })).ok, false);
+    assert.equal(reads.length, 0);
+    const report = await invoke();
+    assert.equal(report.ok, true);
+    assert.deepEqual(calls.sort(), ['listen', 'vision']);
+    assert.deepEqual(reads.sort(), calls);
+    assert(!JSON.stringify(report).includes('private-bytes'));
+    assert.equal(("findings" in report ? report.findings : undefined)?.filter(entry => entry.state === 'done').length, 2);
+    assert.equal(("findings" in report ? report.findings : undefined)?.[0].coverage?.samples[0]?.at, 2);
+    malicious = true;
+    assert.equal((await invoke()).ok, false);
+    empty = true;
+    calls.length = 0;
+    assert.equal((await invoke()).ok, false);
+    assert.equal(calls.length, 0);
+    empty = false;
+    malicious = false;
+    const flight = invoke();
+    stale = true;
+    assert.equal((await flight).ok, false);
+  } finally { closeMedia(); }
+
+  const placed = { start: 3, duration: 4 };
+  const mapTime = (seconds: number) => 20 + seconds * 2;
+  assert.deepEqual(sourceBounds(placed, { from: 4, to: 12 }, mapTime), { start: 22, end: 28 });
+  assert.equal(sourceBounds(placed, { from: 1, to: 3 }, mapTime), undefined);
+  assert.equal(sourceBounds(placed, { from: 7, to: 8 }, mapTime), undefined);
+  const times = sampleTimes(2, 9, 9);
+  assert.equal(times.length, 9);
+  assert.equal(times[0], 2);
+  assert(times[8]! < 9 && times[8]! > 9 - 1 / 60);
+  assert.deepEqual(sampleTimes(0, 0, 9), []);
 }
