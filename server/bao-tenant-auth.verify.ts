@@ -23,9 +23,11 @@ try {
   assert.equal((await authenticateBaoTenant(req('down'))).status, 503, 'upstream outage is reported separately from invalid credentials');
   process.env.BAO_EDIT_PROXY_SECRET = 'verify-secret';
   const timestamp = String(Date.now());
-  const signature = createHmac('sha256', process.env.BAO_EDIT_PROXY_SECRET).update(`GET\n/api/auth/me\n303\n${timestamp}`).digest('hex');
-  const proxyReq = { method: 'GET', url: '/api/auth/me', headers: { authorization: 'Bearer down', 'x-bao-edit-user': '303', 'x-bao-edit-timestamp': timestamp, 'x-bao-edit-signature': signature }, socket: { remoteAddress: '203.0.113.1' } } as never;
-  assert.equal((await authenticateBaoTenant(proxyReq)).tenant?.user_id, 303, 'signed Worker identity bypasses D1-backed profile lookup');
+  const signature = createHmac('sha256', process.env.BAO_EDIT_PROXY_SECRET).update(`GET\n/api/auth/me\n303\nbao.trangia012@gmail.com\n${timestamp}`).digest('hex');
+  const proxyReq = { method: 'GET', url: '/api/auth/me', headers: { authorization: 'Bearer down', 'x-bao-edit-user': '303', 'x-bao-edit-email': 'bao.trangia012@gmail.com', 'x-bao-edit-timestamp': timestamp, 'x-bao-edit-signature': signature }, socket: { remoteAddress: '203.0.113.1' } } as never;
+  const signedTenant = (await authenticateBaoTenant(proxyReq)).tenant;
+  assert.equal(signedTenant?.user_id, 303, 'signed Worker identity bypasses D1-backed profile lookup');
+  assert.equal(signedTenant?.is_admin, true, 'signed owner identity retains admin access');
   const forgedReq = { ...proxyReq, headers: { ...proxyReq.headers, 'x-bao-edit-signature': '0'.repeat(64) } } as never;
   assert.equal((await authenticateBaoTenant(forgedReq)).status, 503, 'forged identity headers are rejected');
   console.log('bao tenant auth verify passed');
