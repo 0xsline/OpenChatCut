@@ -560,9 +560,14 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
             return null;
           };
           const msrCatalog = models.find((item) => String(item.model_type ?? item.id) === 'ltx2_25_22B_msr')
-            ?? { model_type: 'ltx2_25_22B_msr', name: 'LTX-2.5 MSR' };
-          const schemas: Array<{ item: Record<string, unknown>; modelType: string; schema: Record<string, any> } | null> = [await schemaFor(msrCatalog)];
-          const frameCatalog = models.filter((item) => String(item.model_type ?? item.id) !== 'ltx2_25_22B_msr');
+            ?? { model_type: 'ltx2_25_22B_msr', name: 'LTX-2.5 MSR Ref Distilled 22B' };
+          const h3Catalog = models.find((item) => String(item.model_type ?? item.id) === 'minimax_h3_fl2va')
+            ?? { model_type: 'minimax_h3_fl2va', name: 'MiniMax H3 FL2VA 33B' };
+          const schemas: Array<{ item: Record<string, unknown>; modelType: string; schema: Record<string, any> } | null> = [
+            await schemaFor(msrCatalog),
+            await schemaFor(h3Catalog),
+          ];
+          const frameCatalog = models.filter((item) => !['ltx2_25_22B_msr', 'minimax_h3_fl2va'].includes(String(item.model_type ?? item.id)));
           for (let offset = 0; offset < frameCatalog.length; offset += 4) {
             const batch = await Promise.all(frameCatalog.slice(offset, offset + 4).map(schemaFor));
             schemas.push(...batch);
