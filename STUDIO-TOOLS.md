@@ -25,7 +25,9 @@ Try “Correct the title typo, use a 40 px font, set the music to −12 dB and s
 | Source picture | Sampled video frames, read-only |
 | Source sound | Original sound from audible video or audio clips, read-only |
 
-Each assigned role makes a separate request to the selected model. Two can run at once. Each sees the brief, clip aliases, timing and its own fields. Only the source reviewers receive media. They inspect local uploads in the requested timeline range after accounting for trims and speed. They skip unsupported mappings such as reordered speech and multicam groups. Clip names and paths stay local.
+When the same clips need both picture and sound analysis, the default is a single multimodal review where supported. A request for independent reviewers keeps the two inputs separate. Other assignments use a maximum of two concurrent requests. Each receives the brief, clip aliases, timing and its own fields. Only the source reviewers receive media. They inspect local uploads in the requested timeline range after accounting for trims and speed. They skip unsupported mappings such as reordered speech and multicam groups. Clip names and paths stay local.
+
+A numbered grid preserves the mapping to each original frame timestamp. Identical images at the same timestamp can share a tile. The editor keeps one source review scope in memory for up to 90 seconds. The same question, model, scope and review mode can reuse complete findings. A new question can reuse samples. Changes to the project, selection in selected-only mode, time range or model invalidate reuse. Incomplete reviews and proposed edits never count as reusable answers.
 
 For each source role, the budget is shared across the first three eligible clips. Picture uses up to nine JPEG frames (640 px longest edge). Sound uses up to twelve seconds in total, starting at the beginning of each requested source interval (16 kHz mono WAV at source speed). Specify a shorter time range to inspect a particular moment. These are samples of the original clips, before overlays, effects and final mixing. Unreadable clips and unsupported inputs are reported as gaps. Audio needs an audio-capable Codex runtime and model, or a compatible configured API. On macOS the audio check can use the newer Codex bundled with ChatGPT when the default CLI lacks support and no CLI path was pinned. Separate calls consume extra tokens.
 
@@ -57,7 +59,7 @@ A plan covers up to 80 clips. Each role can propose up to 12 changes. Cancel or 
 
 在 Agent 模式直接描述需求。主 Agent 自行判断是否分工，最多两路并行。只分析时在聊天里回复。需要逐项确认修改时，勾选要执行的建议，未选项保持原样，一次撤销可恢复。节奏分析仅在明确要求时提出片尾裁剪，不移动后续片段。
 
-可以说「只看时间线第 3 到第 5 秒，分别核对店招颜色和开场说的话」。画面与原声分工只读，按裁切和变速换算到上传的原片，每路最多取范围内前 3 个符合条件的片段，合计最多 9 帧画面、12 秒原速音频。所选模型分别收到对应样本，额外请求会增加 token 消耗。样本不包含后期叠加或最终混音。听原声需模型和运行环境支持音频输入。无法读取的片段会标为缺失。
+可以说「只看时间线第 3 到第 5 秒，分别核对店招颜色和开场说的话」。画面与原声分工只读，按裁切和变速换算到上传的原片，每路最多取范围内前 3 个符合条件的片段，合计最多 9 帧画面、12 秒原速音频。同一批片段优先一次分析音画，明确要求独立复核时拆成两路。同一编辑器内最多保留 90 秒的取样与完整分析结果。换问题复用取样，原问题可直接复用结果。模型、时间范围、限定选区或工程变化后重新分析。样本不包含后期叠加或最终混音。听原声需模型和运行环境支持音频输入。无法读取的片段会标为缺失。
 
 工程卡片下载含素材的 .ccproj，换电脑后用「导入工程」恢复。素材区的导入菜单提供「手机传素材」和「NAS、SMB 与云盘」。请先在操作系统挂载网络共享或同步云盘。多选机位后右键「仅按音频波形同步」，配乐右键「配乐适配至画面结尾」。在运动跟踪里选择「四角平面跟踪与屏幕替换」，按左上、右上、右下、左下标记后预览并应用。
 

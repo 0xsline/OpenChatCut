@@ -205,6 +205,7 @@ function turnStartParams(threadId: string, request: CodexTurnRequest): Record<st
       ...(request.reviewInput?.data.map(data => request.reviewInput?.kind === 'listen'
         ? { type: 'audio', url: 'data:audio/wav;base64,' + data }
         : { type: 'image', url: 'data:image/jpeg;base64,' + data, detail: 'high' }) ?? []),
+      ...(request.reviewInput?.audio?.map(data => ({ type: 'audio', url: 'data:audio/wav;base64,' + data })) ?? []),
       { type: 'text', text: request.prompt, text_elements: [] },
     ],
     approvalPolicy: 'never',

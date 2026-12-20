@@ -39,6 +39,10 @@
             "exclusiveMinimum": 0,
             "description": "Optional end in timeline seconds (exclusive)."
           },
+          "parallel": {
+            "type": "boolean",
+            "description": "Set true only for an explicit request for independent reviewers. Default shares one multimodal pass over the same sources."
+          },
           "onlySelected": {
             "type": "boolean"
           },

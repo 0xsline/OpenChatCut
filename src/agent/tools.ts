@@ -90,6 +90,7 @@ export const TOOL_SCHEMAS: AgentToolSchema[] = [
         roles: { type: 'array', minItems: 2, maxItems: 4, items: { type: 'string', enum: ['copy', 'layout', 'sound', 'pace', 'vision', 'listen'] } },
         fromSeconds: { type: 'number', minimum: 0, description: 'Optional start in timeline seconds (inclusive).' },
         toSeconds: { type: 'number', exclusiveMinimum: 0, description: 'Optional end in timeline seconds (exclusive).' },
+        parallel: { type: 'boolean', description: 'Set true only for an explicit request for independent reviewers. Default shares one multimodal pass over the same sources.' },
         onlySelected: { type: 'boolean' }, proposal: { type: 'boolean' },
       },
       required: ['brief', 'roles', 'onlySelected', 'proposal'],

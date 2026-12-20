@@ -8,7 +8,7 @@ type ReviewInput = NonNullable<CodexTurnRequest['reviewInput']>;
 // Only a tool-free review may carry inline bytes. Never turn model strings into URLs or paths.
 export function reviewInput(value: unknown): ReviewInput | undefined {
   if (!value || typeof value !== 'object') return;
-  const { kind, data } = value as Partial<ReviewInput>;
+  const { kind, data, audio: extra } = value as Partial<ReviewInput>;
   if (kind !== 'vision' && kind !== 'listen') return;
   const audio = kind === 'listen';
   if (!Array.isArray(data) || !data.length || data.length > (audio ? 3 : 9)) return;
@@ -28,22 +28,30 @@ export function reviewInput(value: unknown): ReviewInput | undefined {
     } else if (bytes.length < 4 || bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255) return;
   }
   if (seconds > 12.00001) return;
+  if (extra !== undefined) {
+    if (audio || !reviewInput({ kind: 'listen', data: extra })) return;
+    return { kind, data, audio: extra };
+  }
   return { kind, data };
 }
 
 // Some Macs have an older standalone CLI and a newer ChatGPT-bundled CLI.
 // Keep the same isolated Codex home, requested model, and explicit CLI pin.
+export class UnsupportedReviewAudio extends Error {}
+
 export async function reviewClient(client: CodexAppServerClient, request: CodexTurnRequest, signal: AbortSignal) {
-  if (request.reviewInput?.kind !== 'listen' || await canReadMedia(client, request.model, signal)) return client;
+  const media = request.reviewInput;
+  if (!media || (media.kind !== 'listen' && !media.audio)) return client;
+  if (await canReadMedia(client, request.model, signal, !!media.audio)) return client;
   const bundled = '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex';
   if (process.platform === 'darwin' && !process.env.OPENCHATCUT_CODEX_PATH?.trim() && client.executablePath !== bundled) {
     signal.throwIfAborted();
     const version = await readVersion(bundled);
     if (version) {
       const alternate = new CodexAppServerClient(bundled, [], version);
-      if (await canReadMedia(alternate, request.model, signal)) return alternate;
+      if (await canReadMedia(alternate, request.model, signal, !!media.audio)) return alternate;
       alternate.stop();
     }
   }
-  throw new Error('No audio input support for the selected Codex model');
+  throw new UnsupportedReviewAudio('No audio input support for the selected Codex model');
 }

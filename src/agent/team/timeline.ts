@@ -60,7 +60,7 @@ export function captureTeamTimeline(editor: Pick<DraftEngine, 'getDoc' | 'comman
       const bounds = sourceBounds(clips[Number(id.slice(1)) - 1], range,
         seconds => Math.min(limit, sourceFrameAt(item, seconds * state.fps)) / state.fps);
       if (!bounds) return;
-      return { ...bounds, open: async () => ({ source: url.href }) };
+      return { ...bounds, key: url.href, open: async () => ({ source: url.href }) };
     }, current),
     label: id => id + " · " + targets[Number(id.slice(1)) - 1].name,
     apply(reviews, chosen) {

@@ -1,11 +1,12 @@
 // Browser only. Keep source handles and bytes out of the tool result and plan.
 export type SourceRole = 'vision' | 'listen';
-export type Sample = { id: string; at: number; seconds?: number; rmsDb?: number; peakDb?: number; data: string };
-export type Evidence = { samples: Sample[]; missing: string[] };
+export type Sample = { id: string; also?: string[]; at: number; seconds?: number; rmsDb?: number; peakDb?: number; data: string };
+export type Evidence = { samples: Sample[]; missing: string[]; grid?: { slots: number[]; jpeg: string } };
 export type Coverage = { samples: Omit<Sample, 'data'>[]; missing: string[] };
 export type Interval = { from: number; to: number };
 export type Reader = (role: SourceRole, ids: string[], signal: AbortSignal, range?: Interval) => Promise<Evidence>;
 export interface Source {
+  key?: string;
   start: number;
   end: number;
   open: () => Promise<{ source: Blob | string; release?: () => Promise<void> }>;
@@ -124,30 +125,58 @@ export function sourceReader(resolve: (id: string, range?: Interval) => Source |
     };
     const samples: Sample[] = [];
     const scope = ids.slice(0, 3);
+    const decoded = new Map<string, Sample[]>();
     for (const id of scope) {
       check();
       const source = resolve(id, range);
-      if (!source || !Number.isFinite(source.start) || source.start < 0 || !Number.isFinite(source.end) || !(source.end > source.start)) continue;
+      if (
+        !source ||
+        !Number.isFinite(source.start) ||
+        source.start < 0 ||
+        !Number.isFinite(source.end) ||
+        !(source.end > source.start)
+      )
+        continue;
+      // Repeated placements of the very same source interval share one decode and attachment.
+      const key = source.key && JSON.stringify([source.key, source.start, source.end]);
+      const existing = key && decoded.get(key);
+      if (existing) {
+        for (const sample of existing) (sample.also ??= []).push(id);
+        continue;
+      }
+      const offset = samples.length;
       try {
         const lease = await source.open();
         try {
           check();
-          const input = new Input({ formats: ALL_FORMATS, source: typeof lease.source === 'string'
-            ? new UrlSource(lease.source) : new BlobSource(lease.source) });
+          const input = new Input({
+            formats: ALL_FORMATS,
+            source: typeof lease.source === 'string' ? new UrlSource(lease.source) : new BlobSource(lease.source),
+          });
           const stop = () => input.dispose();
           signal.addEventListener('abort', stop, { once: true });
           try {
-            samples.push(...await (role === 'vision'
-              ? frames(input, id, source.start, source.end, Math.floor(9 / scope.length), signal)
-              : sound(input, id, source.start, Math.min(source.end, source.start + 12 / scope.length), signal)));
+            samples.push(
+              ...(await (role === 'vision'
+                ? frames(input, id, source.start, source.end, Math.floor(9 / scope.length), signal)
+                : sound(input, id, source.start, Math.min(source.end, source.start + 12 / scope.length), signal))),
+            );
           } finally {
             signal.removeEventListener('abort', stop);
             input.dispose();
           }
-        } finally { await lease.release?.(); }
-      } catch { check(); } // Unavailable media is never evidence of silence or a blank picture.
+        } finally {
+          await lease.release?.();
+          if (key && samples.length > offset) decoded.set(key, samples.slice(offset));
+        }
+      } catch {
+        check();
+      } // Unavailable media is never evidence of silence or a blank picture.
     }
     check();
-    return { samples, missing: ids.filter(id => !samples.some(sample => sample.id === id)) };
+    return {
+      samples,
+      missing: ids.filter(id => !samples.some(sample => sample.id === id || sample.also?.includes(id))),
+    };
   };
 }

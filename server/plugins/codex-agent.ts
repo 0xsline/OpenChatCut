@@ -23,7 +23,7 @@ import {
   MINIMUM_CODEX_VERSION,
   type CodexInstallation,
 } from '../codex/installation.ts';
-import { reviewInput, reviewClient } from '../codex/review-input.ts';
+import { reviewInput, reviewClient, UnsupportedReviewAudio } from '../codex/review-input.ts';
 import { codexTurnManager } from '../codex/turn-manager.ts';
 
 const JSON_BODY_LIMIT = 4 * 1024 * 1024;
@@ -399,8 +399,9 @@ async function streamTurn(req: IncomingMessage, res: ServerResponse, body: Recor
     } finally {
       if (selected !== client) selected.stop();
     }
-  } catch {
-    emit({ type: 'error', message: 'Codex could not run this turn.' });
+  } catch (error) {
+    emit({ type: 'error', message: error instanceof UnsupportedReviewAudio
+      ? 'Audio input unavailable before submission' : 'Codex could not run this turn.' });
   } finally {
     finished = true;
     req.off('aborted', disconnect);

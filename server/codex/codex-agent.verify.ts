@@ -449,6 +449,12 @@ try {
   bytes.writeUInt16LE(16, 34); bytes.write('data', 36); bytes.writeUInt32LE(2, 40);
   const reviewInput = { kind: 'listen', data: [bytes.toString('base64')] };
   assert.deepEqual(parseCodexTurnRequest({ ...base, reviewInput }).reviewInput, reviewInput);
+  const joint = { kind: 'vision', data: ['/9j/2Q=='], audio: reviewInput.data };
+  assert.deepEqual(parseCodexTurnRequest({ ...base, reviewInput: joint }).reviewInput, joint);
+  for (const input of [
+    { ...reviewInput, audio: reviewInput.data }, { ...joint, audio: joint.data },
+    { ...joint, audio: [] }, { ...joint, audio: ['https://example.org'] },
+  ]) assert.throws(() => parseCodexTurnRequest({ ...base, reviewInput: input }));
   assert.throws(() => parseCodexTurnRequest({ ...base, askOnly: false, reviewInput }));
   for (const data of [[], Array(4).fill(reviewInput.data[0]), ['https://example.org'], ['AA==']]) {
     assert.throws(() => parseCodexTurnRequest({ ...base, reviewInput: { kind: 'listen', data } }));

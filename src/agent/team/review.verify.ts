@@ -1,7 +1,7 @@
 import { sampleTimes, sourceBounds, type Reader } from './evidence';
 import { connectTeamPanel, reviewTimelineTeam, type TeamPlan } from './automatic';
 import assert from 'node:assert/strict';
-import { runTeam, type Ask, type Clip, type Role, type Review } from './review';
+import { noSourceAudio, runTeam, type Ask, type Clip, type Role, type Review } from './review';
 
 const clips: Clip[] = [
   { id: 'c1', kind: 'text', start: 0, duration: 4, fields: { text: 'Helo', fontSize: 100 } },
@@ -218,4 +218,103 @@ assert.throws(() => parseReview(output([title]), timing, 'pace'));
   assert.equal(times[0], 2);
   assert(times[8]! < 9 && times[8]! > 9 - 1 / 60);
   assert.deepEqual(sampleTimes(0, 0, 9), []);
+}
+
+{
+  const { frameSlots } = await import('./frame-grid');
+  const pixels = [
+    { id: 'c1', at: 4, data: 'shared' },
+    { id: 'c2', at: 4, data: 'shared' },
+    { id: 'c2', at: 4, data: 'changed' },
+    { id: 'c2', at: 4.001, data: 'shared' },
+  ];
+  assert.deepEqual(frameSlots(pixels).slots, [1, 1, 2, 3]);
+
+  const projectId = 'team-cache-scope';
+  let revision = 0;
+  let reads = 0;
+  let calls = 0;
+  let state = 'normal';
+  let modelId = 'first';
+  const delivered: string[] = [];
+  const panel = {
+    capture() {
+      const version = revision;
+      const clips: Clip[] = [{ id: 'c1', kind: 'video', start: 0, duration: 10, fields: {} }];
+      const readMedia: Reader = async role => {
+        reads++;
+        return {
+          samples: [{ id: 'c1', at: 1, data: role === 'vision' ? 'picture-private' : 'audio-private' }],
+          missing: [],
+        };
+      };
+      return { clips, readMedia, current: () => revision === version, apply: () => false };
+    },
+    model() {
+      const ask: Ask = async ({ sound, role, prompt }) => {
+        calls++;
+        assert(!prompt.includes('private'));
+        delivered.push(sound ? 'both' : role);
+        if (state === 'network') throw new Error('network');
+        if (state === 'unsupported' && sound) throw new Error(noSourceAudio);
+        if (state === 'late') revision++;
+        if (state === 'malicious') return JSON.stringify({ vision: 'ok', listen: 'ok', edits: [{ field: 'gainDb' }] });
+        return JSON.stringify(sound ? { vision: 'scene', listen: 'voice' } : { summary: role, edits: [] });
+      };
+      ask.profile = { key: modelId, joint: true };
+      return ask;
+    },
+    present() {
+      throw new Error('analysis never presents edits');
+    },
+  };
+  const close = connectTeamPanel(projectId, panel);
+  const args = {
+    brief: 'Check what is shown and said',
+    roles: ['listen', 'vision'],
+    onlySelected: false,
+    proposal: false,
+  };
+  const run = (extra = {}) => reviewTimelineTeam({ projectId, args: { ...args, ...extra } });
+  try {
+    const first = await run();
+    assert(first.ok && 'execution' in first && first.execution === 'combined');
+    assert(!JSON.stringify(first).includes('private'));
+    assert.deepEqual([calls, reads], [1, 2]);
+    const hit = await run({ roles: ['vision', 'listen'] });
+    assert('execution' in hit && hit.execution === 'reused');
+    assert.deepEqual([calls, reads], [1, 2]);
+    assert((await run({ brief: 'A distinct question' })).ok);
+    assert.deepEqual([calls, reads], [2, 2]);
+    assert((await run({ parallel: true })).ok);
+    assert.deepEqual(delivered.slice(-2).sort(), ['listen', 'vision']);
+    assert.deepEqual([calls, reads], [4, 2]);
+    assert(!(await run({ parallel: 42 })).ok);
+    assert((await run({ fromSeconds: 1 })).ok);
+    assert.deepEqual([calls, reads], [5, 4]);
+    assert((await run({ fromSeconds: 1, onlySelected: true })).ok);
+    assert.deepEqual([calls, reads], [6, 6]);
+    modelId = 'other';
+    assert((await run({ fromSeconds: 1, onlySelected: true })).ok);
+    assert.deepEqual([calls, reads], [7, 8]);
+    revision++;
+    assert((await run({ fromSeconds: 1, onlySelected: true })).ok);
+    assert.deepEqual([calls, reads], [8, 10]);
+    state = 'network';
+    assert(!(await run()).ok);
+    assert.equal(calls, 9);
+    state = 'unsupported';
+    const fallback = await run();
+    assert('findings' in fallback && fallback.findings?.some(f => f.role === 'listen' && f.state === 'failed'));
+    assert.deepEqual(delivered.slice(-2), ['both', 'vision']);
+    state = 'malicious';
+    assert(!(await run()).ok);
+    state = 'late';
+    assert(!(await run()).ok);
+    state = 'normal';
+    assert((await run()).ok);
+    assert.equal(calls, 14);
+  } finally {
+    close();
+  }
 }
