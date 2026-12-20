@@ -539,12 +539,21 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
           const base = new URL(options.baoWan2gpBaseUrl || 'https://taovideoai-api.bao-trangia012.workers.dev');
           if (base.protocol !== 'https:' || base.hostname !== 'taovideoai-api.bao-trangia012.workers.dev') throw new Error('Invalid WanGP API host');
           const headers = { Authorization: `Bearer ${apiKey}`, Accept: 'application/json', 'User-Agent': 'OpenChatCut/0.2.17' };
-          const catalogResponse = await fetchWithProxy(`${base.origin}/v1/models`, { headers, signal: AbortSignal.timeout(30_000) });
-          if (!catalogResponse.ok) throw new Error(await providerError(catalogResponse));
-          const catalog = await catalogResponse.json() as { models?: Array<Record<string, unknown>> };
-          const models = (catalog.models ?? []).filter((item) =>
-            item.api_enabled !== false && (Array.isArray(item.outputs) ? item.outputs.includes('video') : item.modality === 'video' || item.output_type === 'video') &&
-            typeof (item.model_type ?? item.id) === 'string');
+          let models: Array<Record<string, unknown>>;
+          if (isAdmin) {
+            const catalogResponse = await fetchWithProxy(`${base.origin}/v1/models`, { headers, signal: AbortSignal.timeout(30_000) });
+            if (!catalogResponse.ok) throw new Error(await providerError(catalogResponse));
+            const catalog = await catalogResponse.json() as { models?: Array<Record<string, unknown>> };
+            models = (catalog.models ?? []).filter((item) =>
+              item.api_enabled !== false && (Array.isArray(item.outputs) ? item.outputs.includes('video') : item.modality === 'video' || item.output_type === 'video') &&
+              typeof (item.model_type ?? item.id) === 'string');
+          } else {
+            models = [
+              { model_type: 'ltx2_25_22B_distilled_nvfp4', name: 'LTX-2.5 Distilled NVFP4 22B' },
+              { model_type: 'ltx2_25_22B_msr', name: 'LTX-2.5 MSR Ref Distilled 22B' },
+              { model_type: 'minimax_h3_fl2va', name: 'MiniMax H3 FL2VA 33B' },
+            ];
+          }
           const schemaFor = async (item: Record<string, unknown>): Promise<{ item: Record<string, unknown>; modelType: string; schema: Record<string, any> } | null> => {
             const modelType = String(item.model_type ?? item.id);
             for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -658,7 +667,7 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
             if (response.ok) pricing = await response.json() as VideoPricing;
           } catch { /* The editor retains its published pricing snapshot. */ }
           const responseBody = { source: 'WanGP model schema', frameModels, ingredientModels, pricing };
-          schemaCache = { key: apiKey, expiresAt: Date.now() + 5 * 60_000, body: responseBody };
+          if (isAdmin) schemaCache = { key: apiKey, expiresAt: Date.now() + 5 * 60_000, body: responseBody };
           sendJson(res, 200, forTenant(responseBody));
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
