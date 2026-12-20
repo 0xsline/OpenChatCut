@@ -713,11 +713,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                 {VIDEO_STYLES.filter((item) => getVideoStyleGroup(item) === styleCategory).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
             </label>
-<<<<<<< HEAD
             {selectedStyle && <div data-testid="qa-style-preview" style={{ marginTop: 12, fontSize: 12, color: theme.textDim }}><img data-testid="qa-style-preview-image" src={STYLE_PREVIEW_BASE + selectedStyle.id + '.svg'} alt={selectedStyle.name + ' style preview'} style={{ display: 'block', width: '100%', maxWidth: 500, aspectRatio: '16 / 9', objectFit: 'cover', borderRadius: 8, border: '1px solid ' + theme.border, marginBottom: 8, background: theme.panelAlt }} /><strong style={{ color: theme.text }}>{selectedStyle.name}</strong>{' · '}{selectedStyle.look}</div>}
-=======
-            {selectedStyle && <div style={{ margin: '10px 0 0', fontSize: 12, color: theme.textDim }}><strong style={{ color: theme.text }}>{selectedStyle.name}</strong><p style={{ margin: '6px 0' }}>{selectedStyle.look}</p><VideoStyleSourceDetails style={selectedStyle} /></div>}
->>>>>>> 1e9fa343 (Bundle four upstream video style packs)
             {error && <p role="alert" style={{ color: theme.danger, fontSize: 12 }}>{error}</p>}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
               <button data-testid="qa-style-apply" onClick={() => saveStyle(visualStyleId)} disabled={!visualStyleId} style={{ minHeight: 40, padding: '8px 16px', border: 'none', borderRadius: 6, background: visualStyleId ? theme.accent : theme.border, color: visualStyleId ? theme.onAccent : theme.textDim, cursor: visualStyleId ? 'pointer' : 'not-allowed', fontSize: 13, fontWeight: 700 }}>{t('Dùng style này trong chat')}</button>
@@ -906,11 +902,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                     </select>
                   </label>
                 </div>
-<<<<<<< HEAD
                 {selectedStyle && <div className="qa-style-preview"><img data-testid="qa-style-preview-image" src={STYLE_PREVIEW_BASE + selectedStyle.id + '.svg'} alt={selectedStyle.name + ' style preview'} style={{ display: 'block', width: '100%', aspectRatio: '16 / 9', objectFit: 'cover', borderRadius: 8, border: '1px solid ' + theme.border, marginBottom: 8, background: theme.panelAlt }} /><strong>{selectedStyle.name}</strong><p>{selectedStyle.look}</p></div>}
-=======
-                {selectedStyle && <div className="qa-style-preview"><strong>{selectedStyle.name}</strong><p>{selectedStyle.look}</p><VideoStyleSourceDetails style={selectedStyle} /></div>}
->>>>>>> 1e9fa343 (Bundle four upstream video style packs)
                 <button className="qa-primary" data-testid="qa-style-create-tab" onClick={handleSaveStyleMode} disabled={!visualStyleId}>{t('Dùng style này trong chat')}</button>
                 {error && <p role="alert">{error}</p>}
               </section>

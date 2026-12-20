@@ -3,20 +3,21 @@ import { drawings, palettes, lines } from '../../src/library/styledSceneArtwork.
 import { VIDEO_STYLES } from '../../src/library/videoStyleCatalog.ts';
 import { getStyleDirective } from '../../src/library/styleDirectives.ts';
 
-type Scene = { title: string; caption: string; visualDirection: string; narration: string; soundCue?: string; language?: string; illustration: string; seconds: number; styleId: string };
+type Scene = { title: string; caption: string; visualDirection: string; narration: string; soundCue?: string; language?: string; illustration: string; seconds: number; styleId: string; sourceGroup?: string };
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function validateStyledScenes(input: unknown): Scene[] {
   if (!Array.isArray(input) || input.length < 1 || input.length > 12) throw new Error('Provide 1 to 12 scenes');
   return input.map((v: any) => {
     const title = String(v?.title ?? '').trim(), caption = String(v?.caption ?? '').trim();
-    const illustration = String(v?.illustration ?? ''), styleId = String(v?.styleId ?? '');
+const illustration = String(v?.illustration ?? ''), styleId = String(v?.styleId ?? ''), sourceGroup = v?.sourceGroup == null ? undefined : String(v.sourceGroup);
     const visualDirection = String(v?.visualDirection ?? '').trim(), narration = String(v?.narration ?? '').trim(), soundCue = String(v?.soundCue ?? '').trim(), language = String(v?.language ?? 'vi');
     const seconds = Number(v?.seconds);
     if (!title || title.length > 65 || !caption || caption.length > 125 || !visualDirection || visualDirection.length > 180 || !narration || narration.length > 220 || soundCue.length > 100 ||
         !Object.hasOwn(drawings, illustration) || !VIDEO_STYLES.some(s => s.id === styleId) ||
+        (sourceGroup != null && sourceGroup !== (('sourceGroup' in (VIDEO_STYLES.find(s => s.id === styleId) ?? {})) ? String((VIDEO_STYLES.find(s => s.id === styleId) as any).sourceGroup) : '99style')) ||
         !Number.isFinite(seconds) || seconds < 1 || seconds > 15) throw new Error('Invalid styled scene');
-    return { title, caption, visualDirection, narration, ...(soundCue ? { soundCue } : {}), language, illustration, styleId, seconds };
+return { title, caption, visualDirection, narration, ...(soundCue ? { soundCue } : {}), language, illustration, styleId, sourceGroup, seconds };
   });
 }
 

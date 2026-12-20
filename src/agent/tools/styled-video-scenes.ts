@@ -3,12 +3,19 @@ import { VIDEO_STYLES } from '../../library/videoStyleCatalog';
 import type { AgentContext } from '../context';
 
 type Scene = { title: string; caption: string; visualDirection: string; narration: string; soundCue?: string; language?: string; illustration: string; seconds: number };
-type StyledScene = Scene & { styleId: string };
+type StyledScene = Scene & { styleId: string; sourceGroup?: string };
+
+function selectedStyle(styleId: string) {
+  return VIDEO_STYLES.find((style) => style.id === styleId) as (typeof VIDEO_STYLES)[number] & { sourceGroup?: string; sourceDetails?: unknown } | undefined;
+}
 
 /** Validate an LLM-authored scene plan without touching the user's timeline. */
 export async function createStyledVideoScenes(args: Record<string, unknown>, _ctx: AgentContext): Promise<unknown> {
   const styleId = String(args.styleId ?? '');
-  if (!VIDEO_STYLES.some((style) => style.id === styleId)) return { error: 'Choose a valid styleId from the selected style.' };
+  const style = selectedStyle(styleId);
+  if (!style) return { error: 'Choose a valid styleId from the selected style.' };
+  const sourceGroup = style.sourceGroup;
+  if (args.sourceGroup != null && String(args.sourceGroup) !== String(sourceGroup ?? '99style')) return { error: 'The selected source group does not match this style. Recreate the scene plan from the selected style.' };
   if (!Array.isArray(args.scenes) || args.scenes.length < 1 || args.scenes.length > 12) return { error: 'Provide 1 to 12 scenes.' };
   const durationSeconds = Number(args.durationSeconds);
   if (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > 180) return { error: 'Provide the exact requested video duration in whole seconds (1 to 180).' };
@@ -29,16 +36,18 @@ export async function createStyledVideoScenes(args: Record<string, unknown>, _ct
       || !Number.isFinite(seconds) || seconds < 1 || seconds > 15) {
       return { error: 'Each scene needs a short title, caption, valid illustration and 1 to 15 seconds.' };
     }
-    scenes.push({ title, caption, visualDirection, narration, ...(soundCue ? { soundCue } : {}), language, illustration, seconds, styleId });
+scenes.push({ title, caption, visualDirection, narration, ...(soundCue ? { soundCue } : {}), language, illustration, seconds, styleId, sourceGroup });
   }
   const sceneDuration = scenes.reduce((sum, scene) => sum + scene.seconds, 0);
   if (sceneDuration !== durationSeconds) return { error: 'Scene durations total ' + sceneDuration + 's; the requested duration is ' + durationSeconds + 's. Adjust the scenes and retry.' };
   return {
     ok: true,
     styleId,
+    sourceGroup: sourceGroup ?? '99style',
+    sourceStyleId: style.sourceDetails && typeof style.sourceDetails === 'object' ? String((style.sourceDetails as Record<string, unknown>).id ?? styleId) : styleId,
     scenes,
     durationSeconds,
-    next: 'Call submit_styled_video_render with this exact styleId and scenes array.',
+    next: 'Call submit_styled_video_render with this exact styleId, sourceGroup, and scenes array.',
   };
 }
 
@@ -47,7 +56,10 @@ export async function createStyledVideoScenes(args: Record<string, unknown>, _ct
 export async function renderStyledVideo(args: Record<string, unknown>, ctx: AgentContext): Promise<unknown> {
   const projectId = ctx.getProjectId?.();
   const styleId = String(args.styleId ?? '');
-  if (!VIDEO_STYLES.some((style) => style.id === styleId)) return { error: 'The selected style is invalid. Re-select one of the 99 styles.' };
+  const style = selectedStyle(styleId);
+  if (!style) return { error: 'The selected style is invalid. Select a style again.' };
+  const sourceGroup = style.sourceGroup;
+  if (args.sourceGroup != null && String(args.sourceGroup) !== String(sourceGroup ?? '99style')) return { error: 'The selected source group does not match this style. Recreate the scene plan before rendering.' };
   if (!Array.isArray(args.scenes) || args.scenes.length < 1 || args.scenes.length > 12) return { error: 'The scene plan is missing or invalid. Create the styled scenes first.' };
   const durationSeconds = Number(args.durationSeconds);
   if (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > 180) return { error: 'The exact requested duration is missing or invalid.' };
@@ -63,6 +75,7 @@ export async function renderStyledVideo(args: Record<string, unknown>, ctx: Agen
       illustration: String(scene.illustration ?? ''),
       seconds: Number(scene.seconds),
       styleId,
+      sourceGroup,
     };
   });
   if (scenes.some((scene) => !scene.title || scene.title.length > 65 || !scene.caption || scene.caption.length > 125
@@ -74,7 +87,7 @@ export async function renderStyledVideo(args: Record<string, unknown>, ctx: Agen
   const startedAt = Date.now();
   try {
     const response = await fetch('/generate/video-local', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scenes }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ styleId, sourceGroup: sourceGroup ?? '99style', scenes }),
     });
     const result = await response.json() as { ok?: boolean; url?: string; durationSeconds?: number; sizeBytes?: number; error?: string };
     if (!response.ok || !result.ok || !result.url?.startsWith('/media/uploads/') || !result.durationSeconds) {
@@ -94,14 +107,14 @@ export async function renderStyledVideo(args: Record<string, unknown>, ctx: Agen
       try {
         appendCreationLog(projectId, { jobId: crypto.randomUUID(), projectId, label: styleName + '.mp4', targetPath: result.url,
           phase: 'completed', startedAt, finishedAt, elapsedMs: finishedAt-startedAt,
-          detail: '99 Style · ' + styleId + ' · 16:9 · ' + result.durationSeconds + 's', renderEngine: 'local-code',
-          engineLabel: 'FFmpeg software', outputSize: result.sizeBytes ?? null,
+          detail: (sourceGroup ?? '99style') + ' · ' + styleId + ' · 16:9 · ' + result.durationSeconds + 's', renderEngine: 'local-code',
+          engineLabel: 'OpenChatCut local renderer · ' + (sourceGroup ?? '99style') + ' style rules', outputSize: result.sizeBytes ?? null,
           processedFrames: Math.round(result.durationSeconds * 30), totalFrames: Math.round(result.durationSeconds * 30),
           progressDetail: null, qaStatus: 'MP4 signature verified', error: null, costUsd: 0,
           costNote: 'Render trên VPS — không phát sinh phí API video' });
       } catch { /* A local history write must not hide a verified server result. */ }
     }
-    return { ok: true, status: 'completed', styleId, styleName,
+    return { ok: true, status: 'completed', styleId, styleName, sourceGroup: sourceGroup ?? '99style', renderer: 'OpenChatCut local renderer',
       downloadUrl: result.url, durationSeconds: result.durationSeconds,
       sizeBytes: result.sizeBytes ?? null,
       note: 'Verified narrated MP4 with original local music saved in server Results. The project timeline was not changed.' };

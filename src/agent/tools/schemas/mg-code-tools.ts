@@ -3,11 +3,12 @@ import type { AgentToolSchema } from '../../tool-schema';
 export const MG_CODE_TOOL_SCHEMAS: AgentToolSchema[] = [
   {
     name: 'submit_styled_video_render',
-    description: 'Render the supplied 99 Style scene plan to a local MP4 and save it in My Media and Results. This does not read or change the project timeline. No GPU or paid video provider is used.',
+    description: 'Render the supplied selected-style scene plan to a local MP4 and save it in My Media and Results. This does not read or change the project timeline. No GPU or paid video provider is used.',
     input_schema: {
       type: 'object',
       properties: {
         styleId: { type: 'string', description: 'The exact selected style ID.' },
+        sourceGroup: { type: 'string', description: 'The source style group returned by create_styled_video_scenes; pass it unchanged.' },
         durationSeconds: { type: 'number', minimum: 1, maximum: 180, description: 'Exact target duration. The scene durations must sum to this value.' },
         scenes: {
           type: 'array', minItems: 1, maxItems: 12,
@@ -33,11 +34,12 @@ export const MG_CODE_TOOL_SCHEMAS: AgentToolSchema[] = [
   },
   {
     name: 'create_styled_video_scenes',
-    description: 'Create a complete narrated storyboard for the exact selected 99 Style. Follow its injected STYLE PLAYBOOK. Give each scene a specific visible action and material treatment in visualDirection, one short narration sentence, matching illustration and exact duration. This does not touch the timeline. Then render the supplied plan.',
+description: 'Create a narrated storyboard for the exact selected style and source group. Include a clear visualDirection, narration, illustration and exact scene duration, then submit that same styleId, sourceGroup and scene plan to the local renderer.'
     input_schema: {
       type: 'object',
       properties: {
         styleId: { type: 'string', description: 'The exact selected style ID from BAO_VIDEO_STYLE_SELECTION.' },
+        sourceGroup: { type: 'string', description: 'The source group for the selected style, when it is returned by the scene planner.' },
         durationSeconds: { type: 'number', minimum: 1, maximum: 180, description: 'Exact requested total video duration in seconds.' },
         scenes: {
           type: 'array', minItems: 1, maxItems: 12,

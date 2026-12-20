@@ -247,6 +247,8 @@ export function localVideoGenerationPlugin(): Plugin {
         try {
           const body = await readJsonBody(req);
           if (Array.isArray(body.scenes)) {
+            const requestedGroup = String(body.sourceGroup ?? '99style');
+            if (body.scenes.some((scene: any) => String(scene?.sourceGroup ?? '99style') !== requestedGroup)) { send(res, 400, { error: 'Style source group does not match the scene plan' }); return; }
             const result = await renderStyledScenes(body.scenes);
             send(res, 200, { ok: true, ...result }); return;
           }
