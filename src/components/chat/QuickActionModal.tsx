@@ -76,17 +76,6 @@ function readSavedVideoStyle(projectId: string): { styleCategory: string; visual
   }
 }
 
-function VideoStyleSourceDetails({ style }: { style: (typeof VIDEO_STYLES)[number] }) {
-  const preview = "sourcePreviewUrl" in style ? style.sourcePreviewUrl : undefined;
-  const doc = "sourceDocUrl" in style ? style.sourceDocUrl : undefined;
-  const repo = "sourceRepo" in style ? style.sourceRepo : "Bao Studio";
-  return <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
-    <small>Nguồn: {repo}</small>
-    {preview && (preview.endsWith(".mp4") ? <video src={preview} controls muted playsInline preload="metadata" style={{ width: "100%", maxHeight: 220, borderRadius: 6, background: "#000" }} /> : <img src={preview} alt={style.name} loading="lazy" style={{ width: "100%", maxHeight: 220, objectFit: "contain", borderRadius: 6 }} />)}
-    {doc && <a href={doc} target="_blank" rel="noreferrer" style={{ color: theme.accent, fontSize: 12 }}>Mở quy tắc và mã nguồn gốc</a>}
-  </div>;
-}
-
 function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, onGeneratedVideo }: QuickActionModalProps) {
   const config = action.generateConfig;
   const savedStyle = readSavedVideoStyle(projectId);

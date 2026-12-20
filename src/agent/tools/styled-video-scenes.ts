@@ -89,7 +89,7 @@ export async function renderStyledVideo(args: Record<string, unknown>, ctx: Agen
     const response = await fetch('/generate/video-local', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ styleId, sourceGroup: sourceGroup ?? '99style', scenes }),
     });
-    const result = await response.json() as { ok?: boolean; url?: string; durationSeconds?: number; sizeBytes?: number; error?: string };
+    const result = await response.json() as { ok?: boolean; url?: string; renderer?: string; durationSeconds?: number; sizeBytes?: number; error?: string };
     if (!response.ok || !result.ok || !result.url?.startsWith('/media/uploads/') || !result.durationSeconds) {
       return { error: result.error ?? 'Local video rendering failed.' };
     }
@@ -101,6 +101,7 @@ export async function renderStyledVideo(args: Record<string, unknown>, ctx: Agen
     if (!check.ok || !check.headers.get('content-type')?.includes('video/mp4') ||
         String.fromCharCode(...signature.slice(4,8)) !== 'ftyp') return { error: 'Rendered file is not a valid MP4.' };
     const styleName = VIDEO_STYLES.find((style) => style.id === styleId)!.name;
+    const renderer = result.renderer ?? 'OpenChatCut local renderer';
     const finishedAt = Date.now();
     if (projectId) {
       const { appendCreationLog } = await import('../../export/creationLog');
@@ -108,16 +109,16 @@ export async function renderStyledVideo(args: Record<string, unknown>, ctx: Agen
         appendCreationLog(projectId, { jobId: crypto.randomUUID(), projectId, label: styleName + '.mp4', targetPath: result.url,
           phase: 'completed', startedAt, finishedAt, elapsedMs: finishedAt-startedAt,
           detail: (sourceGroup ?? '99style') + ' · ' + styleId + ' · 16:9 · ' + result.durationSeconds + 's', renderEngine: 'local-code',
-          engineLabel: 'OpenChatCut local renderer · ' + (sourceGroup ?? '99style') + ' style rules', outputSize: result.sizeBytes ?? null,
+          engineLabel: renderer + ' · ' + (sourceGroup ?? '99style') + ' style rules', outputSize: result.sizeBytes ?? null,
           processedFrames: Math.round(result.durationSeconds * 30), totalFrames: Math.round(result.durationSeconds * 30),
           progressDetail: null, qaStatus: 'MP4 signature verified', error: null, costUsd: 0,
           costNote: 'Render trên VPS — không phát sinh phí API video' });
       } catch { /* A local history write must not hide a verified server result. */ }
     }
-    return { ok: true, status: 'completed', styleId, styleName, sourceGroup: sourceGroup ?? '99style', renderer: 'OpenChatCut local renderer',
+    return { ok: true, status: 'completed', styleId, styleName, sourceGroup: sourceGroup ?? '99style', renderer,
       downloadUrl: result.url, durationSeconds: result.durationSeconds,
       sizeBytes: result.sizeBytes ?? null,
-      note: 'Verified narrated MP4 with original local music saved in server Results. The project timeline was not changed.' };
+      note: 'Verified MP4 saved in server Results. The project timeline was not changed.' };
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };
   }

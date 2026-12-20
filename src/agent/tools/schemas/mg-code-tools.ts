@@ -34,7 +34,7 @@ export const MG_CODE_TOOL_SCHEMAS: AgentToolSchema[] = [
   },
   {
     name: 'create_styled_video_scenes',
-description: 'Create a narrated storyboard for the exact selected style and source group. Include a clear visualDirection, narration, illustration and exact scene duration, then submit that same styleId, sourceGroup and scene plan to the local renderer.'
+    description: 'Create a narrated storyboard for the exact selected style and source group. Include a clear visualDirection, narration, illustration and exact scene duration, then submit that same styleId, sourceGroup and scene plan to the local renderer.',
     input_schema: {
       type: 'object',
       properties: {

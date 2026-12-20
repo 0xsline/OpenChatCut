@@ -9,6 +9,7 @@ import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
 import { spawnMediaProcess } from '../media-process.ts';
 import { validateStyledScenes, styledSceneSvg } from './styled-video-render.ts';
 import { getStyleDirective } from '../../src/library/styleDirectives.ts';
+import { renderNativeStyledScenes } from './native-style-engine.ts';
 
 /** POST /generate/video-local
  * Tạo video cục bộ trên VPS bằng FFmpeg/Remotion, không cần WanGP GPU.
@@ -248,8 +249,18 @@ export function localVideoGenerationPlugin(): Plugin {
           const body = await readJsonBody(req);
           if (Array.isArray(body.scenes)) {
             const requestedGroup = String(body.sourceGroup ?? '99style');
-            if (body.scenes.some((scene: any) => String(scene?.sourceGroup ?? '99style') !== requestedGroup)) { send(res, 400, { error: 'Style source group does not match the scene plan' }); return; }
-            const result = await renderStyledScenes(body.scenes);
+            if (body.scenes.some((scene: any) => String(scene?.sourceGroup ?? '99style') !== requestedGroup)) {
+              send(res, 400, { error: 'Style source group does not match the scene plan' }); return;
+            }
+            const styleId = String(body.styleId ?? '');
+            const scenes = validateStyledScenes(body.scenes);
+            if (requestedGroup === '99style') {
+              const result = await renderStyledScenes(scenes);
+              send(res, 200, { ok: true, renderer: 'OpenChatCut', ...result }); return;
+            }
+            if (!styleId) { send(res, 400, { error: 'Missing style id for native renderer.' }); return; }
+            const duration = scenes.reduce((sum, scene) => sum + scene.seconds, 0);
+            const result = await renderNativeStyledScenes(styleId, requestedGroup, scenes, duration);
             send(res, 200, { ok: true, ...result }); return;
           }
           const prompt = String(body.prompt ?? '').trim();
