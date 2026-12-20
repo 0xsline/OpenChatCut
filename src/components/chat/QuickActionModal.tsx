@@ -665,7 +665,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: `1px solid ${theme.border}` }}>
             <div>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{t('Video Styles · 5 nhóm')}</h3>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{t('Video Styles · 5 nhóm · 226 phong cách')}</h3>
               <p style={{ margin: '5px 0 0', fontSize: 12, color: theme.textDim }}>{t('Chọn phong cách hình ảnh độc lập với kiểu video.')}</p>
             </div>
             <button onClick={onClose} aria-label={t('Đóng')} style={{ background: 'none', border: 'none', color: theme.textDim, cursor: 'pointer', fontSize: 20, lineHeight: 1, padding: 4 }}>✕</button>
@@ -686,7 +686,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                 }}
                 style={{ display: 'block', width: '100%', marginTop: 6, padding: 8, border: `1px solid ${theme.border}`, borderRadius: 6, background: theme.panel, color: theme.text, fontSize: 13 }}
               >
-                {VIDEO_STYLE_GROUPS.map((group) => <option key={group.id} value={group.id}>{group.label} · {group.repo}</option>)}
+                {VIDEO_STYLE_GROUPS.map((group) => <option key={group.id} value={group.id}>{group.label} · {group.repo} · {group.count} phong cách</option>)}
               </select>
             </label>
             <label style={{ display: 'block', fontSize: 12, color: theme.textDim }}>
@@ -882,7 +882,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                       const category = e.target.value;
                       setStyleCategory(category);
                       setVisualStyleId(VIDEO_STYLES.find((item) => getVideoStyleGroup(item) === category)?.id ?? '');
-                    }}>{VIDEO_STYLE_GROUPS.map((group) => <option key={group.id} value={group.id}>{group.label} · {group.repo}</option>)}</select>
+                    }}>{VIDEO_STYLE_GROUPS.map((group) => <option key={group.id} value={group.id}>{group.label} · {group.repo} · {group.count} phong cách</option>)}</select>
                   </label>
                   <label className="qa-frame-field">{t('Phong cách hình ảnh')}
                     <select data-testid="qa-style-select" value={visualStyleId} onChange={(e) => setVisualStyleId(e.target.value)}>
