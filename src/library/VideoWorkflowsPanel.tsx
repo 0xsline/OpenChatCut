@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { VIDEO_STYLE_CATEGORIES, VIDEO_STYLES } from './videoStyleCatalog';
+import { VIDEO_STYLE_GROUPS, VIDEO_STYLES, getVideoStyleGroup } from './videoStyleCatalog';
 
 type WorkflowConnection = { label: string; route: string; key: string; kind: 'image'|'voice'|'music' };
 type ReadinessItem = { label: string; ready: boolean; required: boolean; detail: string; route?: string };
@@ -41,11 +41,11 @@ const inputs:Record<string,string>={'animated-explainer':'Ý tưởng hoặc n�
 const styleNames:Record<string,string>={'anime-ghibli':'Anime Ghibli','clean-professional':'Clean Professional','flat-motion-graphics':'Flat Motion Graphics','footage-led-documentary':'Footage-led Documentary','minimalist-diagram':'Minimalist Diagram','premium-minimalist':'Premium Minimalist','bold-dynamic':'Bold Dynamic','hand-drawn':'Hand Drawn'};
 export function VideoWorkflowsPanel({token,activeModel,projectId}:{token:string;activeModel:{provider:string;model:string;backend:string}|null;projectId:string}){
  const [view,setView]=useState<'style'|'pipeline'>('style');
- const [pid,setPid]=useState(pipelines[0][0]),[style,setStyle]=useState('clean-professional'),[visualStyleId,setVisualStyleId]=useState<string>(''),[styleCategory,setStyleCategory]=useState<string>(VIDEO_STYLE_CATEGORIES[0]);
+ const [pid,setPid]=useState(pipelines[0][0]),[style,setStyle]=useState('clean-professional'),[visualStyleId,setVisualStyleId]=useState<string>(''),[styleCategory,setStyleCategory]=useState<string>("original-99");
  const [prompt,setPrompt]=useState(''),[saved,setSaved]=useState(false),[settingsKeys,setSettingsKeys]=useState<Record<string,boolean>>({});
  const [duration,setDuration]=useState(30),[ratio,setRatio]=useState('16:9'),[language,setLanguage]=useState('vi'),[voice,setVoice]=useState('vieneu'),[subtitles,setSubtitles]=useState(true),[musicOptOut,setMusicOptOut]=useState(false),[tone,setTone]=useState('elegiac'),[files,setFiles]=useState<any[]>([]),[status,setStatus]=useState(''),[busy,setBusy]=useState(false),[job,setJob]=useState<any>(null),[planned,setPlanned]=useState<any>(null),[outputUrl,setOutputUrl]=useState('');
  const [processingMode,setProcessingMode]=useState('vps'),[maxTokens,setMaxTokens]=useState(2048);
- const selected=pipelines.find(p=>p[0]===pid)||pipelines[0], compatible=selected[2].split(','), filteredVisualStyles=VIDEO_STYLES.filter(item=>item.category===styleCategory), selectedVisualStyle=VIDEO_STYLES.find(item=>item.id===visualStyleId), connections=(connectionsByPipeline[pid]||[]).filter(item=>!(item.route.startsWith('voice/')&&voice==='none')&&!(item.route.startsWith('music/')&&musicOptOut)),agentKeyConfigured=!!settingsKeys.LLM_OPENROUTER_API_KEY;
+ const selected=pipelines.find(p=>p[0]===pid)||pipelines[0], compatible=selected[2].split(','), filteredVisualStyles=VIDEO_STYLES.filter(item=>getVideoStyleGroup(item)===styleCategory), selectedVisualStyle=VIDEO_STYLES.find(item=>item.id===visualStyleId), connections=(connectionsByPipeline[pid]||[]).filter(item=>!(item.route.startsWith('voice/')&&voice==='none')&&!(item.route.startsWith('music/')&&musicOptOut)),agentKeyConfigured=!!settingsKeys.LLM_OPENROUTER_API_KEY;
  const isOpenRouterModel=activeModel?.backend==='api'&&activeModel.provider==='openrouter';
  let savedIdea='';try{const idea=JSON.parse(localStorage.getItem('bao.openmontage.idea')||'null');if(idea?.pipeline===pid&&idea?.style===style&&Date.now()-Number(idea.createdAt||0)<60*60*1000)savedIdea=String(idea.text||'').trim()}catch{}
  const sourceRequired=['talking-head','clip-factory','localization-dub','screen-demo','podcast-repurpose'].includes(pid);
@@ -66,13 +66,13 @@ export function VideoWorkflowsPanel({token,activeModel,projectId}:{token:string;
  useEffect(()=>{if(!token)return;fetch(API+'/api/agent/provider-key?provider=openrouter',{headers:{Authorization:'Bearer '+token}}).then(r=>r.json()).then(d=>setSaved(!!d.saved)).catch(()=>{})},[token]);
  useEffect(()=>{let live=true;fetch('/api/keys').then(r=>r.json()).then(d=>{if(!live)return;const keys=Object.fromEntries(Object.entries(d.keys||{}).map(([k,v]:[string,any])=>[k,!!v?.configured]));setSettingsKeys(keys)}).catch(()=>{});return()=>{live=false}},[]);
  useEffect(()=>{const receive=(e:Event)=>{const text=(e as CustomEvent).detail?.text;if(typeof text==='string'&&text.trim())setPrompt(text.trim())};window.addEventListener('bao-openmontage-chat-idea',receive);return()=>window.removeEventListener('bao-openmontage-chat-idea',receive)},[]);
- useEffect(()=>{const sync=()=>{try{const savedStyle=JSON.parse(localStorage.getItem(`bao.video-style.selection:${projectId}`)||'null');setVisualStyleId(VIDEO_STYLES.some(item=>item.id===savedStyle?.visualStyleId)?savedStyle.visualStyleId:'');setStyleCategory(VIDEO_STYLE_CATEGORIES.includes(savedStyle?.styleCategory)?savedStyle.styleCategory:VIDEO_STYLE_CATEGORIES[0])}catch{setVisualStyleId('')}};window.addEventListener('bao-video-style-changed',sync);return()=>window.removeEventListener('bao-video-style-changed',sync)},[projectId]);
+ useEffect(()=>{const sync=()=>{try{const savedStyle=JSON.parse(localStorage.getItem(`bao.video-style.selection:${projectId}`)||'null');setVisualStyleId(VIDEO_STYLES.some(item=>item.id===savedStyle?.visualStyleId)?savedStyle.visualStyleId:'');setStyleCategory(VIDEO_STYLE_GROUPS.some(group=>group.id===savedStyle?.styleCategory)?savedStyle.styleCategory:"original-99")}catch{setVisualStyleId('')}};window.addEventListener('bao-video-style-changed',sync);return()=>window.removeEventListener('bao-video-style-changed',sync)},[projectId]);
  useEffect(()=>{
   try{
    const savedStyle=JSON.parse(localStorage.getItem(`bao.video-style.selection:${projectId}`)||'null');
    const savedPipeline=JSON.parse(localStorage.getItem(`bao.openmontage.selection:${projectId}`)||'null');
    setVisualStyleId(VIDEO_STYLES.some(item=>item.id===savedStyle?.visualStyleId)?savedStyle.visualStyleId:'');
-   setStyleCategory(VIDEO_STYLE_CATEGORIES.includes(savedStyle?.styleCategory)?savedStyle.styleCategory:VIDEO_STYLE_CATEGORIES[0]);
+   setStyleCategory(VIDEO_STYLE_GROUPS.some(group=>group.id===savedStyle?.styleCategory)?savedStyle.styleCategory:"original-99");
    setPid(pipelines[0][0]);setStyle(pipelines[0][2].split(',')[0]);
    if(typeof savedPipeline?.pipeline==='string'&&pipelines.some(item=>item[0]===savedPipeline.pipeline)){
     setPid(savedPipeline.pipeline);setStyle(typeof savedPipeline.style==='string'?savedPipeline.style:pipelines.find(item=>item[0]===savedPipeline.pipeline)![2].split(',')[0]);
@@ -118,9 +118,9 @@ export function VideoWorkflowsPanel({token,activeModel,projectId}:{token:string;
  };
  useEffect(()=>{if(!token||job?.status!=='completed'||!job?.id)return;let objectUrl='';const controller=new AbortController();fetch(API+'/api/jobs/'+encodeURIComponent(job.id)+'/output',{headers:auth(),signal:controller.signal}).then(async r=>{if(!r.ok)throw Error('MP4 chưa sẵn sàng');objectUrl=URL.createObjectURL(await r.blob());setOutputUrl(objectUrl)}).catch(()=>{});return()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);setOutputUrl('')};},[token,job?.id,job?.status]);
  if(view==='style')return <div style={{padding:12,overflowY:'auto',display:'grid',alignContent:'start',gap:12,color:'#dbeafe',fontSize:13}}>
-  <b>Video Styles · 99 phong cách</b>
+  <b>Video Styles · 5 nhóm theo nguồn</b>
   <span>Chọn hướng hình ảnh riêng cho project này. Sau đó dùng khung chat để cùng chốt ý tưởng/kịch bản; khi đã thống nhất, yêu cầu AI chỉnh trực tiếp timeline. Chọn style không tự chạy pipeline hay render.</span>
-  <label>Danh mục<select aria-label="Danh mục Video Style" value={styleCategory} onChange={e=>{const category=e.target.value;setStyleCategory(category);const first=VIDEO_STYLES.find(item=>item.category===category);if(first)setVisualStyleId(first.id)}} style={{display:'block',width:'100%',padding:8}}>{VIDEO_STYLE_CATEGORIES.map(category=><option key={category} value={category}>{category}</option>)}</select></label>
+  <label>Nhóm theo repo<select aria-label="Nhóm Video Style theo repo" value={styleCategory} onChange={e=>{const category=e.target.value;setStyleCategory(category);const first=VIDEO_STYLES.find(item=>getVideoStyleGroup(item)===category);if(first)setVisualStyleId(first.id)}} style={{display:'block',width:'100%',padding:8}}>{VIDEO_STYLE_GROUPS.map(group=><option key={group.id} value={group.id}>{group.label} · {group.repo}</option>)}</select></label>
   <label>Phong cách hình ảnh<select aria-label="Chọn Video Style" value={visualStyleId} onChange={e=>setVisualStyleId(e.target.value)} style={{display:'block',width:'100%',padding:8}}><option value="">Chưa chọn</option>{filteredVisualStyles.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
   {selectedVisualStyle&&<section style={{display:'grid',gap:7,padding:10,border:'1px solid #334155',borderRadius:8}}><strong>{selectedVisualStyle.name}</strong><span>{selectedVisualStyle.look}</span><small>Đang áp dụng cho project này. Mở Chat để bàn nội dung; việc sửa timeline chỉ diễn ra khi bạn yêu cầu.</small><button type="button" onClick={()=>setVisualStyleId('')}>Bỏ chọn style</button></section>}
   <button type="button" onClick={()=>setView('pipeline')}>Mở quy trình OpenMontage (tùy chọn)</button>

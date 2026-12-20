@@ -611,4 +611,39 @@ export const VIDEO_STYLES = [
     "category": "Abstract Motion",
     "look": "Measured swinging motion carries shifting color and a calm, repeatable visual rhythm."
   }
+,
+  {"id": "motion-pack-paper-cut", "name": "Cắt giấy", "category": "Motion Pack", "sourceGroup": "motion-pack", "sourceRepo": "ANVEAI/motion-pack", "look": "Lớp giấy cắt có viền thủ công, bóng đổ mỏng và chuyển cảnh bằng cách trượt hoặc xếp lớp."},
+  {"id": "motion-pack-soft-clay", "name": "Đất nặn mềm", "category": "Motion Pack", "sourceGroup": "motion-pack", "sourceRepo": "ANVEAI/motion-pack", "look": "Hình đất nặn có dấu tay nhẹ, bảng màu ấm, chuyển động nén giãn và sân khấu mô hình nhỏ."},
+  {"id": "motion-pack-documentary-grain", "name": "Phim tài liệu hạt phim", "category": "Motion Pack", "sourceGroup": "motion-pack", "sourceRepo": "ANVEAI/motion-pack", "look": "Tư liệu, chú thích rõ và hạt phim tiết chế; kể bình tĩnh, ưu tiên dữ kiện và mốc thời gian."},
+  {"id": "motion-pack-neon-night", "name": "Đêm neon", "category": "Motion Pack", "sourceGroup": "motion-pack", "sourceRepo": "ANVEAI/motion-pack", "look": "Nền tối, ánh neon có kiểm soát và tương phản rõ; ánh sáng dẫn mắt qua từng ý chính."},
+  {"id": "motion-pack-blueprint", "name": "Bản vẽ kỹ thuật", "category": "Motion Pack", "sourceGroup": "motion-pack", "sourceRepo": "ANVEAI/motion-pack", "look": "Nền xanh bản vẽ, nét kỹ thuật và nhãn; từng bộ phận hiện theo thứ tự để giải thích cấu tạo."},
+  {"id": "motion-pack-editorial-print", "name": "In ấn biên tập", "category": "Motion Pack", "sourceGroup": "motion-pack", "sourceRepo": "ANVEAI/motion-pack", "look": "Bố cục tạp chí, tiêu đề lớn, mảng màu in và chất liệu giấy; nhịp cắt theo luận điểm."},
+  {"id": "open-video-harness-archival-pan-zoom", "name": "Tư liệu lia và phóng", "category": "OpenVideoHarness", "sourceGroup": "open-video-harness", "sourceRepo": "ZLHad/OpenVideoHarness", "look": "Ảnh tư liệu, nhãn nguồn và lia/phóng chậm; mỗi cảnh bổ sung một mảnh thông tin."},
+  {"id": "open-video-harness-halftone-comic", "name": "Truyện tranh chấm lưới", "category": "OpenVideoHarness", "sourceGroup": "open-video-harness", "sourceRepo": "ZLHad/OpenVideoHarness", "look": "Chấm halftone, đường viền đậm và khung truyện; chuyển cảnh bằng đổi ô hoặc phóng vào chi tiết."},
+  {"id": "open-video-harness-product-keynote", "name": "Giới thiệu sản phẩm sân khấu", "category": "OpenVideoHarness", "sourceGroup": "open-video-harness", "sourceRepo": "ZLHad/OpenVideoHarness", "look": "Sản phẩm làm tâm điểm trên nền sạch; lần lượt nêu lợi ích rồi kết bằng hình sản phẩm."},
+  {"id": "open-video-harness-ink-wash", "name": "Mực tàu thủy mặc", "category": "OpenVideoHarness", "sourceGroup": "open-video-harness", "sourceRepo": "ZLHad/OpenVideoHarness", "look": "Nét mực, khoảng giấy thoáng và chuyển động chậm; giữ ít chữ, nhấn vào hình khối chính."},
+  {"id": "open-video-harness-pixel-16bit", "name": "Điểm ảnh 16-bit", "category": "OpenVideoHarness", "sourceGroup": "open-video-harness", "sourceRepo": "ZLHad/OpenVideoHarness", "look": "Lưới pixel, bảng màu giới hạn và nhịp giao diện game; dùng bản đồ hoặc màn chơi làm trục kể."},
+  {"id": "open-video-harness-visual-investigation", "name": "Điều tra bằng hình ảnh", "category": "OpenVideoHarness", "sourceGroup": "open-video-harness", "sourceRepo": "ZLHad/OpenVideoHarness", "look": "Bằng chứng, mốc thời gian và trích dẫn xếp lớp; đường nối giúp giải thích quan hệ."},
+  {"id": "animation-styles-whiteboard", "name": "Bảng trắng vẽ tay", "category": "Animation Styles", "sourceGroup": "animation-styles", "sourceRepo": "deenukhan/animation-styles", "look": "Nét vẽ xuất hiện theo lời giải thích; hình đơn giản, chữ rõ, kết luận được khoanh hoặc gạch chân."},
+  {"id": "animation-styles-chalkboard", "name": "Bảng phấn", "category": "Animation Styles", "sourceGroup": "animation-styles", "sourceRepo": "deenukhan/animation-styles", "look": "Nền bảng tối và nét phấn có hạt; sơ đồ vẽ dần, chuyển cảnh bằng xóa hoặc viết tiếp."},
+  {"id": "animation-styles-notepad-doodle", "name": "Sổ tay nguệch ngoạc", "category": "Animation Styles", "sourceGroup": "animation-styles", "sourceRepo": "deenukhan/animation-styles", "look": "Giấy ghi chú, doodle và mũi tên; các ý nối tiếp trên cùng mặt giấy như lời giải thích thân mật."},
+  {"id": "animation-styles-watercolour", "name": "Hoạt hình màu nước", "category": "Animation Styles", "sourceGroup": "animation-styles", "sourceRepo": "deenukhan/animation-styles", "look": "Mảng màu loang, đường nét nhẹ và chuyển động êm; giữ nhân vật nhất quán qua cảnh."},
+  {"id": "animation-styles-urban-sketch", "name": "Phác họa đô thị", "category": "Animation Styles", "sourceGroup": "animation-styles", "sourceRepo": "deenukhan/animation-styles", "look": "Nét ký họa nhanh, màu điểm xuyết và kiến trúc; camera lia như đang quan sát tại chỗ."},
+  {"id": "animation-styles-pencil-sketch", "name": "Phác họa chì", "category": "Animation Styles", "sourceGroup": "animation-styles", "sourceRepo": "deenukhan/animation-styles", "look": "Nét chì, bóng gạch và giấy trắng; hình dựng từng nét, hợp chân dung hoặc giải thích ý tưởng."},
+  {"id": "art-motion-cave-rock-art", "name": "Tranh hang động", "category": "Art Motion", "sourceGroup": "art-motion", "sourceRepo": "Hostlife22/art-motion", "look": "Sắc đất thô và hình biểu tượng; chuyển cảnh như nét vẽ chạy trên mặt đá."},
+  {"id": "art-motion-gothic-gold-manuscript", "name": "Thủ bản vàng Gothic", "category": "Art Motion", "sourceGroup": "art-motion", "sourceRepo": "Hostlife22/art-motion", "look": "Nền tối, viền trang trí và điểm vàng; bố cục trang trọng, chuyển động chậm theo từng khung."},
+  {"id": "art-motion-impressionism", "name": "Ấn tượng", "category": "Art Motion", "sourceGroup": "art-motion", "sourceRepo": "Hostlife22/art-motion", "look": "Nét cọ rời và ánh sáng đổi sắc; cảnh chuyển nhẹ như bức tranh đang được tô."},
+  {"id": "art-motion-art-nouveau", "name": "Art Nouveau", "category": "Art Motion", "sourceGroup": "art-motion", "sourceRepo": "Hostlife22/art-motion", "look": "Đường cong thực vật, viền trang trí và bố cục áp phích; chuyển động uốn theo đường nét."},
+  {"id": "art-motion-cubism", "name": "Lập thể", "category": "Art Motion", "sourceGroup": "art-motion", "sourceRepo": "Hostlife22/art-motion", "look": "Chủ thể chia thành mặt phẳng hình học và nhiều góc nhìn; cảnh tái sắp xếp các mảng hình."},
+  {"id": "art-motion-bauhaus", "name": "Bauhaus", "category": "Art Motion", "sourceGroup": "art-motion", "sourceRepo": "Hostlife22/art-motion", "look": "Hình cơ bản, màu giới hạn và lưới bố cục; dùng hình để giải thích, không trang trí thừa."}
 ] as const;
+
+export const VIDEO_STYLE_GROUPS = [
+  { id: "original-99", label: "99 Video Styles gốc", repo: "Bao Studio" },
+  { id: "motion-pack", label: "Motion Pack", repo: "ANVEAI/motion-pack" },
+  { id: "open-video-harness", label: "OpenVideoHarness", repo: "ZLHad/OpenVideoHarness" },
+  { id: "animation-styles", label: "Animation Styles", repo: "deenukhan/animation-styles" },
+  { id: "art-motion", label: "Art Motion", repo: "Hostlife22/art-motion" },
+] as const;
+
+export function getVideoStyleGroup(style: (typeof VIDEO_STYLES)[number]) { return "sourceGroup" in style ? style.sourceGroup : "original-99"; }
