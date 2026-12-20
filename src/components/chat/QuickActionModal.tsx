@@ -45,7 +45,7 @@ function readWanConfigCache(): WanVideoConfig | null {
   try {
     const raw = JSON.parse(localStorage.getItem(WAN_CONFIG_KEY) || 'null');
     if (!raw?.config || Date.now() - Number(raw.savedAt) > 24 * 60 * 60_000) return null;
-    const publicFrameModels = new Set(['ltx2_25_22B', 'ltx2_25_22B_distilled']);
+    const publicFrameModels = new Set(['ltx2_25_22B_distilled_nvfp4', 'minimax_h3_fl2va']);
     const publicIngredientModels = new Set(['ltx2_25_22B_msr', 'minimax_h3_fl2va']);
     return { ...raw.config,
       frameModels: (raw.config.frameModels ?? []).filter((model: FrameModelSchema) => publicFrameModels.has(model.modelType)),
@@ -94,7 +94,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     if (cached) return cached;
     const catalog = wanCatalog as WanVideoConfig;
     return { ...catalog,
-      frameModels: catalog.frameModels.filter((model) => ['ltx2_25_22B', 'ltx2_25_22B_distilled'].includes(model.modelType)),
+      frameModels: catalog.frameModels.filter((model) => ['ltx2_25_22B_distilled_nvfp4', 'minimax_h3_fl2va'].includes(model.modelType)),
       ingredientModels: catalog.ingredientModels.filter((model) => ['ltx2_25_22B_msr', 'minimax_h3_fl2va'].includes(model.modelType)),
     };
   });

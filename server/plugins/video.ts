@@ -528,7 +528,7 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
           if (!apiKey) throw new Error('Bao Wan2GP API is not configured');
           const tenant = (req as typeof req & { baoTenant?: { is_admin?: boolean } }).baoTenant;
           const isAdmin = tenant?.is_admin === true;
-          const customerFrameModels = new Set(['ltx2_25_22B', 'ltx2_25_22B_distilled']);
+          const customerFrameModels = new Set(['ltx2_25_22B_distilled_nvfp4', 'minimax_h3_fl2va']);
           const customerIngredientModels = new Set(['ltx2_25_22B_msr', 'minimax_h3_fl2va']);
           const forTenant = (body: any) => isAdmin ? body : ({
             ...body,
