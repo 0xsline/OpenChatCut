@@ -6,7 +6,7 @@ import type { BaoTenant } from './bao-tenant-auth.ts';
 type Rule = { prefix: string; kind: string; env: string; fallback: number; methods?: string[] };
 const rules: Rule[] = [
   { prefix: '/generate/image', kind: 'image', env: 'BAO_EDIT_PRICE_IMAGE_USD', fallback: .02 },
-  { prefix: '/generate/video', kind: 'video', env: 'BAO_EDIT_PRICE_VIDEO_USD', fallback: .25 },
+  { prefix: '/generate/video', kind: 'video', env: 'BAO_EDIT_PRICE_VIDEO_USD', fallback: 0 },
   { prefix: '/generate/voice', kind: 'voice', env: 'BAO_EDIT_PRICE_VOICE_USD', fallback: .01 },
   { prefix: '/generate/sound', kind: 'sound', env: 'BAO_EDIT_PRICE_SOUND_USD', fallback: .01 },
   { prefix: '/generate/music', kind: 'music', env: 'BAO_EDIT_PRICE_MUSIC_USD', fallback: .05 },
