@@ -65,10 +65,12 @@ export async function generateBaoWan2gpVideo(
       ((metadata.sliding_window === true || schema.definition?.sliding_window === true) ? 737 : 337);
     const isFrames = input.generationMode === 'frames';
     const isIngredients = input.generationMode === 'ingredients';
+    const isMiniMaxH3 = modelType === 'minimax_h3_fl2va';
     if (isFrames && (imageRoles.start !== true || imageRoles.end !== true)) throw new Error('Selected WanGP model does not support both start and end frames.');
     const audioRoles = metadata.media_inputs?.audio ?? {};
     const videoRoles = metadata.media_inputs?.video ?? {};
-    if (isIngredients && input.refImagePaths.length && !(imageRoles.reference === true || imageRoles.single_reference === true || imageRoles.multiple_references === true)) throw new Error('Selected WanGP model does not support reference images.');
+    if (isIngredients && input.refImagePaths.length && !(imageRoles.reference === true || imageRoles.single_reference === true || imageRoles.multiple_references === true || (isMiniMaxH3 && imageRoles.start === true && imageRoles.end === true))) throw new Error('Selected WanGP model does not support reference images.');
+    if (isIngredients && isMiniMaxH3 && input.refImagePaths.length > 2) throw new Error('MiniMax H3 accepts up to two images: a start image and an end image.');
     if (isIngredients && input.refAudioPaths.length && audioRoles.reference !== true) throw new Error('Selected WanGP model does not support reference audio.');
     if (isIngredients && input.refVideoPaths.length && videoRoles.reference !== true) throw new Error('Selected WanGP model does not support reference video.');
     if (isFrames && !input.firstFramePath) throw new Error('First frame is required.');
@@ -82,7 +84,7 @@ export async function generateBaoWan2gpVideo(
     const ingredientMode = String(input.settings?.video_prompt_type ?? (imageRoles.multiple_references ? 'I' : 'S'));
     const modeChoices = schema.setting_values?.video_prompt_type?.image_ref_choices?.choices ?? [];
     const validMode = modeChoices.some((choice: any) => (typeof choice === 'string' ? choice : String(choice.value ?? choice.id ?? '')) === ingredientMode);
-    if (isIngredients && !validMode) throw new Error('Selected reference mode is not supported by this model.');
+    if (isIngredients && !isMiniMaxH3 && !validMode) throw new Error('Selected reference mode is not supported by this model.');
     if (isIngredients && ingredientMode.includes('K') && imageRoles.background !== true) throw new Error('This model does not support a background reference.');
     if (isIngredients && modelType === 'ltx2_25_22B_msr' && input.refImagePaths.length > (ingredientMode.includes('K') ? 5 : 4)) throw new Error('LTX-2.5 MSR supports up to 4 subjects, with an optional background.');
     if (isIngredients && ingredientMode.includes('K') && input.refImagePaths.length < 2) throw new Error('Background reference mode requires a background and at least one subject.');
@@ -107,7 +109,8 @@ export async function generateBaoWan2gpVideo(
       prompt: input.prompt,
       settings: {
         ...extraSettings, resolution, video_length: frames,
-        ...(imageRefs ? { image_refs: imageRefs, ...(ingredientMode ? { video_prompt_type: ingredientMode } : {}) } : {}),
+        ...(imageRefs && isMiniMaxH3 ? { image_start: imageRefs[0], image_prompt_type: imageRefs.length > 1 ? 'SE' : 'S', ...(imageRefs[1] ? { image_end: imageRefs[1] } : {}) } : {}),
+        ...(imageRefs && !isMiniMaxH3 ? { image_refs: imageRefs, ...(ingredientMode ? { video_prompt_type: ingredientMode } : {}) } : {}),
         ...(videoRefs.length ? { video_guide: videoRefs[0], ...(videoRefs[1] ? { video_guide2: videoRefs[1] } : {}), ...(videoRefs[2] ? { video_guide3: videoRefs[2] } : {}) } : {}),
         ...(audioRefs.length ? { audio_guide: audioRefs[0], ...(audioRefs[1] ? { audio_guide2: audioRefs[1] } : {}), ...(audioRefs[2] ? { audio_guide3: audioRefs[2] } : {}) } : {}),
         ...(firstFrame ? { image_start: firstFrame, image_prompt_type: lastFrame ? 'SE' : 'S' } : {}),

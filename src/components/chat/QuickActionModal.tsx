@@ -25,7 +25,7 @@ interface FrameModelSchema {
   resolutions: Array<{ label: string; value: string; tier: string }>;
 }
 interface IngredientModelSchema extends FrameModelSchema {
-  singleReference: boolean; multipleReferences: boolean; supportsBackground: boolean; supportsReference: boolean;
+  singleReference: boolean; multipleReferences: boolean; supportsBackground: boolean; supportsReference: boolean; supportsStartEnd?: boolean;
   supportsAudioReference: boolean; supportsVideoReference: boolean;
   maxReferences: number | null; maxSubjects: number | null; maxAudioReferences: number | null; maxVideoReferences: number | null;
   modes: Array<{ label: string; value: string }>; audioModes: Array<{ label: string; value: string }>; videoModes: Array<{ label: string; value: string }>;
@@ -45,7 +45,12 @@ function readWanConfigCache(): WanVideoConfig | null {
   try {
     const raw = JSON.parse(localStorage.getItem(WAN_CONFIG_KEY) || 'null');
     if (!raw?.config || Date.now() - Number(raw.savedAt) > 24 * 60 * 60_000) return null;
-    return { ...raw.config, pricing: raw.config.pricing ?? (wanCatalog as WanVideoConfig).pricing } as WanVideoConfig;
+    const publicFrameModels = new Set(['ltx2_25_22B', 'ltx2_25_22B_distilled']);
+    const publicIngredientModels = new Set(['ltx2_25_22B_msr', 'minimax_h3_fl2va']);
+    return { ...raw.config,
+      frameModels: (raw.config.frameModels ?? []).filter((model: FrameModelSchema) => publicFrameModels.has(model.modelType)),
+      ingredientModels: (raw.config.ingredientModels ?? []).filter((model: IngredientModelSchema) => publicIngredientModels.has(model.modelType)),
+      pricing: raw.config.pricing ?? (wanCatalog as WanVideoConfig).pricing } as WanVideoConfig;
   } catch { return null; }
 }
 interface QuickActionModalProps {
@@ -84,7 +89,15 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   const [renderStatus, setRenderStatus] = useState<string | null>(null);
   const [mode, setMode] = useState<'frames' | 'ingredients' | 'style'>(initialMode ?? 'frames');
   const [framesQuantity, setFramesQuantity] = useState<number>(1);
-  const [wanConfig, setWanConfig] = useState<WanVideoConfig | null>(() => readWanConfigCache() ?? wanCatalog as WanVideoConfig);
+  const [wanConfig, setWanConfig] = useState<WanVideoConfig | null>(() => {
+    const cached = readWanConfigCache();
+    if (cached) return cached;
+    const catalog = wanCatalog as WanVideoConfig;
+    return { ...catalog,
+      frameModels: catalog.frameModels.filter((model) => ['ltx2_25_22B', 'ltx2_25_22B_distilled'].includes(model.modelType)),
+      ingredientModels: catalog.ingredientModels.filter((model) => ['ltx2_25_22B_msr', 'minimax_h3_fl2va'].includes(model.modelType)),
+    };
+  });
   const [isLoadingWanConfig, setIsLoadingWanConfig] = useState(true);
   const [wanConfigVerified, setWanConfigVerified] = useState(false);
   const [publishedPricing, setPublishedPricing] = useState<WanVideoConfig["pricing"]>();
@@ -179,7 +192,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   const hasImageIngredients = ingredientReferenceTotal > 0;
   const ingredientSubjectCount = ingredients.filter((i) => ['image', 'character'].includes(i.kind) && i.asset).length;
   const ingredientBackgroundCount = ingredients.filter((i) => i.kind === 'background' && i.asset).length;
-  const ingredientCountValid = (!ingredientReferencePaths.length || (!ingredientModel?.singleReference || ingredientReferencePaths.length === 1) && (ingredientModel?.maxReferences == null || ingredientReferencePaths.length <= ingredientModel.maxReferences)) &&
+  const ingredientCountValid = (!ingredientReferencePaths.length || (!ingredientModel?.singleReference || ingredientReferencePaths.length === 1) && (ingredientModel?.maxReferences == null || ingredientReferencePaths.length <= ingredientModel.maxReferences) && (!ingredientModel?.supportsStartEnd || ingredientModel.supportsReference || ingredientReferencePaths.length <= 2)) &&
     (!ingredientVideoReferencePaths.length || (ingredientModel?.supportsVideoReference && ingredientVideoReferencePaths.length <= (ingredientModel.maxVideoReferences ?? 3))) &&
     (!ingredientAudioReferencePaths.length || (ingredientModel?.supportsAudioReference && ingredientAudioReferencePaths.length <= (ingredientModel.maxAudioReferences ?? 3))) &&
     (!ingredientModel?.maxSubjects || ingredientSubjectCount <= ingredientModel.maxSubjects) &&
@@ -791,6 +804,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                   {([
                     ...(ingredientModel?.supportsBackground && hasDedicatedBackgroundMode ? [{ kind: 'background' as const, label: t('Bối cảnh'), limit: 1 }] : []),
                     ...(ingredientModel?.supportsReference ? [{ kind: 'image' as const, label: t('Ảnh tham chiếu'), limit: ingredientModel.maxSubjects ?? ingredientModel.maxReferences ?? (ingredientModel.singleReference ? 1 : null) }] : []),
+                    ...(!ingredientModel?.supportsReference && ingredientModel?.supportsStartEnd ? [{ kind: 'image' as const, label: t('Ảnh đầu/cuối'), limit: 2 }] : []),
                     ...(ingredientModel?.supportsVideoReference ? [{ kind: 'video' as const, label: t('Video'), limit: ingredientModel.maxVideoReferences }] : []),
                     ...(ingredientModel?.supportsAudioReference ? [{ kind: 'voice' as const, label: t('Âm thanh'), limit: ingredientModel.maxAudioReferences }] : []),
                   ]).map(({ kind, label, limit }) => {
@@ -841,7 +855,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                     <select value={framesQuantity} onChange={(e) => setFramesQuantity(Number(e.target.value))}>{[1, 2, 3, 4].map((q) => <option key={q} value={q}>x{q}</option>)}</select>
                   </label>
                 </div>
-                {ingredientModel && <p data-testid="qa-ingredients-capabilities">{t('Giới hạn model')} · {ingredientModel.supportsReference ? t('Ảnh tham chiếu') : ''}{ingredientModel.maxReferences ? ' · ' + ingredientModel.maxReferences : ''}{ingredientModel.supportsVideoReference ? ' · Video' : ''}{ingredientModel.supportsAudioReference ? ' · Âm thanh' : ''}</p>}
+                {ingredientModel && <p data-testid="qa-ingredients-capabilities">{t('Giới hạn model')} · {ingredientModel.supportsReference ? t('Ảnh tham chiếu') : ingredientModel.supportsStartEnd ? t('Ảnh đầu/cuối') : ''}{ingredientModel.maxReferences ? ' · ' + ingredientModel.maxReferences : ''}{ingredientModel.supportsVideoReference ? ' · Video' : ''}{ingredientModel.supportsAudioReference ? ' · Âm thanh' : ''}</p>}
               </section>
               <section className="qa-section">
                 <label className="qa-frame-field">{t('Prompt video')}

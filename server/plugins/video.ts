@@ -526,7 +526,16 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
         try {
           const apiKey = options.baoWan2gpApiKey || getKey('BAOWAN2GP_API_KEY').trim();
           if (!apiKey) throw new Error('Bao Wan2GP API is not configured');
-          if (schemaCache && schemaCache.key === apiKey && schemaCache.expiresAt > Date.now()) { sendJson(res, 200, schemaCache.body); return; }
+          const tenant = (req as typeof req & { baoTenant?: { is_admin?: boolean } }).baoTenant;
+          const isAdmin = tenant?.is_admin === true;
+          const customerFrameModels = new Set(['ltx2_25_22B', 'ltx2_25_22B_distilled']);
+          const customerIngredientModels = new Set(['ltx2_25_22B_msr', 'minimax_h3_fl2va']);
+          const forTenant = (body: any) => isAdmin ? body : ({
+            ...body,
+            frameModels: (body.frameModels ?? []).filter((model: any) => customerFrameModels.has(model.modelType)),
+            ingredientModels: (body.ingredientModels ?? []).filter((model: any) => customerIngredientModels.has(model.modelType)),
+          });
+          if (schemaCache && schemaCache.key === apiKey && schemaCache.expiresAt > Date.now()) { sendJson(res, 200, forTenant(schemaCache.body)); return; }
           const base = new URL(options.baoWan2gpBaseUrl || 'https://taovideoai-api.bao-trangia012.workers.dev');
           if (base.protocol !== 'https:' || base.hostname !== 'taovideoai-api.bao-trangia012.workers.dev') throw new Error('Invalid WanGP API host');
           const headers = { Authorization: `Bearer ${apiKey}`, Accept: 'application/json', 'User-Agent': 'OpenChatCut/0.2.17' };
@@ -586,7 +595,9 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
             if (!entry) return false;
             const media = entry.schema.metadata?.media_inputs ?? {};
             const image = media.image ?? {}, audio = media.audio ?? {}, video = media.video ?? {};
+            const modelType = String(entry.item.model_type ?? entry.item.id ?? '');
             return image.reference === true || image.single_reference === true || image.multiple_references === true ||
+              (modelType === 'minimax_h3_fl2va' && image.start === true && image.end === true) ||
               audio.reference === true || video.reference === true;
           }).map(({ item, modelType, schema }) => {
               const metadata = schema.metadata ?? {};
@@ -613,6 +624,7 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
                 multipleReferences: imageRoles.multiple_references === true,
                 supportsBackground: imageRoles.background === true,
                 supportsReference: imageRoles.reference === true,
+                supportsStartEnd: imageRoles.start === true && imageRoles.end === true,
                 supportsAudioReference: audioRoles.reference === true,
                 supportsVideoReference: videoRoles.reference === true,
                 maxReferences: Number.isFinite(maxReferences) && maxReferences > 0 ? Math.floor(maxReferences) : null,
@@ -639,7 +651,7 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
           } catch { /* The editor retains its published pricing snapshot. */ }
           const responseBody = { source: 'WanGP model schema', frameModels, ingredientModels, pricing };
           schemaCache = { key: apiKey, expiresAt: Date.now() + 5 * 60_000, body: responseBody };
-          sendJson(res, 200, responseBody);
+          sendJson(res, 200, forTenant(responseBody));
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           server.config.logger.error(`[generate:video-models] ${message}`);
