@@ -1,4 +1,4 @@
-import { mkdir, copyFile } from 'node:fs/promises';
+import { cp, mkdir, copyFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { VIDEO_STYLES } from '../src/library/videoStyleCatalog.ts';
 
@@ -11,3 +11,6 @@ for (const style of VIDEO_STYLES) {
   );
 }
 console.log('Copied 99 style preview frames to dist/embed/style-previews.');
+
+await cp(join(process.cwd(), 'public', 'fonts'), join(process.cwd(), 'dist', 'embed', 'fonts'), { recursive: true });
+console.log('Copied offline fonts to dist/embed/fonts.');

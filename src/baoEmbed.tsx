@@ -6,10 +6,10 @@ import { loadProjectFonts } from './fonts/googleFonts';
 import { hydratePlugins } from './plugins/store';
 import { initSkins } from './skins';
 
-const API_ORIGIN = 'https://edit.baobaooo.com';
+const API_ORIGIN = 'https://taovideoai-api.bao-trangia012.workers.dev';
+const API_BASE = API_ORIGIN + '/api/bao-edit';
 const API_PATHS = ['/api/', '/llm', '/e2b', '/generate', '/render', '/export', '/upload', '/media', '/assemblyai', '/agent-runs', '/jobs', '/skills'];
 let cssNode: HTMLStyleElement | null = null;
-let cssLink: HTMLLinkElement | null = null;
 let mediaObserver: MutationObserver | null = null;
 const mounted = new Map<HTMLElement, { root: Root; restoreFetch: () => void; previousEmbeddedMode?: boolean }>();
 
@@ -25,13 +25,14 @@ function installApiBridge(token: string): () => void {
       const apiUrl = new URL(API_ORIGIN);
       sourceUrl.protocol = apiUrl.protocol;
       sourceUrl.host = apiUrl.host;
+      sourceUrl.pathname = '/api/bao-edit' + sourceUrl.pathname;
       const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
       const headers = new Headers(request?.headers);
       new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
       if (token) headers.set('Authorization', `Bearer ${token}`);
       if (method !== 'GET' && method !== 'HEAD') headers.set('x-bao-tenant-request', '1');
       const target = request ? new Request(sourceUrl, request) : sourceUrl;
-      return originalFetch(target, { ...init, headers, credentials: 'include' });
+      return originalFetch(target, { ...init, headers, credentials: 'omit' });
     } catch { return originalFetch(input, init); }
   }) as typeof window.fetch;
   return () => { window.fetch = originalFetch; };
@@ -43,8 +44,8 @@ function installMediaBridge(): void {
     if (!(element instanceof HTMLMediaElement) && !(element instanceof HTMLImageElement) && !(element instanceof HTMLSourceElement)) return;
     const value = element.getAttribute('src');
     if (!value || !value.startsWith('/media/')) return;
-    element.crossOrigin = 'use-credentials';
-    element.setAttribute('src', API_ORIGIN + value);
+    element.crossOrigin = 'anonymous';
+    element.setAttribute('src', API_BASE + value);
   };
   mediaObserver = new MutationObserver((records) => {
     for (const record of records) {
@@ -64,16 +65,9 @@ function installCss(): void {
   if (cssNode) return;
   const style = document.createElement('style');
   style.dataset.openchatcutEmbed = 'true';
-  style.textContent = editorCss.split('url(/').join('url(' + API_ORIGIN + '/');
+  style.textContent = editorCss.split('url(/').join('url(/embed/');
   document.head.appendChild(style);
   cssNode = style;
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = API_ORIGIN + '/embed/openchatcut.css';
-  link.crossOrigin = 'anonymous';
-  link.dataset.openchatcutEmbed = 'true';
-  document.head.appendChild(link);
-  cssLink = link;
 }
 
 export async function mount(container: HTMLElement, token: string): Promise<() => void> {
@@ -118,5 +112,5 @@ export function unmount(container: HTMLElement): void {
   entry.restoreFetch();
   mounted.delete(container);
   if (!mounted.size) (window as Window & { __OPENCHATCUT_EMBEDDED__?: boolean }).__OPENCHATCUT_EMBEDDED__ = entry.previousEmbeddedMode;
-  if (!mounted.size && cssNode) { cssNode.remove(); cssNode = null; cssLink?.remove(); cssLink = null; mediaObserver?.disconnect(); mediaObserver = null; }
+  if (!mounted.size && cssNode) { cssNode.remove(); cssNode = null; mediaObserver?.disconnect(); mediaObserver = null; }
 }

@@ -114,7 +114,7 @@ export function BaoLoginGate({ onSuccess }: { onSuccess: () => void }) {
       }}>
         <h1 style={{ margin: '0 0 6px', fontSize: 20, fontWeight: 700 }}>🎬 Bao Studio Editor</h1>
         <p style={{ margin: '0 0 20px', fontSize: 13, color: '#9aa3b2', lineHeight: 1.5 }}>
-          Đăng nhập trực tiếp bằng tài khoản Bao Studio để dùng editor độc lập trên edit.baobaooo.com.
+          Đăng nhập bằng tài khoản Bao Studio để tiếp tục chỉnh sửa trong thẻ Edit.
         </p>
         <button
           id="bao-edit-google-btn"

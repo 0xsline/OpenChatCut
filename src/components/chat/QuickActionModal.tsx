@@ -8,7 +8,7 @@ import wanCatalog from '../../library/wanVideoCatalog.json';
 import { publishedVideoRate } from '../../library/wanVideoPricing';
 import './QuickActionModal.css';
 
-const STYLE_PREVIEW_BASE = 'https://edit.baobaooo.com/embed/style-previews/';
+const STYLE_PREVIEW_BASE = '/embed/style-previews/';
 
 interface AssetRef {
   id: string;

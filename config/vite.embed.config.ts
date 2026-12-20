@@ -11,7 +11,7 @@ export default defineConfig({
     'process.env.NODE_ENV': JSON.stringify('production'),
     __APP_VERSION__: JSON.stringify(appPackage.version),
   },
-  base: 'https://edit.baobaooo.com/embed/',
+  base: '/embed/',
   plugins: [react()],
   publicDir: false,
   build: {
