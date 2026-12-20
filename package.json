@@ -91,7 +91,7 @@
     "verify:fal": "node --import tsx server/plugins/fal-catalog-input.verify.ts && node --import tsx server/plugins/fal-provider.verify.ts && node --import tsx server/plugins/fal-client.verify.ts && node --import tsx server/plugins/fal-routing.verify.ts",
     "verify:system-fonts": "tsx server/plugins/system-fonts.verify.ts && tsx --tsconfig tsconfig.app.json src/fonts/systemFonts.verify.ts && tsx --tsconfig tsconfig.app.json src/editor/TimelineGraphicLayers.verify.ts",
     "verify:bao-tenant": "tsx scripts/verify-bao-tenant-isolation.ts",
-    "build:bao-embed": "vite build --config config/vite.embed.config.ts",
+    "build:bao-embed": "tsx scripts/generate-99-style-guides.ts && vite build --config config/vite.embed.config.ts && tsx scripts/copy-style-previews.ts",
     "generate:style-guides": "tsx scripts/generate-99-style-guides.ts"
   },
   "dependencies": {

@@ -8,6 +8,8 @@ import wanCatalog from '../../library/wanVideoCatalog.json';
 import { publishedVideoRate } from '../../library/wanVideoPricing';
 import './QuickActionModal.css';
 
+const STYLE_PREVIEW_BASE = 'https://edit.baobaooo.com/embed/style-previews/';
+
 interface AssetRef {
   id: string;
   name: string;
@@ -687,7 +689,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                 {VIDEO_STYLES.filter((item) => item.category === styleCategory).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
             </label>
-            {selectedStyle && <p style={{ margin: '10px 0 0', fontSize: 12, color: theme.textDim }}><strong style={{ color: theme.text }}>{selectedStyle.name}</strong>{' · '}{selectedStyle.look}</p>}
+            {selectedStyle && <div data-testid="qa-style-preview" style={{ marginTop: 12, fontSize: 12, color: theme.textDim }}><img data-testid="qa-style-preview-image" src={STYLE_PREVIEW_BASE + selectedStyle.id + '.svg'} alt={selectedStyle.name + ' style preview'} style={{ display: 'block', width: '100%', maxWidth: 500, aspectRatio: '16 / 9', objectFit: 'cover', borderRadius: 8, border: '1px solid ' + theme.border, marginBottom: 8, background: theme.panelAlt }} /><strong style={{ color: theme.text }}>{selectedStyle.name}</strong>{' · '}{selectedStyle.look}</div>}
             {error && <p role="alert" style={{ color: theme.danger, fontSize: 12 }}>{error}</p>}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
               <button data-testid="qa-style-apply" onClick={() => saveStyle(visualStyleId)} disabled={!visualStyleId} style={{ minHeight: 40, padding: '8px 16px', border: 'none', borderRadius: 6, background: visualStyleId ? theme.accent : theme.border, color: visualStyleId ? theme.onAccent : theme.textDim, cursor: visualStyleId ? 'pointer' : 'not-allowed', fontSize: 13, fontWeight: 700 }}>{t('Dùng style này trong chat')}</button>
@@ -875,7 +877,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                     </select>
                   </label>
                 </div>
-                {selectedStyle && <div className="qa-style-preview"><strong>{selectedStyle.name}</strong><p>{selectedStyle.look}</p></div>}
+                {selectedStyle && <div className="qa-style-preview"><img data-testid="qa-style-preview-image" src={STYLE_PREVIEW_BASE + selectedStyle.id + '.svg'} alt={selectedStyle.name + ' style preview'} style={{ display: 'block', width: '100%', aspectRatio: '16 / 9', objectFit: 'cover', borderRadius: 8, border: '1px solid ' + theme.border, marginBottom: 8, background: theme.panelAlt }} /><strong>{selectedStyle.name}</strong><p>{selectedStyle.look}</p></div>}
                 <button className="qa-primary" data-testid="qa-style-create-tab" onClick={handleSaveStyleMode} disabled={!visualStyleId}>{t('Dùng style này trong chat')}</button>
                 {error && <p role="alert">{error}</p>}
               </section>

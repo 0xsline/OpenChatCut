@@ -2,8 +2,16 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { VIDEO_STYLES } from '../src/library/videoStyleCatalog.ts';
 import { STYLE_DIRECTIVES } from '../src/library/styleDirectives.ts';
+import { styledSceneSvg } from '../server/plugins/styled-video-render.ts';
 
 const root = join(process.cwd(), 'style-library');
+const illustrations: Record<string, string> = {
+  'Illustration': 'flower', 'Print & Surface': 'document', 'Shapes & Typography': 'chart',
+  'Film & Motion': 'camera', '3D Worlds': 'home', 'Data & Places': 'globe',
+  'Screens & Interfaces': 'chart', 'Light & Signal': 'lightbulb', 'Documentary': 'document',
+  'Characters & Panels': 'people', 'Handmade Materials': 'flower', 'Science & Instruments': 'compass',
+  'Retro Play': 'chart', 'Product & Space': 'coin', 'Abstract Motion': 'lightbulb',
+};
 const categoryRules: Record<string, string> = {
   'Illustration': 'Build the image through drawn or painted marks; keep paper and pigment visible.',
   'Print & Surface': 'Use finite ink layers, transfer, registration or carved marks with tactile edges.',
@@ -57,5 +65,28 @@ ${d.checks.map((check) => '- [ ] ' + check).join('\n')}
   const directory = join(root, style.id);
   await mkdir(directory, { recursive: true });
   await writeFile(join(directory, 'STYLE.md'), text, 'utf8');
+  const scene = {
+    title: style.name,
+    caption: style.look.slice(0, 125),
+    visualDirection: style.look.slice(0, 180),
+    narration: 'A small traveler follows a clear path and finds a welcoming place.',
+    language: 'en',
+    illustration: illustrations[style.category] ?? 'lightbulb',
+    seconds: 4,
+    styleId: style.id,
+  };
+  await writeFile(join(directory, 'DEMO.svg'), styledSceneSvg(scene), 'utf8');
+  await writeFile(join(directory, 'DEMO.md'), `# ${style.name} demo frame
+
+This original sample frame shows the shared story idea through the selected style's current code renderer.
+
+![${style.name} sample frame](DEMO.svg)
+
+Scene source:
+
+\`\`\`json
+${JSON.stringify(scene, null, 2)}
+\`\`\`
+`, 'utf8');
 }
-console.log('Generated 99 per-style STYLE.md guides.');
+console.log('Generated 99 per-style STYLE.md guides and demo frames.');
