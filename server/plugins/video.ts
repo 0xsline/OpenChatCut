@@ -568,6 +568,9 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
             await schemaFor(h3Catalog),
           ];
           const frameCatalog = models.filter((item) => !['ltx2_25_22B_msr', 'minimax_h3_fl2va'].includes(String(item.model_type ?? item.id)));
+          for (const [modelType, name] of [['ltx2_25_22B', 'LTX-2.5 Dev 22B'], ['ltx2_25_22B_distilled', 'LTX-2.5 Distilled 22B']]) {
+            if (!frameCatalog.some((item) => String(item.model_type ?? item.id) === modelType)) frameCatalog.push({ model_type: modelType, name });
+          }
           for (let offset = 0; offset < frameCatalog.length; offset += 4) {
             const batch = await Promise.all(frameCatalog.slice(offset, offset + 4).map(schemaFor));
             schemas.push(...batch);
