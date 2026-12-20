@@ -1,0 +1,35 @@
+import { VIDEO_STYLES } from './videoStyleCatalog';
+export type StyleDirective={id:string;name:string;agentPrompt:string;medium:string;motion:string;surface:string;composition:string;checks:string[]};
+type Recipe=Omit<StyleDirective,'id'|'name'|'checks'|'agentPrompt'>;
+const groups:Record<string,Recipe>={
+'Illustration':{medium:'handmade illustration, with drawn edges and visible pigment pressure',motion:'slow parallax and progressive detail reveals',surface:'paper grain, layered pigment, and controlled imperfect edges',composition:'one expressive subject, supporting labels, open paper margins'},
+'Print & Surface':{medium:'physical printmaking with finite spot inks',motion:'registration shift, ink pull, and tactile layer offsets',surface:'halftone, fibers, plate wear, or carved marks',composition:'bold silhouettes, cropped forms, layered print blocks'},
+'Shapes & Typography':{medium:'graphic design where type is an active shape',motion:'measured typographic entrances and grid-based movement',surface:'matte vector shapes with restrained print texture',composition:'strict grid, active negative space, clear type hierarchy'},
+'Film & Motion':{medium:'analogue film language and motivated camera framing',motion:'measured camera drift with restrained gate movement',surface:'style-appropriate grain, weave, halation, or tape response',composition:'cinematic framing with motivated focal subject'},
+'3D Worlds':{medium:'crafted dimensional scene with foreground and depth cues',motion:'slow orbit, parallax, or object turntable',surface:'material-specific clay, paper, glass, plastic, or miniature response',composition:'foreground, middle distance, readable scale'},
+'Data & Places':{medium:'spatial data illustration with orientation and scale',motion:'trace a route or disclose data in a deliberate sequence',surface:'map, chart, plot, or model material',composition:'legend, scale, landmarks, and readable data hierarchy'},
+'Screens & Interfaces':{medium:'designed screen/interface with believable states',motion:'cursor focus and purposeful interface changes',surface:'pixel grid, phosphor, glass, or paper-screen response',composition:'screen hierarchy with legible panels and focused callouts'},
+'Light & Signal':{medium:'light drawing or signal visualization',motion:'trace, pulse, sweep, or accumulate light in rhythm',surface:'sharp luminous core, controlled halo, deep negative space',composition:'one luminous focal path against a dark field'},
+'Documentary':{medium:'evidence-led editorial storytelling',motion:'show source evidence before interpretation',surface:'document, archive, broadcast, or camera material',composition:'source, context, and conclusion; never invent facts'},
+'Characters & Panels':{medium:'character-led illustrated storytelling',motion:'pose changes, held beats, and panel reveals',surface:'style-appropriate ink, cel, paper, or panel grain',composition:'expressive pose, clear eye-line, continuous character identity'},
+'Handmade Materials':{medium:'physical craft with visible construction',motion:'fold, cut, assemble, lift, or stop-motion',surface:'fibers, folds, seams, cut edges, and cast shadows',composition:'layered material pieces with clear depth'},
+'Science & Instruments':{medium:'instrument-mediated visualization',motion:'scan, focus, measure, then disclose evidence',surface:'optical, thermal, scan, or archive response',composition:'specimen, scale, calibrated markers, legible labels'},
+'Retro Play':{medium:'era-specific game and readable play language',motion:'stepped sprite motion, state changes, score-safe timing',surface:'pixel grid, CRT, or period print wear',composition:'clear player/object hierarchy and game-screen framing'},
+'Product & Space':{medium:'product presentation with material-true lighting',motion:'measured orbit, push-in, or feature reveal',surface:'controlled specular response and clean material texture',composition:'hero object, purposeful negative space, feature callouts'},
+'Abstract Motion':{medium:'procedural abstract motion tied to the idea',motion:'repeatable parameter-driven motion with a clear rhythm',surface:'coherent procedural marks, no random decoration',composition:'one visual system with balanced focal hierarchy'}};
+function hash(s:string){let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0}
+function specific(text:string,seed:number){const t=text.toLowerCase(),pick=(a:string[])=>a[seed%a.length]!;
+if(/pencil|engraving|etch|woodcut|scratchboard|plotter/.test(t))return {surface:pick(['cross-hatched pencil grain','engraved parallel cuts','measured single-weight plotted lines'])};
+if(/watercolor|wash|gouache|oil|pastel|crayon|pigment/.test(t))return {medium:'layered pigment illustration',surface:pick(['translucent pigment edges on paper','opaque brush shapes with softened edges','powdery pigment with soft bloom'])};
+if(/pixel|dither|arcade|voxel/.test(t))return {medium:'pixel-aligned art with stepped contours',motion:'sprite-like stepped motion with held poses',surface:'limited palette and intentional dithering'};
+if(/neon|laser|firefly|oscilloscope|circuit/.test(t))return {medium:'luminous signal drawing',motion:'trace the light path in sequence',surface:'sharp luminous core with restrained halo'};
+if(/map|satellite|lidar|transit|route|survey/.test(t))return {composition:'oriented map with scale, legend, route, labeled landmarks',motion:'follow a route between landmarks'};
+if(/paper|cutout|pop-up|puppet|glass|diorama|miniature|clay/.test(t))return {medium:'constructed layered scene',motion:'move physical layers with distinct depth'};
+if(/type|headline|wordmark|title|swiss|bauhaus|poster/.test(t))return {composition:'typographic hierarchy leads; shapes support meaning',motion:'type enters, scales, and resolves on deliberate beats'};
+return {}}
+export const STYLE_DIRECTIVES=VIDEO_STYLES.map(style=>{const seed=hash(style.id),base=groups[style.category]||groups.Illustration,d={...base,...specific(style.name+' '+style.look,seed)};
+const checks=['Make the style recognizable from medium and mark-making, not title alone.','Faithfully express the visual identity: '+style.look,'Preserve legibility, continuity, and factual accuracy.'];
+const agentPrompt='STYLE PLAYBOOK: '+style.name+' ('+style.id+'). Identity: '+style.look+'. Medium: '+d.medium+'. Composition: '+d.composition+'. Surface and marks: '+d.surface+'. Motion: '+d.motion+'. Describe a specific visible action in every shot; avoid generic centered-icon slides. Maintain subject and palette continuity. Self-check: '+checks.join(' ');
+return {id:style.id,name:style.name,...d,checks,agentPrompt}});
+export function getStyleDirective(id:string){const d=STYLE_DIRECTIVES.find(x=>x.id===id);if(!d)throw new Error('Unknown 99 Style: '+id);return d}
+export function verifyStyleDirectives(){if(STYLE_DIRECTIVES.length!==99||new Set(STYLE_DIRECTIVES.map(x=>x.id)).size!==99)throw new Error('Missing or duplicate style playbook');for(const d of STYLE_DIRECTIVES)if(!d.agentPrompt.includes(d.name)||!d.agentPrompt.includes(d.id)||d.checks.length<3)throw new Error('Incomplete style playbook '+d.id)}

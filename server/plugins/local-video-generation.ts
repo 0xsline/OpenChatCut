@@ -8,6 +8,7 @@ import { uploadDir } from '../media-dir.ts';
 import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
 import { spawnMediaProcess } from '../media-process.ts';
 import { validateStyledScenes, styledSceneSvg } from './styled-video-render.ts';
+import { getStyleDirective } from '../../src/library/styleDirectives.ts';
 
 /** POST /generate/video-local
  * Tạo video cục bộ trên VPS bằng FFmpeg/Remotion, không cần WanGP GPU.
@@ -54,9 +55,14 @@ function runBin(bin: string, args: string[]): Promise<void> {
     child.on('error', rejectPromise);
     child.on('close', (code: number | null) => {
       if (code === 0) resolvePromise();
-      else rejectPromise(new Error(`${bin} exited with code ${code}: ${stderr.slice(-500)}`));
+      else rejectPromise(new Error(`${bin} exited with code ${code}: ${stderr.slice(-4000)}`));
     });
   });
+}
+
+function synthesizeNarration(text: string, voice: string, outputFile: string): Promise<void> {
+  const voices: Record<string, string> = { vi: 'vi-vn-x-south', en: 'en-us', zh: 'zh', ja: 'ja', ko: 'ko', es: 'es', fr: 'fr', de: 'de' };
+  return runBin('/usr/bin/espeak-ng', ['-v', voices[voice] ?? voices.vi!, '-s', '185', '-a', '150', '-w', outputFile, text]);
 }
 
 function probeDurationSeconds(file: string): Promise<number> {
@@ -169,13 +175,31 @@ export async function renderStyledScenes(input: unknown): Promise<{ url: string;
       const svg = join(work, 'scene-' + i + '.svg');
       const png = join(work, 'scene-' + i + '.png');
       const mp4 = join(work, 'part-' + i + '.mp4');
+      const voice = join(work, 'voice-' + i + '.wav');
+      const voiceCode = scenes[i]!.language ?? 'vi';
+      await synthesizeNarration(scenes[i]!.narration, voiceCode, voice);
       await writeFile(svg, styledSceneSvg(scenes[i]!));
       await runBin(process.platform === 'linux' ? '/usr/bin/ffmpeg' : ffmpegBin(), ['-nostdin','-v','error','-y','-f','image2','-vcodec','librsvg','-i',svg,'-frames:v','1',png]);
-      const motion = i % 2 === 0
-        ? "zoompan=z='1.035':x='(iw-iw/zoom)/2+on*0.05':y='(ih-ih/zoom)/2':d=1:s=1280x720:fps=30,format=yuv420p"
-        : "zoompan=z='1.035':x='(iw-iw/zoom)/2-on*0.05':y='(ih-ih/zoom)/2':d=1:s=1280x720:fps=30,format=yuv420p";
-      await runBin(ffmpegBin(), ['-nostdin','-v','error','-y','-loop','1','-framerate','30','-i',png,
-        '-t',String(scenes[i]!.seconds),'-vf',motion,'-c:v','libx264','-preset','ultrafast','-threads','2','-crf','22',mp4]);
+      const movement = getStyleDirective(scenes[i]!.styleId).motion.toLowerCase();
+      const direction = i % 2 === 0 ? 'on*0.05' : '0-on*0.05';
+      const camera = /stepped|sprite/.test(movement)
+        ? "zoompan=z='1.012':x='(iw-iw/zoom)/2+floor(on/4)*0.2':y='(ih-ih/zoom)/2':d=1:s=1280x720:fps=30"
+        : /route|trace|follow/.test(movement)
+          ? "zoompan=z='1.025':x='(iw-iw/zoom)/2+" + direction + "':y='(ih-ih/zoom)/2':d=1:s=1280x720:fps=30"
+          : /registration|stop-motion|fold|assemble/.test(movement)
+            ? "zoompan=z='1.018':x='(iw-iw/zoom)/2+sin(on*0.7)*1.5':y='(ih-ih/zoom)/2+cos(on*0.7)':d=1:s=1280x720:fps=30"
+            : "zoompan=z='1.035':x='(iw-iw/zoom)/2+" + direction + "':y='(ih-ih/zoom)/2':d=1:s=1280x720:fps=30";
+      const motion = camera + ',format=yuv420p';
+      const seconds = scenes[i]!.seconds;
+      const seed = [...scenes[i]!.styleId].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+      const rootTone = 110 + seed % 55;
+      const thirdTone = seed % 2 ? Math.round(rootTone * 1.2) : Math.round(rootTone * 1.25);
+      const music = 'aevalsrc=0.035*sin(2*PI*' + rootTone + '*t)+0.022*sin(2*PI*' + thirdTone + '*t)+0.015*sin(2*PI*' + rootTone*2 + '*t)+0.008*sin(2*PI*' + rootTone*3 + '*t):s=44100:d=' + seconds;
+      const fadeOutAt = Math.max(0, seconds - 0.45);
+      const audioFilter = '[1:a]volume=0.92,apad,atrim=duration=' + seconds + '[voice];[2:a]volume=0.2,afade=t=in:st=0:d=0.35,afade=t=out:st=' + fadeOutAt + ':d=0.45[music];[voice][music]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]';
+      await runBin(ffmpegBin(), ['-nostdin','-v','error','-y','-loop','1','-framerate','30','-i',png,'-i',voice,'-f','lavfi','-i',music,
+        '-filter_complex',audioFilter,'-map','0:v','-map','[a]','-t',String(seconds),'-vf',motion,
+        '-c:v','libx264','-preset','ultrafast','-threads','2','-crf','22','-c:a','aac','-b:a','96k','-ar','44100',mp4]);
       parts.push("file '" + mp4 + "'");
     }
     const list = join(work, 'parts.txt'), output = join(work, 'output.mp4');

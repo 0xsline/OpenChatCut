@@ -2,7 +2,7 @@ import { drawings } from '../../library/styledSceneArtwork';
 import { VIDEO_STYLES } from '../../library/videoStyleCatalog';
 import type { AgentContext } from '../context';
 
-type Scene = { title: string; caption: string; illustration: string; seconds: number };
+type Scene = { title: string; caption: string; visualDirection: string; narration: string; soundCue?: string; language?: string; illustration: string; seconds: number };
 type StyledScene = Scene & { styleId: string };
 
 /** Validate an LLM-authored scene plan without touching the user's timeline. */
@@ -19,12 +19,17 @@ export async function createStyledVideoScenes(args: Record<string, unknown>, _ct
     const title = String(scene.title ?? '').trim();
     const caption = String(scene.caption ?? '').trim();
     const illustration = String(scene.illustration ?? '');
+    const visualDirection = String(scene.visualDirection ?? '').trim();
+    const narration = String(scene.narration ?? '').trim();
+    const soundCue = String(scene.soundCue ?? '').trim();
+    const language = String(scene.language ?? 'vi');
+    if (!['vi','en','zh','ja','ko','es','fr','de'].includes(language)) return { error: 'Choose a supported narration language.' };
     const seconds = Number(scene.seconds);
-    if (!title || title.length > 65 || !caption || caption.length > 125 || !drawings[illustration]
+    if (!title || title.length > 65 || !caption || caption.length > 125 || !visualDirection || visualDirection.length > 180 || !narration || narration.length > 220 || soundCue.length > 100 || !drawings[illustration]
       || !Number.isFinite(seconds) || seconds < 1 || seconds > 15) {
       return { error: 'Each scene needs a short title, caption, valid illustration and 1 to 15 seconds.' };
     }
-    scenes.push({ title, caption, illustration, seconds, styleId });
+    scenes.push({ title, caption, visualDirection, narration, ...(soundCue ? { soundCue } : {}), language, illustration, seconds, styleId });
   }
   const sceneDuration = scenes.reduce((sum, scene) => sum + scene.seconds, 0);
   if (sceneDuration !== durationSeconds) return { error: 'Scene durations total ' + sceneDuration + 's; the requested duration is ' + durationSeconds + 's. Adjust the scenes and retry.' };
@@ -51,13 +56,17 @@ export async function renderStyledVideo(args: Record<string, unknown>, ctx: Agen
     return {
       title: String(scene.title ?? '').trim(),
       caption: String(scene.caption ?? '').trim(),
+      visualDirection: String(scene.visualDirection ?? '').trim(),
+      narration: String(scene.narration ?? '').trim(),
+      language: String(scene.language ?? 'vi'),
+      ...(String(scene.soundCue ?? '').trim() ? { soundCue: String(scene.soundCue).trim() } : {}),
       illustration: String(scene.illustration ?? ''),
       seconds: Number(scene.seconds),
       styleId,
     };
   });
   if (scenes.some((scene) => !scene.title || scene.title.length > 65 || !scene.caption || scene.caption.length > 125
-    || !drawings[scene.illustration] || !Number.isFinite(scene.seconds) || scene.seconds < 1 || scene.seconds > 15)) {
+    || !scene.visualDirection || scene.visualDirection.length > 180 || !scene.narration || scene.narration.length > 220 || (scene.soundCue?.length ?? 0) > 100 || !drawings[scene.illustration] || !Number.isFinite(scene.seconds) || scene.seconds < 1 || scene.seconds > 15)) {
     return { error: 'The scene plan contains invalid details. Recreate the scenes before rendering.' };
   }
   const plannedDuration = scenes.reduce((sum, scene) => sum + scene.seconds, 0);
@@ -95,7 +104,7 @@ export async function renderStyledVideo(args: Record<string, unknown>, ctx: Agen
     return { ok: true, status: 'completed', styleId, styleName,
       downloadUrl: result.url, durationSeconds: result.durationSeconds,
       sizeBytes: result.sizeBytes ?? null,
-      note: 'Verified MP4 saved in server Results. The project timeline was not changed.' };
+      note: 'Verified narrated MP4 with original local music saved in server Results. The project timeline was not changed.' };
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };
   }

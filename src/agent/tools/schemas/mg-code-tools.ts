@@ -16,10 +16,14 @@ export const MG_CODE_TOOL_SCHEMAS: AgentToolSchema[] = [
             properties: {
               title: { type: 'string', maxLength: 65 },
               caption: { type: 'string', maxLength: 125 },
+              visualDirection: { type: 'string', maxLength: 180, description: 'Specific subject action, composition and style-specific marks for this shot.' },
+              narration: { type: 'string', maxLength: 220, description: 'Narration spoken during this scene in the requested language.' },
+              language: { type: 'string', enum: ['vi','en','zh','ja','ko','es','fr','de'], description: 'Narration language code; default vi.' },
+              soundCue: { type: 'string', maxLength: 100, description: 'Optional tactile sound cue, described for local synthesis.' },
               illustration: { type: 'string', enum: ['globe','conversation','people','document','compass','heart','airplane','passport','suitcase','rings','map_pin','home','phone','calendar','checklist','handshake','envelope','coin','family','certificate','ticket','bridge','clock','book','flower','shield','camera','train','courthouse','lightbulb','chart'] },
               seconds: { type: 'number', minimum: 1, maximum: 15 },
             },
-            required: ['title','caption','illustration','seconds'],
+            required: ['title','caption','visualDirection','narration','illustration','seconds'],
           },
         },
       },
@@ -29,7 +33,7 @@ export const MG_CODE_TOOL_SCHEMAS: AgentToolSchema[] = [
   },
   {
     name: 'create_styled_video_scenes',
-    description: 'Create a complete illustrated scene plan for the exact selected 99 Style. Write topic-specific short titles and captions in the user language, choose an illustration per scene, and make the scene durations sum to the requested total. This does not read or change the timeline. Then call submit_styled_video_render with the returned styleId and scenes.',
+    description: 'Create a complete narrated storyboard for the exact selected 99 Style. Follow its injected STYLE PLAYBOOK. Give each scene a specific visible action and material treatment in visualDirection, one short narration sentence, matching illustration and exact duration. This does not touch the timeline. Then render the supplied plan.',
     input_schema: {
       type: 'object',
       properties: {
@@ -42,10 +46,14 @@ export const MG_CODE_TOOL_SCHEMAS: AgentToolSchema[] = [
             properties: {
               title: { type: 'string', description: 'Short scene heading.' },
               caption: { type: 'string', description: 'One short explanatory sentence.' },
+              visualDirection: { type: 'string', description: 'Specific visible action, composition and style-specific marks.' },
+              narration: { type: 'string', description: 'One short narration sentence in the requested language.' },
+              language: { type: 'string', enum: ['vi','en','zh','ja','ko','es','fr','de'], description: 'Narration language code; default vi.' },
+              soundCue: { type: 'string', description: 'Optional short local sound cue.' },
               illustration: { type: 'string', enum: ['globe','conversation','people','document','compass','heart','airplane','passport','suitcase','rings','map_pin','home','phone','calendar','checklist','handshake','envelope','coin','family','certificate','ticket','bridge','clock','book','flower','shield','camera','train','courthouse','lightbulb','chart'] },
               seconds: { type: 'number', minimum: 1, maximum: 15 },
             },
-            required: ['title','caption','illustration','seconds'],
+            required: ['title','caption','visualDirection','narration','illustration','seconds'],
           },
         },
       },

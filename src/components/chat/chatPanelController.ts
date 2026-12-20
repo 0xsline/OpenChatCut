@@ -34,6 +34,7 @@ import type { ChatMode, RefItem } from './ChatComposer';
 import { editorDragReferences } from './editorDragReference';
 import { readProjectAssetDocuments } from '../../media/projectFile';
 import { VIDEO_STYLES } from '../../library/videoStyleCatalog';
+import { getStyleDirective } from '../../library/styleDirectives';
 import {
   cancelChatAttachmentImportByReference,
   createChatAttachmentLifecycleState,
@@ -270,7 +271,8 @@ function useMessageActions(
     const visualStyleContext = visualStyle
       ? `\n\n[BAO_VIDEO_STYLE_SELECTION: ${visualStyle.id}]
 Selected visual style: ${visualStyle.name}. Visual direction: ${visualStyle.look}
-For a finished video, call create_styled_video_scenes with the exact selected style ID and an ordered, topic-specific scenes array. Write short titles and captions in the user's language, choose the closest semantically accurate illustration from the supported scene library, and include durationSeconds (the exact requested duration, or 20 when omitted) and make the scene durations sum to it exactly. This creates a plan only and never reads or changes the timeline. Then call submit_styled_video_render with the exact styleId and scenes returned by the first tool. It renders locally with code, saves the verified MP4 to My Media and Results, and returns the real duration and URL. Never call video, image, voice, music, WanGP, GPU, or generic timeline export tools for this 99 Style flow. Report success only after the tool confirms the MP4 is complete.`
+${getStyleDirective(visualStyle.id).agentPrompt}
+Before tool calls, silently compare three narrative treatments (for example: personal journey, practical checklist, or myth-versus-fact) and choose the clearest for the topic. Use a hook, purposeful progression, and a useful close; keep any legal or factual claims grounded in known facts. Direct shot scale, camera purpose, rhythm, visual continuity, narration, and sound cues. For a finished video, call create_styled_video_scenes with the exact selected style ID and an ordered, topic-specific scenes array. Write short titles/captions, a concrete visible action and style-specific material treatment, and a short narration sentence per scene in the user's language. Choose the closest semantic illustration from the supported scene library, and include soundCue when useful and durationSeconds (the exact requested duration, or 20 when omitted) and make the scene durations sum to it exactly. This creates a plan only and never reads or changes the timeline. Then call submit_styled_video_render with the exact styleId and scenes returned by the first tool. It renders locally with code, saves the verified MP4 to My Media and Results, and returns the real duration and URL. Do not call paid voice/music/video/image providers, WanGP, GPU, or generic timeline export tools for this 99 Style flow; narration and a subtle original soundtrack are synthesized locally. Report success only after the tool confirms the MP4 is complete.`
       : '';
     const pipelineContext = workflow?.mode === 'pipeline' && workflow?.pipeline && workflow?.style
       ? `\n\n[OpenMontage workflow selection: pipeline=${workflow.pipeline}; playbook=${workflow.style}. Follow this selected pipeline manifest for this request.]`
