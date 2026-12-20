@@ -20,7 +20,7 @@ assert.notEqual(pencil, ink, 'styles in the same category receive distinct visua
 assert.match(ink, /INK &amp; WASH/);
 assert.throws(() => validateStyledScenes([{ title: 'x', caption: 'y', visualDirection: 'Nét vẽ theo đúng chất liệu riêng của style, chủ thể đang hành động trong cảnh.', narration: 'Tìm hiểu kỹ và cùng nhau chuẩn bị tương lai.', illustration: 'unknown', seconds: 5, styleId: 'ink-and-wash' }]), /Invalid styled scene/);
 const rendered = await renderStyledScenes([
-  { title: 'Nối nhịp sống', caption: 'Tôn trọng ngôn ngữ và khác biệt văn hóa.', visualDirection: 'Nét vẽ theo đúng chất liệu riêng của style, chủ thể đang hành động trong cảnh.', narration: 'Tìm hiểu kỹ và cùng nhau chuẩn bị tương lai.', illustration: 'conversation', seconds: 3, styleId: 'colored-pencil-atlas' },
+  { title: 'Nối nhịp sống', caption: 'Tôn trọng ngôn ngữ và khác biệt văn hóa.', visualDirection: 'Nét vẽ theo đúng chất liệu riêng của style, chủ thể đang hành động trong cảnh.', narration: 'Tìm hiểu kỹ và cùng nhau chuẩn bị tương lai.', illustration: 'conversation', soundCue: 'soft paper turn and gentle chime', seconds: 3, styleId: 'colored-pencil-atlas' },
   { title: 'Cùng một hành trình', caption: 'Hai người cùng chuẩn bị tương lai chung.', visualDirection: 'Nét vẽ theo đúng chất liệu riêng của style, chủ thể đang hành động trong cảnh.', narration: 'Tìm hiểu kỹ và cùng nhau chuẩn bị tương lai.', illustration: 'rings', seconds: 3, styleId: 'colored-pencil-atlas' },
 ]);
 const outputPath = join(uploadDir(), basename(rendered.url));

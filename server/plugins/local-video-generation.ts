@@ -196,8 +196,16 @@ export async function renderStyledScenes(input: unknown): Promise<{ url: string;
       const thirdTone = seed % 2 ? Math.round(rootTone * 1.2) : Math.round(rootTone * 1.25);
       const music = 'aevalsrc=0.035*sin(2*PI*' + rootTone + '*t)+0.022*sin(2*PI*' + thirdTone + '*t)+0.015*sin(2*PI*' + rootTone*2 + '*t)+0.008*sin(2*PI*' + rootTone*3 + '*t):s=44100:d=' + seconds;
       const fadeOutAt = Math.max(0, seconds - 0.45);
-      const audioFilter = '[1:a]volume=0.92,apad,atrim=duration=' + seconds + '[voice];[2:a]volume=0.2,afade=t=in:st=0:d=0.35,afade=t=out:st=' + fadeOutAt + ':d=0.45[music];[voice][music]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]';
-      await runBin(ffmpegBin(), ['-nostdin','-v','error','-y','-loop','1','-framerate','30','-i',png,'-i',voice,'-f','lavfi','-i',music,
+      const cue = (scenes[i]!.soundCue ?? '').toLowerCase();
+      const cueSeconds = Math.min(0.5, seconds);
+      const cueFrequency = /bell|chime|glass|sparkle|ring/.test(cue) ? 880 : /thud|impact|step|knock|drum/.test(cue) ? 145 : 540;
+      const effect = !cue ? 'anullsrc=r=44100:cl=mono:d=' + cueSeconds
+        : /paper|page|wind|rustle|whoosh|brush/.test(cue)
+          ? 'anoisesrc=color=pink:amplitude=0.12:duration=' + cueSeconds + ':sample_rate=44100'
+          : 'sine=frequency=' + cueFrequency + ':sample_rate=44100:duration=' + cueSeconds;
+      const effectGain = cue ? '0.14' : '0';
+      const audioFilter = '[1:a]volume=0.92,apad,atrim=duration=' + seconds + '[voice];[2:a]volume=0.2,afade=t=in:st=0:d=0.35,afade=t=out:st=' + fadeOutAt + ':d=0.45[music];[3:a]volume=' + effectGain + ',afade=t=in:st=0:d=0.01,afade=t=out:st=' + Math.max(0, cueSeconds - 0.16) + ':d=0.15[fx];[voice][music][fx]amix=inputs=3:duration=first:normalize=0,alimiter=limit=0.95[a]';
+      await runBin(ffmpegBin(), ['-nostdin','-v','error','-y','-loop','1','-framerate','30','-i',png,'-i',voice,'-f','lavfi','-i',music,'-f','lavfi','-i',effect,
         '-filter_complex',audioFilter,'-map','0:v','-map','[a]','-t',String(seconds),'-vf',motion,
         '-c:v','libx264','-preset','ultrafast','-threads','2','-crf','22','-c:a','aac','-b:a','96k','-ar','44100',mp4]);
       parts.push("file '" + mp4 + "'");
