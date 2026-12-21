@@ -19,6 +19,13 @@ const WASM_FILES = [
 ];
 const MODELS = [
   {
+    file: 'selfie_multiclass_256x256.tflite',
+    url: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite',
+    bytes: 16_371_837,
+    sha256: 'c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0',
+    optional: true,
+  },
+  {
     file: 'selfie_segmenter.tflite',
     url: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite',
     bytes: 249_537,
@@ -49,7 +56,7 @@ async function syncModel(model) {
     process.stdout.write(`model: ${model.file} (verified)\n`);
     return;
   }
-  const response = await fetch(model.url);
+  const response = await fetch(model.url, model.optional ? { signal: AbortSignal.timeout(60_000) } : undefined);
   if (!response.ok) throw new Error(`failed to download ${model.file} (HTTP ${response.status})`);
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.length !== model.bytes || digest(bytes) !== model.sha256) {
@@ -70,5 +77,13 @@ for (const file of WASM_FILES) {
   await copyFile(join(WASM_SRC, file), join(WASM_DIR, file));
   process.stdout.write(`wasm: ${file}\n`);
 }
-for (const model of MODELS) await syncModel(model);
+for (const model of MODELS) {
+  try {
+    await syncModel(model);
+  } catch (error) {
+    if (!model.optional) throw error;
+    await rm(join(PUBLIC_DIR, model.file), { force: true });
+    console.warn('Optional full-body model unavailable. Portrait isolation remains available.', error);
+  }
+}
 process.stdout.write('mediapipe sync complete.\n');

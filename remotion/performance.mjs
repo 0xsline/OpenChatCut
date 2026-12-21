@@ -28,6 +28,7 @@ function configuredConcurrency(value, cores) {
 export function resolveRenderConcurrency({
   cores = availableParallelism(),
   memoryBytes = totalmem(),
+  composition, frameRange,
   override = process.env.OPENCHATCUT_RENDER_CONCURRENCY,
 } = {}) {
   const count = cpuCount(cores);
@@ -35,9 +36,15 @@ export function resolveRenderConcurrency({
   if (configured !== null) return configured;
   if (count <= 2) return 1;
   const cpuTarget = Math.round(count * 0.8);
-  // Reserve half of physical RAM for Electron, the OS and other applications;
-  // budget the remainder at ~1.25 GiB per headless render tab.
-  const memoryTarget = Math.max(1, Math.floor((memoryBytes / GIB * 0.5) / 1.25));
+  // Reserve half of physical RAM for Electron, the OS and other applications.
+  // Long renders keep one decoder and one composition tree alive per page.
+  // Account for retained frames and encoder buffers before creating the tabs.
+  // A short export of a long timeline still uses the normal budget.
+  const frames = Array.isArray(frameRange)
+    ? frameRange[1] - frameRange[0] + 1 : composition?.durationInFrames;
+  const longRender = composition?.fps > 0 && frames >= 120 * composition.fps;
+  const gibPerPage = longRender ? 4 : 1.25;
+  const memoryTarget = Math.max(1, Math.floor((memoryBytes / GIB * 0.5) / gibPerPage));
   return Math.max(1, Math.min(MAX_RENDER_CONCURRENCY, cpuTarget, memoryTarget));
 }
 

@@ -54,6 +54,7 @@ if (process.argv.includes('debug')) {
 }
 const media = process.argv.find(arg => arg.startsWith('--media-'));
 const native = process.argv.includes('--native');
+const lazy = process.argv.includes('--lazy');
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const send = (message) => process.stdout.write(JSON.stringify(message) + '\n');
 let activeThread = '';
@@ -67,9 +68,9 @@ function toolRequest() {
       threadId: activeThread,
       turnId: activeTurn,
       callId: 'call-1',
-      tool: native ? 'view_timeline_frames' : 'read_project',
+      tool: lazy ? 'openchatcut_tool' : native ? 'view_timeline_frames' : 'read_project',
       ...(native ? { namespace: 'openchatcut' } : {}),
-      arguments: { section: 'timeline' },
+      arguments: lazy ? { name: 'view_timeline_frames', arguments: { time: 4 } } : { section: 'timeline' },
     },
   });
 }
@@ -120,7 +121,7 @@ lines.on('line', (line) => {
   }
   if (message.method === 'test/hang') return;
   if (message.method === 'modelProvider/list') {
-    send({ id: message.id, result: { defaultProviderId: process.argv.includes('--custom') ? 'custom' : 'openai' } });
+    send({ id: message.id, result: { defaultProviderId: (lazy || process.argv.includes('--custom')) ? 'custom' : 'openai' } });
     return;
   }
   if (message.method === 'model/list' && media) {
@@ -180,6 +181,8 @@ lines.on('line', (line) => {
   if (message.method === 'thread/start') {
     const tools = message.params.dynamicTools;
     const deferred = tools.find(t => t.name === 'openchatcut');
+    if (lazy && (!tools.some(t => t.name === 'openchatcut_tool')
+      || tools.some(t => t.name === 'view_timeline_frames'))) process.exit(96);
     if (native) {
       if (!message.params.config.features.code_mode_tool_search || tools.some(t => t.name === 'ToolSearch')) process.exit(83);
       if (deferred?.type !== 'namespace' || deferred.tools.length !== 1
@@ -215,7 +218,25 @@ lines.on('line', (line) => {
   }
   if (message.id === 'connector-1') {
     if (message.result?.success !== false) process.exit(75);
+    if (lazy) {
+      const probe = (id, args) => send({ id, method: 'item/tool/call', params: {
+        threadId: activeThread, turnId: activeTurn, callId: id, tool: 'openchatcut_tool', arguments: args,
+      }});
+      probe('schema', { name: 'view_timeline_frames' });
+      probe('denied', { name: 'nonexistent', arguments: {} });
+      probe('reserved', { name: 'view_timeline_frames', arguments: { audioReadTicket: 'not-authorized' } });
+      return;
+    }
     toolRequest();
+    return;
+  }
+  if (message.id === 'schema') {
+    if (!message.result.success || JSON.parse(message.result.contentItems[0].text).name !== 'view_timeline_frames') process.exit(97);
+    return;
+  }
+  if (message.id === 'denied' || message.id === 'reserved') {
+    if (message.result.success) process.exit(98);
+    if (message.id === 'reserved') toolRequest();
     return;
   }
   if (message.id === 'dynamic-1') {
@@ -386,19 +407,25 @@ try {
   const catalog = { data: [{ id: 'runtime-model', inputModalities: ['text', 'image', 'audio'] }] };
   assert.equal(mapCodexModels(catalog)[0]?.supportsImages, true);
   assert.equal(mapCodexModels({ data: [{ id: 'only-text', inputModalities: ['text'] }] })[0]?.supportsImages, false);
-  for (const mode of ['--native', '--custom']) {
+  for (const mode of ['--native', '--custom', '--lazy']) {
     const capableClient = new CodexAppServerClient(process.execPath, [scriptPath, mode], '0.172.0');
     const starts: string[] = [];
     const outcomes: string[] = [];
     try {
       assert.equal(await capableClient.supportsToolSearch('unknown-model', new AbortController().signal), false);
-      await manager.run(capableClient, request, (event) => {
+      const invocation = mode !== '--lazy' ? request : {
+        ...request, tools: [...request.tools, ...Array.from({ length: 23 }, (_, index) => ({
+          name: 'extra_' + index, inputSchema: { type: 'object' }, deferLoading: true,
+        }))],
+      };
+      await manager.run(capableClient, invocation, (event) => {
         outcomes.push(event.type);
         if (event.type !== 'tool-start') return;
         starts.push(event.name);
+        if (mode === '--lazy') assert.deepEqual(event.args, { time: 4 });
         manager.settleToolResult({ requestId: request.requestId, callId: event.callId, success: true, result: {} });
       }, new AbortController().signal);
-      assert.deepEqual(starts, [mode === '--native' ? 'view_timeline_frames' : 'read_project']);
+      assert.deepEqual(starts, [mode !== '--custom' ? 'view_timeline_frames' : 'read_project']);
       assert.equal(outcomes.at(-1), 'done');
     } finally {
       capableClient.stop();

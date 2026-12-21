@@ -9,6 +9,10 @@ export async function isolatePerson(
   const id = String(args.sourceAssetId ?? '').trim();
   const color = String(args.backgroundColor ?? '');
   if (!/^#[\da-f]{6}$/i.test(color)) return { error: 'Choose a solid backgroundColor in #RRGGBB format.' };
+  const mode = args.personMode ?? 'body';
+  if (mode !== 'body' && mode !== 'portrait') return { error: 'Choose body or portrait for personMode.' };
+  if (args.excludeAccessories !== undefined && typeof args.excludeAccessories !== 'boolean') return { error: 'excludeAccessories must be boolean.' };
+  if (mode === 'portrait' && args.excludeAccessories) return { error: 'Excluding accessories requires personMode body.' };
   const project = ctx.getProjectId?.();
   const { activeTimelineId } = ctx.getDoc();
   const fps = ctx.getState().fps;
@@ -37,7 +41,9 @@ export async function isolatePerson(
   try {
     check();
     const { renderMatte } = await import('../../geometry/render-person-matte');
-    const { file, emptyFrames, frames } = await renderMatte(url.href, color, check, signal, ctx.onToolProgress);
+    const { file, emptyFrames, frames, model } = await renderMatte(
+      url.href, color, check, signal, ctx.onToolProgress, mode, args.excludeAccessories === true,
+    );
     check();
     const { importMedia } = await import('../../media/upload');
     check();
@@ -45,8 +51,9 @@ export async function isolatePerson(
     check();
     ctx.commands.addAsset(asset);
     return {
-      ok: true, assetId: asset.id, name: asset.name, frames, emptyFrames, durationInFrames: asset.durationInFrames,
+      ok: true, assetId: asset.id, name: asset.name, frames, emptyFrames, model, durationInFrames: asset.durationInFrames,
       width: asset.width, height: asset.height, backgroundColor: color,
+      ...(model !== mode ? { warning: 'Only the portrait model was available. Check hands and feet before use.' } : {}),
       next: 'Pool draft only. Compare representative poses with the original in one batch. If limbs are missing or props remain, report that. Do not compound the loss with a static crop or keep tweaking the same settings.',
     };
   } catch (error) {

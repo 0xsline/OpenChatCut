@@ -20,6 +20,14 @@ assert.equal(resolveRenderConcurrency({ cores: 4, memoryBytes: abundantMemory })
 assert.equal(resolveRenderConcurrency({ cores: 2, memoryBytes: abundantMemory }), 1);
 assert.equal(resolveRenderConcurrency({ cores: 32, memoryBytes: abundantMemory }), 24);
 assert.equal(resolveRenderConcurrency({ cores: 32, memoryBytes: 16 * 1024 ** 3 }), 6);
+const longJob = {
+  cores: 12, memoryBytes: 32 * 1024 ** 3,
+  composition: { fps: 24, durationInFrames: 7200 }, override: '',
+};
+assert.equal(resolveRenderConcurrency(longJob), 4);
+assert.equal(resolveRenderConcurrency({ ...longJob, frameRange: [120, 2998] }), 10);
+assert.equal(resolveRenderConcurrency({ ...longJob, frameRange: [120, 2999] }), 4);
+assert.equal(resolveRenderConcurrency({ ...longJob, override: '8' }), 8);
 assert.equal(resolveRenderConcurrency({ cores: 10, override: '100%' }), 10);
 assert.equal(resolveRenderConcurrency({ cores: 10, override: '70%' }), 7);
 assert.equal(resolveRenderConcurrency({ cores: 10, override: '6' }), 6);

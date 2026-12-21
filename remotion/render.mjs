@@ -171,7 +171,9 @@ async function renderMediaOptimized(options) {
   const hardwareOptions = {
     ...renderOptions,
     ...(fractionalScaledSize(renderOptions) ? { disallowParallelEncoding: true } : {}),
-    concurrency: currentRenderConcurrency(),
+    concurrency: resolveRenderConcurrency({
+      composition: renderOptions.composition, frameRange: renderOptions.frameRange,
+    }),
     offthreadVideoThreads: offthreadVideoThreads(),
     hardwareAcceleration,
     ...(customOverride ? { ffmpegOverride: customOverride } : {}),

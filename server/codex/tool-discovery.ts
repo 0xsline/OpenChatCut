@@ -20,8 +20,15 @@ export async function catalogSupportsToolSearch(
   } | null) => entry?.slug === model && entry.supports_search_tool === true);
 }
 
+export const ON_DEMAND_TOOL = 'openchatcut_tool';
+
 export function registerCodexTools(tools: readonly CodexAgentToolSpec[], nativeSearch: boolean) {
   const namespaces = new Map<string, string | null>();
+  // Older local CLIs otherwise receive the entire catalog on every model step.
+  // Only consider schemas already allowed for this turn, never the global catalog.
+  const lazy = new Map<string, CodexAgentToolSpec>();
+  const compact = !nativeSearch && !tools.some(t => t.name === ON_DEMAND_TOOL)
+    && tools.filter(t => t.deferLoading && t.name !== 'ToolSearch').length >= 24;
   const direct = [];
   const deferred = [];
   for (const tool of tools) {
@@ -32,7 +39,10 @@ export function registerCodexTools(tools: readonly CodexAgentToolSpec[], nativeS
       description: tool.description ?? tool.name,
       inputSchema: tool.inputSchema,
     };
-    if (nativeSearch && tool.deferLoading) {
+    if (compact && tool.deferLoading && tool.name !== 'ToolSearch' && tool.name !== 'listen_media') {
+      lazy.set(tool.name, tool);
+      namespaces.set(tool.name, null);
+    } else if (nativeSearch && tool.deferLoading) {
       deferred.push({ ...spec, deferLoading: true });
       namespaces.set(tool.name, 'openchatcut');
     } else {
@@ -40,11 +50,24 @@ export function registerCodexTools(tools: readonly CodexAgentToolSpec[], nativeS
       namespaces.set(tool.name, null);
     }
   }
+  if (lazy.size) {
+    direct.push({
+      type: 'function', name: ON_DEMAND_TOOL,
+      description: 'OpenChatCut tools on demand. Send name alone to read its exact schema, or name and arguments to execute ({} for no arguments). Use ToolSearch to discover operations.',
+      inputSchema: {
+        type: 'object', additionalProperties: false, required: ['name'],
+        properties: {
+          name: { type: 'string', enum: [...lazy.keys()] },
+          arguments: { type: 'object', additionalProperties: true },
+        },
+      },
+    });
+  }
   const dynamicTools = deferred.length ? [
     ...direct,
     { type: 'namespace', name: 'openchatcut', description: 'OpenChatCut editor tools', tools: deferred },
   ] : direct;
-  return { namespaces, dynamicTools, nativeSearch };
+  return { namespaces, dynamicTools, nativeSearch, lazy };
 }
 
 export type ToolRegistration = ReturnType<typeof registerCodexTools>;

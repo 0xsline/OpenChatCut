@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { combinePersonConfidence, foregroundChannels } from '../../geometry/person-confidence';
 import { makeDraft } from '../../editor/store.ts';
 import type { AgentContext } from '../context.ts';
 import type { ProjectDoc, Timeline } from '../../editor/types.ts';
@@ -46,6 +47,19 @@ const matte = (args: Record<string, unknown>) =>
   execEffectTool('manage_effects', { action: 'isolate_person', ...args }, ctx) as Promise<{ error?: string }>;
 assert.match((await matte({ sourceAssetId: 'missing', backgroundColor: 'red' })).error ?? '', /#RRGGBB/);
 assert.match((await matte({ sourceAssetId: 'missing', backgroundColor: '#00ff00' })).error ?? '', /sourceAssetId/);
+const labels = ['background', 'hair', 'body-skin', 'face-skin', 'clothes', 'others'];
+assert.deepEqual(foregroundChannels(labels, true), { background: 0, other: 5 });
+assert.equal(foregroundChannels(labels, false).other, undefined);
+assert.throws(() => foregroundChannels([...labels].reverse(), true), /labels/);
+const confidence = new Float32Array(4);
+const bg = new Float32Array([1, 0, 0.25, Number.NaN]);
+combinePersonConfidence(confidence, bg, new Float32Array([0, 0, 0.5, 0]));
+assert.deepEqual([...confidence], [0, 1, 0.25, 0]);
+combinePersonConfidence(confidence, bg);
+assert.deepEqual([...confidence], [0, 1, 0.75, 0]);
+assert.throws(() => combinePersonConfidence(confidence, new Float32Array(1)), /Mismatched/);
+assert.match((await matte({ personMode: 'other', backgroundColor: '#00ff00' })).error ?? '', /personMode/);
+assert.match((await matte({ personMode: 'portrait', excludeAccessories: true, backgroundColor: '#00ff00' })).error ?? '', /accessories/);
 const aborted = new AbortController();
 aborted.abort(new Error('cancelled by the user'));
 await assert.rejects(

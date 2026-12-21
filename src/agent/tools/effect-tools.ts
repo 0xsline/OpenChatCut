@@ -52,7 +52,7 @@ export async function execEffectTool(name: string, args: Args, ctx: AgentContext
     const { isolatePerson } = await import('./person-matte');
     return isolatePerson(args, ctx, harness?.signal);
   }
-  if (String(args.action) === 'list') return { effects: catalog(), personIsolation: 'isolate_person takes sourceAssetId and backgroundColor. Coarse portrait draft. Not precise full-body or object isolation.' };
+  if (String(args.action) === 'list') return { effects: catalog(), personIsolation: 'isolate_person takes sourceAssetId and backgroundColor. Single-person body or portrait draft. Cannot separate multiple people.' };
 
   const state = ctx.getState();
   const visual = state.items.filter((it) => it.kind === 'video' || it.kind === 'image');

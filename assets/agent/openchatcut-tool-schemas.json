@@ -2540,7 +2540,7 @@
     },
     {
       "name": "manage_effects",
-      "description": "Use action=isolate_person for a coarse portrait or upper-body background draft. Whole local video (up to 120s, 2.07MP), new asset with original timing and primary audio. Avoid for full-body motion, separating people or removing held props. Sample the source first. If exact separation is out of reach, state limitations. Never crop moving limbs to hide artifacts. For other per-clip WebGL effects: Prefer browse_library followed by edit_item adds:[{type:\"effect\",targetItemId,assetId}]. action=list returns catalog; add/update/remove mutate the clip effect stack. Also covers LUT assetIds. For zoom/transitions use edit_item.",
+      "description": "Use action=isolate_person for a single person on a solid background, including full-body motion. Whole local video (up to 120s, 2.07MP), new asset with original timing and primary audio. Cannot separate multiple people. Check feet, hair, hands and props. Sample the source first. If exact separation is out of reach, state limitations. Never crop moving limbs to hide artifacts. For other per-clip WebGL effects: Prefer browse_library followed by edit_item adds:[{type:\"effect\",targetItemId,assetId}]. action=list returns catalog; add/update/remove mutate the clip effect stack. Also covers LUT assetIds. For zoom/transitions use edit_item.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -2558,6 +2558,18 @@
           "sourceAssetId": {
             "type": "string",
             "description": "isolate_person only: source video asset id."
+          },
+          "personMode": {
+            "type": "string",
+            "enum": [
+              "body",
+              "portrait"
+            ],
+            "description": "isolate_person: body (default) for full figures, portrait for a fast close-up draft."
+          },
+          "excludeAccessories": {
+            "type": "boolean",
+            "description": "Body model only: attempt to omit non-body items. May also remove accessories. Check the result."
           },
           "backgroundColor": {
             "type": "string",

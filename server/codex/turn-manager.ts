@@ -1,7 +1,7 @@
 import { frameMime } from '../../shared/observation-grid.ts';
 import { canReadMedia, mediaInstructions, mediaTool } from './media.ts';
 import { mediaReply, mediaTarget, openMediaRead } from '../listening/media-delivery.ts';
-import { registerCodexTools, type ToolRegistration } from './tool-discovery.ts';
+import { ON_DEMAND_TOOL, registerCodexTools, type ToolRegistration } from './tool-discovery.ts';
 import type {
   CodexToolResultRequest,
   CodexTurnRequest,
@@ -35,6 +35,7 @@ interface TurnSession {
   readonly sourceReview: boolean;
   readonly client: CodexAppServerClient;
   namespaces: ReadonlyMap<string, string | null>;
+  lazy: ToolRegistration['lazy'];
   readonly emit: StreamSink;
   readonly completion: Promise<void>;
   readonly finish: (event: Extract<CodexTurnStreamEvent, { type: 'done' | 'error' }>) => boolean;
@@ -225,6 +226,7 @@ function createSession(request: CodexTurnRequest, client: CodexAppServerClient, 
     sourceReview: !!request.reviewInput,
     client,
     namespaces: new Map(),
+    lazy: new Map(),
     emit,
     completion,
     allowMedia: false,
@@ -281,9 +283,14 @@ export class CodexTurnManager {
       if (allowMedia) tools.push(mediaTool);
       const registration = registerCodexTools(tools, nativeSearch);
       session.namespaces = registration.namespaces;
+      session.lazy = registration.lazy;
       threadStartAttempted = true;
-      const system = hasFrames
-        ? [request.system, mediaInstructions(session.allowMedia)].join('\n\n') : request.system;
+      const instructions = [request.system];
+      if (hasFrames) instructions.push(mediaInstructions(session.allowMedia));
+      if (registration.lazy.size) {
+        instructions.push('Use openchatcut_tool for deferred editor operations. Pass name alone for the schema, then name and arguments to execute. Reuse an already known schema. Never repeat an active export or processing job.');
+      }
+      const system = instructions.join('\n\n');
       await this.startTurn(session, { ...request, system }, registration, signal);
       await session.completion;
     } catch (error) {
@@ -413,8 +420,25 @@ export class CodexTurnManager {
     if (turnId && !session.turnId) session.turnId = turnId;
     if (!turnId || session.turnId !== turnId) return false;
     const callId = identifier(request.params.callId);
-    const name = identifier(request.params.tool);
-    const args = request.params.arguments ?? {};
+    let name = identifier(request.params.tool);
+    let args = request.params.arguments ?? {};
+    if (name === ON_DEMAND_TOOL && session.lazy.size) {
+      const wrapper = object(args);
+      const inner = identifier(wrapper?.name);
+      const spec = inner ? session.lazy.get(inner) : undefined;
+      if (!spec || !wrapper || !callId || session.pendingTools.has(callId) || request.params.namespace != null
+        || Object.keys(wrapper).some(key => key !== 'name' && key !== 'arguments')) {
+        name = null;
+      } else if (!Object.hasOwn(wrapper, 'arguments')) {
+        request.respond({ contentItems: [{ type: 'inputText', text: JSON.stringify(spec) }], success: true });
+        return true;
+      } else {
+        // Re-enter the ordinary call path under the inner name, including media
+        // ticket checks, approval, argument validation, ownership and recovery.
+        name = object(wrapper.arguments) ? inner : null;
+        args = wrapper.arguments ?? {};
+      }
+    }
     let mediaError: string | undefined;
     let target: ReturnType<typeof mediaTarget> | undefined;
     if (name === mediaTool.name) {
