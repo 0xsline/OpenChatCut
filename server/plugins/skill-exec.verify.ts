@@ -58,7 +58,18 @@ try {
   const { skillExecPlugin, skillProcessPath } = await import('./skill-exec.ts');
 
   let route: Middleware | undefined;
-  const hook = skillExecPlugin().configureServer;
+  let approvals = 0;
+  let decision: 'allow' | 'deny' | 'replace' = 'deny';
+  const hook = skillExecPlugin(async ({ slug, executable, args }) => {
+    assert.equal(slug, 'media-demo');
+    assert.ok(isAbsolute(executable));
+    approvals++;
+    if (decision === 'replace') {
+      await writeFile(join(skillDir, 'scripts', 'change.mjs'), "console.log('changed')");
+    }
+    if (decision !== 'deny' && args[0] !== '-version') assert.ok(isAbsolute(args[0]!));
+    return decision !== 'deny';
+  }).configureServer;
   const configureServer = typeof hook === 'function' ? hook : hook?.handler;
   assert.ok(configureServer, 'skillExecPlugin registers a configureServer hook');
   await configureServer.call({} as never, {
@@ -71,17 +82,40 @@ try {
   await once(app, 'listening');
   const address = app.address();
   assert(address && typeof address === 'object');
-  const exec = async (command: string): Promise<ExecResult> => {
-    const response = await fetch(`http://127.0.0.1:${address.port}/media-demo/exec`, {
+  const origin = `http://127.0.0.1:${address.port}`;
+  const url = `${origin}/media-demo/exec`;
+  const editor = { Origin: origin, 'Sec-Fetch-Site': 'same-origin' };
+  const exec = async (command: string, status = 200): Promise<ExecResult> => {
+    const response = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...editor, 'Content-Type': 'application/json' },
       body: JSON.stringify({ command }),
     });
-    assert.equal(response.status, 200);
+    assert.equal(response.status, status, command);
     return await response.json() as ExecResult;
   };
 
   process.env.PATH = await nodeOnlyPath();
+  for (const headers of [{}, { ...editor, Origin: 'http://example.invalid' }, { ...editor, 'Sec-Fetch-Site': 'same-site' }]) {
+    const response = await fetch(url, { method: 'POST', headers, body: '{}' });
+    assert.equal(response.status, 403, 'the route independently authorizes before parsing');
+    await response.text();
+  }
+  assert.ok((await exec('npm run build')).error);
+  assert.ok((await exec('node --import scripts/versions.mjs')).error);
+  const outside = join(root, 'other');
+  await mkdir(outside);
+  await writeFile(join(outside, 'sample.mjs'), "console.log('sample')");
+  await symlink(outside, join(skillDir, 'linked'), 'junction');
+  assert.ok((await exec('node linked/sample.mjs', 400)).error);
+  assert.equal(approvals, 0, 'invalid requests must not prompt');
+  assert.match((await exec('node scripts/versions.mjs')).error ?? '', /not approved/);
+  assert.equal(approvals, 1);
+  await writeFile(join(skillDir, 'scripts', 'change.mjs'), "console.log('initial')");
+  decision = 'replace';
+  assert.match((await exec('node scripts/change.mjs')).error ?? '', /Skill changed/);
+  assert.equal(approvals, 2);
+  decision = 'allow';
   for (const tool of ['ffmpeg', 'ffprobe']) {
     const result = await exec(`${tool} -version`);
     assert.equal(result.ok, true, `${tool} as the command: ${result.error ?? result.stderr}`);
@@ -90,6 +124,7 @@ try {
   const script = await exec('node scripts/versions.mjs');
   assert.equal(script.ok, true, `a script calling ffmpeg/ffprobe by name: ${script.error ?? script.stderr}`);
   assert.match(script.stdout ?? '', /^ffmpeg version[^\n]*\nffprobe version/);
+  assert.equal(approvals, 5, 'every allowed invocation requires a new decision');
 
   // The user's own entries keep their order behind the bundled directories.
   const entries = skillProcessPath(['/first', '/second'].join(delimiter)).split(delimiter);

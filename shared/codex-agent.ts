@@ -51,6 +51,7 @@ export interface CodexAgentToolSpec {
 }
 
 export interface CodexTurnRequest {
+  readonly reviewInput?: { readonly kind: 'vision' | 'listen'; readonly data: readonly string[]; readonly audio?: readonly string[] };
   readonly requestId: string;
   readonly system: string;
   readonly prompt: string;
@@ -88,6 +89,8 @@ export type CodexTurnStreamEvent =
   | {
       readonly type: 'context-usage';
       readonly inputTokens: number;
+      /** Latest model input, when inputTokens is a cumulative counter. */
+      readonly contextInputTokens?: number;
       readonly contextWindowTokens?: number;
       readonly outputTokens?: number;
       readonly reasoningTokens?: number;

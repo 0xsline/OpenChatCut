@@ -19,9 +19,7 @@ import type { ProjectDoc } from '../../editor/types';
 // ═════════════════════════════════════ ══════════════════════════════════════
 // Asynchronous rendering job tool
 // --------------------------------------------------------------------------------
-// The standard name for asynchronous export is submit_export(format=video/audio → return renderId).
-// But `submit_export` has been occupied by the synchronous version of the tool (generate-tools.ts). To avoid conflicts with the same name, asynchronous
-// The rendering submitter is named submit_render_job. Use track_export for polling.
+// submit_render_job returns a job id. Synchronous submit_export requests a download instead.
 // track_export parameters: required=['action']; renderIds (comma separated id/prefix),
 // latest (default is true when renderIds is omitted), onlyActive, timelineId, timeoutSeconds (default is 20, 0=unbounded).
 // The old singular renderId is still a compatible alias. The latest/ prefix is ​​resolved based on the commit records of this session (see sessionJobs).
@@ -273,9 +271,8 @@ async function selectLatestJobs(args: Args): Promise<{ ids: string[]; note?: str
     .filter((j) => !timelineQ || (j.timelineId ?? '').startsWith(timelineQ))
     .reverse(); // newest (last submitted) first — filter() copies, reverse is safe
   if (!candidates.length) {
-    return { error: timelineQ
-      ? `no render jobs recorded this session for timeline "${timelineQ}"`
-      : 'no render jobs recorded this session — pass renderIds from submit_render_job' };
+    const scope = timelineQ ? ` for timeline "${timelineQ}"` : '';
+    return { error: `no render jobs recorded this session${scope}. Pass existing renderIds only. A completed submit_export has already requested a download. Do not submit a new render to check its status.` };
   }
   if (args.latest === false) return { ids: candidates.map((j) => j.renderId), note: 'latest=false: all recent render jobs this session, newest first' };
   if (args.onlyActive === true) {

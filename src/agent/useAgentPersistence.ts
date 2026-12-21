@@ -241,6 +241,8 @@ function persistedContextUsage(value: unknown): AgentContextUsage | null {
   if (!value || typeof value !== 'object') return null;
   const usage = value as AgentContextUsage;
   return Number.isSafeInteger(usage.inputTokens) && usage.inputTokens >= 0
+    && (usage.contextInputTokens === undefined || (Number.isSafeInteger(usage.contextInputTokens)
+      && usage.contextInputTokens >= 0 && usage.contextInputTokens <= usage.inputTokens))
     && Number.isSafeInteger(usage.contextWindowTokens) && usage.contextWindowTokens > 0
     && typeof usage.contextWindowEstimated === 'boolean'
     && typeof usage.isEstimated === 'boolean'

@@ -5,6 +5,8 @@ description: "Use whenever the agent needs to add, create, hand-author, patch, o
 
 # Create Motion Graphics
 
+For product demonstrations, preserve all stated conditions and the requested closing wording. Show each prerequisite, action and result in view. Anchor connected parts to the same moving object. A product leaving the frame and returning in a different state hides the operation. Check the frames during each change, including the midpoint, and repair detached parts, occlusions and unreadable instructions before export.
+
 Use this skill when a OpenChatCut task requires a Motion Graphic asset that the agent will author or patch as inline JSX.
 
 This skill is for direct authoring. Do not translate the request into a Gemini prompt or generation brief, and do not call `submit_motion_graphic`, when this workflow is active.

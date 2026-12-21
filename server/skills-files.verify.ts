@@ -1,13 +1,14 @@
 // Runnable check: `npx tsx server/skills-files.verify.ts`.
 // Pure-fs layer of the user-visible skill files under ~/.openchatcut/skills/.
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, rm, mkdir } from 'node:fs/promises';
+import { link, mkdtemp, readFile, writeFile, rm, mkdir, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   discoverSkillFiles,
   displaySkillPath,
   mirrorSkillFile,
+  readSkillDirFiles,
   removeSkillFile,
   skillDirFor,
 } from './skills-files.ts';
@@ -38,6 +39,21 @@ await writeFile(join(root, 'not-a-skill', 'README.md'), 'no SKILL.md here');
 const found = await discoverSkillFiles(root);
 assert.deepStrictEqual(found.map((s) => s.slug), ['my-skill', 'user-dropped'], 'mirrored + user-dropped, junk ignored');
 assert.ok(found[0]!.body.includes('# My Skill'), 'verbatim body');
+
+const outside = join(root, '.fixture');
+await mkdir(outside);
+await writeFile(join(outside, 'SKILL.md'), 'fixture');
+await symlink(outside, join(root, 'linked-dir'), 'junction');
+await mkdir(join(root, 'linked-file'));
+await link(join(outside, 'SKILL.md'), join(root, 'linked-file', 'SKILL.md'));
+await link(join(outside, 'SKILL.md'), join(root, 'my-skill', 'linked.txt'));
+assert.deepEqual(await readSkillDirFiles(join(root, 'linked-dir')), {});
+assert.equal((await readSkillDirFiles(join(root, 'my-skill')))['linked.txt'], undefined);
+assert.deepEqual((await discoverSkillFiles(root)).map(skill => skill.slug), ['my-skill', 'user-dropped']);
+for (const slug of ['linked-dir', 'linked-file']) {
+  await assert.rejects(mirrorSkillFile(root, slug, 'replacement'));
+}
+assert.equal(await readFile(join(outside, 'SKILL.md'), 'utf8'), 'fixture');
 
 // remove deletes the directory; missing slug is a no-op false
 assert.equal(await removeSkillFile(root, 'my-skill'), true);

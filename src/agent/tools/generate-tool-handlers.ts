@@ -340,7 +340,11 @@ async function exportMedia(args: GenerateArgs, target: ExportTarget, format: 'au
   };
   const result = await submitMediaExport(input, target.project, target.timelineId);
   void recordExport({ name: result.name, format: result.format, codec: result.codec, sizeBytes: result.sizeBytes, frameRange: frameRangeOf(result.startFrame, result.endFrameExclusive), createdAt: Date.now() });
-  return { ok: true, ...result };
+  return {
+    ok: true, ...result,
+    delivery: 'download-requested',
+    next: 'Report the filename and byte count. Browser download requested. No render job or confirmed disk path. Do not poll or render again.',
+  };
 }
 
 async function exportXml(args: GenerateArgs, state: TimelineState): Promise<unknown> {

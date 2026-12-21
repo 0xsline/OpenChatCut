@@ -4,6 +4,7 @@ import {
   projectStoreHttpAuthorized,
   projectStoreReadAuthorized,
   resetProjectStoreHttpAuthForTests,
+  trustedLoopback,
 } from './project-store-http-auth.ts';
 
 function request(options: {
@@ -22,6 +23,14 @@ function request(options: {
 }
 
 resetProjectStoreHttpAuthForTests();
+
+for (const host of ['LOCALHOST', '127.0.0.1:5199', '[::1]', '[::1]:65535']) {
+  assert.equal(trustedLoopback(request({ host })), true, host);
+}
+for (const host of ['', 'rebound.example:5199', '[::1].example:5199', 'localhost:invalid', '127.0.0.1:65536']) {
+  assert.equal(trustedLoopback(request({ host })), false, host);
+}
+assert.equal(trustedLoopback(request({ remoteAddress: '192.0.2.1' })), false);
 
 // ── WRITE authorization: loopback + same-origin + browser-enforced ──────────
 assert.equal(projectStoreHttpAuthorized(request({

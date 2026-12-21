@@ -3,7 +3,7 @@
   "edit": [
     {
       "name": "review_timeline_team",
-      "description": "Delegate independent reviews of existing timeline metadata to parallel read-only specialists. copy=text, layout=font size/scale/opacity, sound=gain, pace=timing. proposal=true shows checkable changes, false returns advice. Never edits or inspects raw media.",
+      "description": "Delegate independent timeline reviews. vision=sample original video frames, listen=hear source audio. Only request media for content questions. Up to 3 clips per modality, 9 frames and 12 seconds of sound total, at source speed. copy=text, layout=font/scale/opacity, sound=gain settings only, pace=timing. proposal=true shows checkable suggestions. Cannot edit.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -23,9 +23,25 @@
                 "copy",
                 "layout",
                 "sound",
-                "pace"
+                "pace",
+                "vision",
+                "listen"
               ]
             }
+          },
+          "fromSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Optional start in timeline seconds (inclusive)."
+          },
+          "toSeconds": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Optional end in timeline seconds (exclusive)."
+          },
+          "parallel": {
+            "type": "boolean",
+            "description": "Set true only for an explicit request for independent reviewers. Default shares one multimodal pass over the same sources."
           },
           "onlySelected": {
             "type": "boolean"
@@ -2337,7 +2353,7 @@
     },
     {
       "name": "submit_export",
-      "description": "Export the active timeline synchronously as MP4/WebM video, MP3/WAV audio, SRT/TXT subtitles, or an FCPXML project (format=xml) for Premiere / Resolve / FCP. When MG/captions reference fonts the renderer cannot load, the first call returns unsupportedFonts — relay to the user and retry with confirmFontFallback=true only after they accept. For XML, pass nleFormat=fcp_xml (default, Premiere) or fcp_xml_resolve (DaVinci Resolve). Optional frame boundaries use a half-open [startFrame, endFrameExclusive) range.",
+      "description": "Export the active timeline synchronously as MP4/WebM video, MP3/WAV audio, SRT/TXT subtitles, or an FCPXML project (format=xml) for Premiere / Resolve / FCP. Completed audio/video already requested a browser download. Report name and size. No renderId, polling or second export. When MG/captions reference fonts the renderer cannot load, the first call returns unsupportedFonts — relay to the user and retry with confirmFontFallback=true only after they accept. For XML, pass nleFormat=fcp_xml (default, Premiere) or fcp_xml_resolve (DaVinci Resolve). Optional frame boundaries use a half-open [startFrame, endFrameExclusive) range.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -2386,7 +2402,7 @@
           },
           "fps": {
             "type": "number",
-            "description": "Video output fps: 24|25|30|50|60. Omit to match timeline. Frame counts stay; real duration scales."
+            "description": "Video output fps: 24|25|30|50|60. Omit to match timeline. Preserves duration and audio timing. Specify range frames in timeline fps."
           },
           "resolution": {
             "type": "string",
@@ -2526,7 +2542,7 @@
     },
     {
       "name": "manage_effects",
-      "description": "Shorthand for per-clip WebGL effects. Prefer browse_library followed by edit_item adds:[{type:\"effect\",targetItemId,assetId}]. action=list returns catalog; add/update/remove mutate the clip effect stack. Also covers LUT assetIds. For zoom/transitions use edit_item.",
+      "description": "Use action=isolate_person for a single person on a solid background, including full-body motion. Whole local video (up to 120s, 2.07MP), new asset with original timing and primary audio. Cannot separate multiple people. Check feet, hair, hands and props. Sample the source first. If exact separation is out of reach, state limitations. Never crop moving limbs to hide artifacts. For other per-clip WebGL effects: Prefer browse_library followed by edit_item adds:[{type:\"effect\",targetItemId,assetId}]. action=list returns catalog; add/update/remove mutate the clip effect stack. Also covers LUT assetIds. For zoom/transitions use edit_item.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -2536,9 +2552,30 @@
               "list",
               "add",
               "update",
-              "remove"
+              "remove",
+              "isolate_person"
             ],
             "description": "What to do."
+          },
+          "sourceAssetId": {
+            "type": "string",
+            "description": "isolate_person only: source video asset id."
+          },
+          "personMode": {
+            "type": "string",
+            "enum": [
+              "body",
+              "portrait"
+            ],
+            "description": "isolate_person: body (default) for full figures, portrait for a fast close-up draft."
+          },
+          "excludeAccessories": {
+            "type": "boolean",
+            "description": "Body model only: attempt to omit non-body items. May also remove accessories. Check the result."
+          },
+          "backgroundColor": {
+            "type": "string",
+            "description": "isolate_person only: background as #RRGGBB."
           },
           "targetItemId": {
             "type": "string",
@@ -3295,7 +3332,7 @@
     },
     {
       "name": "track_export",
-      "description": "Inspect render/export jobs started by submit_render_job. action=status: return current status. action=wait: poll until terminal or timeoutSeconds elapses. Use one bounded wait; if waitExpired=true, report the background status and end the turn instead of calling wait again or starting another export. Pass renderIds when available. If omitted, latest defaults to true. Returns status, progress, and — when completed — a downloadUrl plus mediaPoolStatus when saveToMediaPool was requested.",
+      "description": "Inspect background jobs started by submit_render_job only. Synchronous submit_export downloads have no job to track. action=status: return current status. action=wait: poll until terminal or timeoutSeconds elapses. Use one bounded wait; if waitExpired=true, report the background status and end the turn instead of calling wait again or starting another export. Pass renderIds when available. If omitted, latest defaults to true. Returns status, progress, and — when completed — a downloadUrl plus mediaPoolStatus when saveToMediaPool was requested.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -4885,7 +4922,7 @@
     },
     {
       "name": "run_skill_script",
-      "description": "在本机执行已安装技能目录内的脚本（白名单命令：bash/sh/node/npm/npx/python3/python/uv/uvx/ffmpeg/ffprobe/mkdir/cp/chmod），工作目录锁定在技能目录。用于运行技能自带的确定性脚本（如 render.mjs、check-deps.sh），云沙箱无法访问本机技能文件。超时默认 60s、上限 120s；输出最多 512KB。",
+      "description": "桌面端逐次请求用户确认，运行已安装技能内的脚本。仅支持 bash/sh、node、python3/python 与对应的脚本文件，或 ffmpeg/ffprobe -version。脚本具有本机用户权限，拒绝后不要重试。默认超时 60s，上限 120s，输出最多 512KB。",
       "input_schema": {
         "type": "object",
         "properties": {

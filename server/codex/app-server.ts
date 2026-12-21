@@ -39,10 +39,11 @@ export const CODEX_DISABLED_FEATURES = [
   'unified_exec',
   'workspace_dependencies',
 ] as const;
-const CODEX_CONFIG_ARGS: readonly string[] = [
+const configArgs = (version: string | null): readonly string[] => [
   ...CODEX_DISABLED_FEATURES.flatMap((feature) => ['-c', `features.${feature}=false`]),
   '-c', 'features.code_mode_host=true',
-  '-c', 'tools.view_image=false',
+  // Newer app-servers reject this removed legacy CLI key at startup.
+  ...(isSupportedCodexVersion(version?.split('-')[0] ?? null, '0.179.0') ? [] : ['-c', 'tools.view_image=false']),
   '-c', 'web_search=disabled',
 ];
 const CHILD_ENV_NAMES = [
@@ -195,7 +196,7 @@ export class CodexAppServerClient {
       // model/list omits supports_search_tool. Ask the same CLI for its effective
       // catalog, using the isolated app-server home, cwd and configuration.
       const command = codexCommand(this.executablePath, [
-        ...this.argsPrefix, ...CODEX_CONFIG_ARGS, 'debug', 'models',
+        ...this.argsPrefix, ...configArgs(this.version), 'debug', 'models',
       ]);
       return await catalogSupportsToolSearch(command, model, this.runtimeCwd, childEnvironment(), signal);
     } catch {
@@ -285,7 +286,7 @@ export class CodexAppServerClient {
     await mkdir(CODEX_HOME, { recursive: true, mode: 0o700 });
     await this.seedCredentials();
     const runtimeCwd = await mkdtemp(join(tmpdir(), 'openchatcut-codex-runtime-'));
-    const command = codexCommand(this.executablePath, [...this.argsPrefix, ...CODEX_CONFIG_ARGS, 'app-server', '--listen', 'stdio://']);
+    const command = codexCommand(this.executablePath, [...this.argsPrefix, ...configArgs(this.version), 'app-server', '--listen', 'stdio://']);
     const child = spawn(command.executable, command.args, {
       cwd: runtimeCwd,
       env: childEnvironment(),

@@ -67,9 +67,7 @@ function requestShape(
 }
 
 // ── ② skill-exec interpreter guard ───────────────────────────────────────
-// interpreterGuardError is module-private; exercise it through the exported
-// plugin surface would need a live server, so assert the policy table shape
-// via the documented behavior with a direct import of the module's guard.
+// Validate the invocation grammar without launching processes.
 {
   const { interpreterGuardError } = await import('./skill-exec.ts');
   const dir = '/tmp/skills/demo';
@@ -90,10 +88,18 @@ function requestShape(
     'bash -e (errexit, not eval) with an in-dir script allowed');
   assert.equal(interpreterGuardError(dir, 'node', ['scripts/render.mjs', '--out', '-c']), null,
     'flags AFTER the script path are the script\'s own arguments');
-  assert.equal(interpreterGuardError(dir, 'ffmpeg', ['-i', 'a.mp4', 'b.mp4']), null,
-    'non-interpreter binaries are unaffected');
-  assert.equal(interpreterGuardError(dir, 'npm', ['run', 'build']), null,
-    'npm/npx are not treated as inline interpreters');
+  for (const command of ['npm', 'npx', 'uv', 'uvx', 'mkdir', 'cp', 'chmod', 'unknown']) {
+    assert.ok(interpreterGuardError(dir, command, ['fixture']), command);
+  }
+  for (const flag of ['--import', '--require', '-r', '--loader', '--inspect', '--env-file', '--unknown']) {
+    assert.ok(interpreterGuardError(dir, 'node', [flag, 'scripts/render.mjs']), flag);
+  }
+  for (const path of ['.', 'SKILL.md', '/tmp/script.mjs', '../script.mjs', 'dir/../script.mjs', 'dir\\script.mjs']) {
+    assert.ok(interpreterGuardError(dir, 'node', [path]), path);
+  }
+  assert.ok(interpreterGuardError(dir, 'ffmpeg', ['-i', 'a.mp4', 'b.mp4']));
+  assert.equal(interpreterGuardError(dir, 'ffprobe', ['-version']), null);
+  assert.equal(interpreterGuardError(dir, 'python3', ['--', './scripts/render.py']), null);
   console.log('skill-exec interpreter guard: OK');
 }
 

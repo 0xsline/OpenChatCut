@@ -62,6 +62,7 @@ function usageFromCodexEvent(
   return {
     ...prepared.usage,
     inputTokens: event.inputTokens,
+    contextInputTokens: event.contextInputTokens,
     outputTokens: event.outputTokens,
     reasoningTokens: event.reasoningTokens,
     noCacheInputTokens: event.noCacheInputTokens,

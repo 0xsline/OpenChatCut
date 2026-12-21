@@ -45,7 +45,8 @@ import { createInterface } from 'node:readline';
 const requiredFeatureArgs = ${JSON.stringify(CODEX_DISABLED_FEATURES.map((feature) => `features.${feature}=false`))};
 if (requiredFeatureArgs.some((arg) => !process.argv.includes(arg))) process.exit(71);
 if (!process.argv.includes('features.code_mode_host=true')) process.exit(71);
-if (!process.argv.includes('tools.view_image=false') || !process.argv.includes('web_search=disabled')) process.exit(71);
+const review = process.argv.find(arg => arg.startsWith('--review-'));
+if (process.argv.includes('tools.view_image=false') === Boolean(review) || !process.argv.includes('web_search=disabled')) process.exit(71);
 if (process.argv.includes('debug')) {
   if (process.argv.at(-1) !== 'models') process.exit(82);
   console.log(JSON.stringify({ models: [{ slug: 'gpt-5.4', supports_search_tool: true }] }));
@@ -53,6 +54,7 @@ if (process.argv.includes('debug')) {
 }
 const media = process.argv.find(arg => arg.startsWith('--media-'));
 const native = process.argv.includes('--native');
+const lazy = process.argv.includes('--lazy');
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const send = (message) => process.stdout.write(JSON.stringify(message) + '\n');
 let activeThread = '';
@@ -66,9 +68,9 @@ function toolRequest() {
       threadId: activeThread,
       turnId: activeTurn,
       callId: 'call-1',
-      tool: native ? 'view_timeline_frames' : 'read_project',
+      tool: lazy ? 'openchatcut_tool' : native ? 'view_timeline_frames' : 'read_project',
       ...(native ? { namespace: 'openchatcut' } : {}),
-      arguments: { section: 'timeline' },
+      arguments: lazy ? { name: 'view_timeline_frames', arguments: { time: 4 } } : { section: 'timeline' },
     },
   });
 }
@@ -119,7 +121,7 @@ lines.on('line', (line) => {
   }
   if (message.method === 'test/hang') return;
   if (message.method === 'modelProvider/list') {
-    send({ id: message.id, result: { defaultProviderId: process.argv.includes('--custom') ? 'custom' : 'openai' } });
+    send({ id: message.id, result: { defaultProviderId: (lazy || process.argv.includes('--custom')) ? 'custom' : 'openai' } });
     return;
   }
   if (message.method === 'model/list' && media) {
@@ -129,6 +131,25 @@ lines.on('line', (line) => {
     }
     const inputModalities = media === '--media-images' ? ['text', 'image'] : ['text', 'image', 'audio'];
     send({ id: message.id, result: { data: [{ id: 'runtime-model', inputModalities }] } });
+    return;
+  }
+  if (review && message.method === 'thread/start') {
+    const p = message.params;
+    if (p.dynamicTools.length || p.environments.length || p.allowProviderModelFallback !== false ||
+      p.config.tools || p.baseInstructions !== 'Inspect the frame') process.exit(93);
+    activeThread = 'thread-review';
+    send({ id: message.id, result: { thread: { id: activeThread },
+      model: review === '--review-mismatch' ? 'other' : p.model } });
+    return;
+  }
+  if (review && message.method === 'turn/start') {
+    const items = message.params.input;
+    if (items.length !== 2 || items[0].type !== 'image' || items[0].url !== 'data:image/jpeg;base64,/9j/2Q==' ||
+      items[1].type !== 'text') process.exit(94);
+    activeTurn = 'turn-review';
+    send({ id: message.id, result: { turn: { id: activeTurn } } });
+    if (review === '--review-rerouted') send({ method: 'model/rerouted', params: { threadId: activeThread, turnId: activeTurn } });
+    send({ method: 'turn/completed', params: { threadId: activeThread, turn: { id: activeTurn, status: 'completed' } } });
     return;
   }
   if (media && message.method === 'thread/start') {
@@ -160,6 +181,8 @@ lines.on('line', (line) => {
   if (message.method === 'thread/start') {
     const tools = message.params.dynamicTools;
     const deferred = tools.find(t => t.name === 'openchatcut');
+    if (lazy && (!tools.some(t => t.name === 'openchatcut_tool')
+      || tools.some(t => t.name === 'view_timeline_frames'))) process.exit(96);
     if (native) {
       if (!message.params.config.features.code_mode_tool_search || tools.some(t => t.name === 'ToolSearch')) process.exit(83);
       if (deferred?.type !== 'namespace' || deferred.tools.length !== 1
@@ -195,7 +218,25 @@ lines.on('line', (line) => {
   }
   if (message.id === 'connector-1') {
     if (message.result?.success !== false) process.exit(75);
+    if (lazy) {
+      const probe = (id, args) => send({ id, method: 'item/tool/call', params: {
+        threadId: activeThread, turnId: activeTurn, callId: id, tool: 'openchatcut_tool', arguments: args,
+      }});
+      probe('schema', { name: 'view_timeline_frames' });
+      probe('denied', { name: 'nonexistent', arguments: {} });
+      probe('reserved', { name: 'view_timeline_frames', arguments: { audioReadTicket: 'not-authorized' } });
+      return;
+    }
     toolRequest();
+    return;
+  }
+  if (message.id === 'schema') {
+    if (!message.result.success || JSON.parse(message.result.contentItems[0].text).name !== 'view_timeline_frames') process.exit(97);
+    return;
+  }
+  if (message.id === 'denied' || message.id === 'reserved') {
+    if (message.result.success) process.exit(98);
+    if (message.id === 'reserved') toolRequest();
     return;
   }
   if (message.id === 'dynamic-1') {
@@ -214,6 +255,7 @@ lines.on('line', (line) => {
             reasoningOutputTokens: 34,
             totalTokens: 410,
           },
+          last: { inputTokens: 123, outputTokens: 18, totalTokens: 141 },
           modelContextWindow: 272000,
         },
       },
@@ -342,28 +384,48 @@ try {
   assert.deepEqual(events.find((event) => event.type === 'context-usage'), {
     type: 'context-usage',
     inputTokens: 321,
+    contextInputTokens: 123,
     contextWindowTokens: 272_000,
     outputTokens: 89,
     reasoningTokens: 34,
     cacheReadTokens: 200,
     noCacheInputTokens: 121,
   });
+  for (const mode of ['--review-image', '--review-mismatch', '--review-rerouted']) {
+    const reader = new CodexAppServerClient(process.execPath, [scriptPath, mode], '0.179.0-alpha.5.1');
+    try {
+      const outcome: CodexTurnStreamEvent[] = [];
+      await manager.run(reader, {
+        ...request, tools: [], system: 'Inspect the frame', reviewInput: { kind: 'vision', data: ['/9j/2Q=='] },
+      }, event => outcome.push(event), new AbortController().signal);
+      assert.deepEqual(outcome.map(e => e.type), [mode === '--review-image' ? 'done' : 'error'], mode);
+      if (mode === '--review-rerouted') assert.match(JSON.stringify(outcome), /model changed/);
+    } finally {
+      reader.stop();
+    }
+  }
   const catalog = { data: [{ id: 'runtime-model', inputModalities: ['text', 'image', 'audio'] }] };
   assert.equal(mapCodexModels(catalog)[0]?.supportsImages, true);
   assert.equal(mapCodexModels({ data: [{ id: 'only-text', inputModalities: ['text'] }] })[0]?.supportsImages, false);
-  for (const mode of ['--native', '--custom']) {
+  for (const mode of ['--native', '--custom', '--lazy']) {
     const capableClient = new CodexAppServerClient(process.execPath, [scriptPath, mode], '0.172.0');
     const starts: string[] = [];
     const outcomes: string[] = [];
     try {
       assert.equal(await capableClient.supportsToolSearch('unknown-model', new AbortController().signal), false);
-      await manager.run(capableClient, request, (event) => {
+      const invocation = mode !== '--lazy' ? request : {
+        ...request, tools: [...request.tools, ...Array.from({ length: 23 }, (_, index) => ({
+          name: 'extra_' + index, inputSchema: { type: 'object' }, deferLoading: true,
+        }))],
+      };
+      await manager.run(capableClient, invocation, (event) => {
         outcomes.push(event.type);
         if (event.type !== 'tool-start') return;
         starts.push(event.name);
+        if (mode === '--lazy') assert.deepEqual(event.args, { time: 4 });
         manager.settleToolResult({ requestId: request.requestId, callId: event.callId, success: true, result: {} });
       }, new AbortController().signal);
-      assert.deepEqual(starts, [mode === '--native' ? 'view_timeline_frames' : 'read_project']);
+      assert.deepEqual(starts, [mode !== '--custom' ? 'view_timeline_frames' : 'read_project']);
       assert.equal(outcomes.at(-1), 'done');
     } finally {
       capableClient.stop();
@@ -405,6 +467,28 @@ try {
   if (previousAccessToken === undefined) delete process.env.CODEX_ACCESS_TOKEN;
   else process.env.CODEX_ACCESS_TOKEN = previousAccessToken;
   await rm(directory, { recursive: true, force: true });
+}
+
+{
+  const base = { requestId: 'review', system: 'Read this', prompt: 'Check', projectId: 'test', tools: [], askOnly: true };
+  const bytes = Buffer.alloc(46);
+  bytes.write('RIFF'); bytes.writeUInt32LE(38, 4); bytes.write('WAVEfmt ', 8);
+  bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(1, 20); bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(16000, 24); bytes.writeUInt32LE(32000, 28); bytes.writeUInt16LE(2, 32);
+  bytes.writeUInt16LE(16, 34); bytes.write('data', 36); bytes.writeUInt32LE(2, 40);
+  const reviewInput = { kind: 'listen', data: [bytes.toString('base64')] };
+  assert.deepEqual(parseCodexTurnRequest({ ...base, reviewInput }).reviewInput, reviewInput);
+  const joint = { kind: 'vision', data: ['/9j/2Q=='], audio: reviewInput.data };
+  assert.deepEqual(parseCodexTurnRequest({ ...base, reviewInput: joint }).reviewInput, joint);
+  for (const input of [
+    { ...reviewInput, audio: reviewInput.data }, { ...joint, audio: joint.data },
+    { ...joint, audio: [] }, { ...joint, audio: ['https://example.org'] },
+  ]) assert.throws(() => parseCodexTurnRequest({ ...base, reviewInput: input }));
+  assert.throws(() => parseCodexTurnRequest({ ...base, askOnly: false, reviewInput }));
+  for (const data of [[], Array(4).fill(reviewInput.data[0]), ['https://example.org'], ['AA==']]) {
+    assert.throws(() => parseCodexTurnRequest({ ...base, reviewInput: { kind: 'listen', data } }));
+  }
+  assert.throws(() => parseCodexTurnRequest({ ...base, reviewInput: { ...reviewInput, kind: 'vision' } }));
 }
 
 console.log('codex agent verification passed');

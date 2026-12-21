@@ -99,7 +99,7 @@ export function isSupportedCodexVersion(version: string | null, minimumVersion =
   return !version.includes('-');
 }
 
-async function readVersion(path: string): Promise<string | null> {
+export async function readVersion(path: string): Promise<string | null> {
   const command = codexCommand(path, ['--version']);
   const { promise, resolve } = Promise.withResolvers<string | null>();
   execFile(command.executable, command.args, {

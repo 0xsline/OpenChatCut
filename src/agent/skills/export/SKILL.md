@@ -5,15 +5,13 @@ description: Use when a OpenChatCut video editing or creation workflow needs exp
 
 # Export
 
-Use OpenChatCut's export tools for delivery. An export request should call `submit_export` (or `submit_render_job` for async), then use `track_export` for status and final delivery when the result is not returned immediately.
+Choose one delivery path for each requested output.
 
-Default policy:
+- For a normal local export use `submit_export`. A completed video or audio result means the renderer produced bytes and requested a browser download. Report the filename, byte count and available media settings. Do not poll, submit a second render or claim a confirmed disk path.
+- Use `submit_render_job` for a background queue, a downloadable link or a requested media-pool copy. Only this path creates a `renderId` for `track_export`.
+- Keep source files local. Resolve missing media before submitting. Respect an explicit request for separate variants or a revised edit.
 
-- Prefer `submit_export` when the user asks to export/share/finalize the OpenChatCut timeline.
-- Keep originals local by default during editing. Upload originals only when a cloud export/proof needs remote assets and the user has not forbidden upload.
-- Do not wrap sandbox `ffmpeg` work as a OpenChatCut tool. Use sandbox `ffmpeg` for full video processing only when the user explicitly asks for a standalone local-file operation outside a OpenChatCut editing workflow. For OpenChatCut editing tasks, do not produce a pre-edited or flattened local render as the primary review/final deliverable; use OpenChatCut export.
-
-## Durable Export
+## Direct export
 
 Use `submit_export` for the execution path:
 
@@ -29,33 +27,11 @@ Use `submit_export` for the execution path:
 
 Video codec options are `h264` (MP4, default) and `vp8` (WebM). Video frame-rate options match the editor UI: `24`, `25`, `30`, `50`, or `60`; omit `fps` to match the timeline. Audio export is MP3: pass `"format":"audio"` and omit `codec` / `fps` unless you explicitly pass `"codec":"mp3"`.
 
-`submit_export` returns a durable `renderId`. Some export types, such as subtitle files, may complete immediately and return `downloadUrl`; video/audio usually require `track_export` to wait for completion.
+## Background jobs
 
-After getting each `downloadUrl`:
+Keep the returned `renderId` for status checks. Use `saveToMediaPool:true` for requested copies and workflows that require automatic materialization. Call `track_export` with that id, action `wait` and timeoutSeconds 20 once. On `waitExpired`, report the job still running and finish the turn. Check later with action `status`. For a completed job, return the provided download URL. Never resubmit a running or completed job simply to get status. For a previous synchronous export use `read_export_history` if needed.
 
-- Resolve the user's Downloads folder: `~/Downloads` on macOS/Linux, or `%USERPROFILE%\Downloads` on Windows.
-- Before triggering any agent/browser download, check the Downloads folder for fresh Chrome download artifacts from the last few minutes that match the expected export name, extension, or render/download URL basename. Include both completed files and in-progress `.crdownload` files.
-- If a matching fresh `.crdownload` exists, do not trigger another download. Wait until Chrome removes the `.crdownload` suffix and the final file size stops changing, then use that completed file.
-- If a matching fresh completed file already exists, use it directly instead of downloading again.
-- If only older files exist, treat them as collisions, not as the current export.
-- Do not overwrite an existing file; choose a safe numbered filename such as `name (1).mp4` when needed.
-- Always download the finished export file into the Downloads folder, not a temp/workspace directory.
-- Always show the downloaded video inline in chat. If there are multiple exported videos, download all of them and show every preview, not just the first.
-
-If the project contains local-only assets, upload/register cloud-readable replacements before rendering, or use the Local CLI Export path when the user wants to stay local.
-
-Report the returned `renderId` when present. The job is also visible in the editor's top-right export queue, including progress and cancellation. Use `saveToMediaPool:true` when the user asks to retain the result in My Media or when the active workflow explicitly defaults to automatic materialization, such as `livestream-to-clips`; otherwise the default remains a normal downloadable export. For long videos, call `track_export` once with `action:"wait"` and `timeoutSeconds:20`. If it returns `waitExpired:true`, report that the render continues in the background and end the turn. Check it later with `action:"status"`; repeated waits only hold the Agent turn open. Do not start another export for the same timeline while this render is active.
-
-Use `track_export` when the user asks about export/render status, or when the current turn genuinely needs to wait for a submitted video/audio render. Completed connector exports return `downloadUrl`; for every completed entry, download the file to Downloads using the collision-safe rules above and show it inline in chat:
-
-```json
-{
-  "action": "status",
-  "renderIds": "abc123"
-}
-```
-
-For the latest project export, omit `renderIds` and pass `"latest": true`. `track_progress` is for generation/transcription/upload jobs, not render jobs.
+## Other formats
 
 For NLE XML, use `submit_export` with `format:"xml"`:
 
@@ -118,10 +94,4 @@ Do not tell the user they need to understand HTML-in-Canvas, Remotion, or storag
 
 ## Result Trace
 
-For `submit_export`, record:
-
-- `renderId`
-- timeline/range/resolution/codec/fps
-- that the user can download from the editor render-jobs panel
-
-Record uploaded asset IDs and any fallback tried when cloud export was blocked by local-only assets.
+Record the requested timeline, range, resolution, codec and fps. For direct exports report the returned name and size. For queued jobs retain the job id and actual status. A failed export requires an error and the recovery attempted.

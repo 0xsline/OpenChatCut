@@ -37,6 +37,8 @@ const RESCUE_PART_MIN_CHARS = 8_000;
 
 export interface AgentContextUsage {
   readonly inputTokens: number;
+  /** Latest model input, when inputTokens is a cumulative counter. */
+  readonly contextInputTokens?: number;
   readonly contextWindowTokens: number;
   readonly contextWindowEstimated: boolean;
   readonly isEstimated: boolean;

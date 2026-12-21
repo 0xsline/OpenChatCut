@@ -9,7 +9,7 @@ export interface SubmitMediaExportArgs {
   endFrameExclusive?: number;
   startSeconds?: number;
   endSeconds?: number;
-  /** Output fps override. Frame counts stay fixed while real-time duration scales. */
+  /** Video output cadence. Frame ranges and all timeline items use the edit timebase. */
   fps?: number;
   /** Target max-height ladder: 480p | 720p | 1080p. */
   resolution?: '480p' | '720p' | '1080p';
@@ -42,7 +42,7 @@ const RES_HEIGHT: Record<NonNullable<SubmitMediaExportArgs['resolution']>, numbe
 /** Scale canvas to fit resolution ladder while preserving aspect ratio. */
 export function applyExportGeometry(
   state: TimelineState,
-  opts: { fps?: number; resolution?: SubmitMediaExportArgs['resolution'] },
+  opts: { resolution?: SubmitMediaExportArgs['resolution'] },
 ): TimelineState {
   let next: TimelineState = { ...state };
   if (opts.resolution && RES_HEIGHT[opts.resolution]) {
@@ -51,9 +51,6 @@ export function applyExportGeometry(
     const height = targetH;
     const width = Math.max(2, Math.round(height * aspect / 2) * 2); // even
     next = { ...next, width, height };
-  }
-  if (typeof opts.fps === 'number' && [24, 25, 30, 50, 60].includes(opts.fps)) {
-    next = { ...next, fps: opts.fps };
   }
   return next;
 }
@@ -67,7 +64,10 @@ export async function submitMediaExport(
   const ext = codec === 'h264' ? 'mp4' : codec === 'vp8' ? 'webm' : codec;
   const selected = project.timelines.find((timeline) => timeline.id === timelineId);
   if (!selected) throw new Error(`timeline not found: ${timelineId}`);
-  const geometry = applyExportGeometry(selected, { fps: args.fps, resolution: args.resolution });
+  // Preserve the project clock for source trims, audio, nested sequences and range selection.
+  // The render service resamples only the encoded video, like submit_render_job.
+  const outputFps = args.format === 'video' ? args.fps : undefined;
+  const geometry = applyExportGeometry(selected, { resolution: args.resolution });
   const exportProject: ProjectDoc = {
     ...project,
     timelines: project.timelines.map((timeline) =>
@@ -83,6 +83,7 @@ export async function submitMediaExport(
       project: snapshot.project,
       timelineId: snapshot.timelineId,
       format: args.format,
+      fps: outputFps,
       codec: args.codec,
       name: args.name,
       startFrame: args.startFrame,
@@ -121,7 +122,7 @@ export async function submitMediaExport(
     endFrameExclusive: args.endFrameExclusive,
     startSeconds: args.startSeconds,
     endSeconds: args.endSeconds,
-    fps: exportState.fps,
+    fps: outputFps ?? exportState.fps,
     resolution: args.resolution,
     width: exportState.width,
     height: exportState.height,

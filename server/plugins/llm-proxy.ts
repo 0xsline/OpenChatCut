@@ -10,6 +10,7 @@ import {
 import { resolveLlmProviderConfig } from '../llm-config.ts';
 import { xaiOauthAccessToken } from '../xai-oauth-session.ts';
 import { proxyMiddleware } from '../proxy.ts';
+import { projectStoreHttpAuthorized, projectStoreReadAuthorized } from '../project-store-http-auth.ts';
 
 function keyReader(name: string): string {
   return getKey(name as KeyName);
@@ -68,6 +69,14 @@ export function llmProxyPlugin(): Plugin {
     name: 'openchatcut-llm-proxy',
     configureServer(server) {
       server.middlewares.use('/llm', (req, res, next) => {
+        // Do not resolve a provider or attach credentials to an untrusted request.
+        const read = req.method === 'GET' || req.method === 'HEAD';
+        if (req.method === 'OPTIONS' || !(read ? projectStoreReadAuthorized(req) : projectStoreHttpAuthorized(req))) {
+          req.resume();
+          res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify({ error: { message: 'Local editor request required' } }));
+          return;
+        }
         try {
           llmProviderForRequest(req);
         } catch {

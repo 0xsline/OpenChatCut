@@ -1,3 +1,5 @@
+import { sourceFrameAt, sourceSpanForSpeed } from '../../editor/sourceLimit';
+import { sourceBounds, sourceReader } from './evidence';
 import { activeTimeline } from '../../editor/types';
 import type { TimelineItem } from '../../editor/types';
 import type { AtomicAction, DraftEngine } from '../../editor/store';
@@ -34,6 +36,7 @@ export function captureTeamTimeline(editor: Pick<DraftEngine, 'getDoc' | 'comman
   const clips = targets.map((item, i): Clip => ({
     id: 'c' + (i + 1), kind: item.kind, start: item.startFrame / state.fps,
     duration: item.durationInFrames / state.fps, fps: state.fps,
+    sourceAudio: !state.tracks?.[item.track]?.muted && (item.volume ?? 1) > 0,
     fields: editableFields(item, !!state.tracks?.[item.track]?.muted),
   }));
   for (const [i, item] of targets.entries()) {
@@ -48,6 +51,17 @@ export function captureTeamTimeline(editor: Pick<DraftEngine, 'getDoc' | 'comman
   let consumed = false;
   return {
     clips, current,
+    readMedia: sourceReader((id, range) => {
+      const item = targets[Number(id.slice(1)) - 1];
+      if (!item.src || item.multicamGroupId || item.deletedWordIdx?.length || item.transcriptPlayOrder?.length) return;
+      const url = new URL(item.src, location.href);
+      if (url.origin !== location.origin || !url.pathname.startsWith('/media/uploads/') || url.username || url.password) return;
+      const limit = (item.srcInFrame ?? 0) + sourceSpanForSpeed(item);
+      const bounds = sourceBounds(clips[Number(id.slice(1)) - 1], range,
+        seconds => Math.min(limit, sourceFrameAt(item, seconds * state.fps)) / state.fps);
+      if (!bounds) return;
+      return { ...bounds, key: url.href, open: async () => ({ source: url.href }) };
+    }, current),
     label: id => id + " · " + targets[Number(id.slice(1)) - 1].name,
     apply(reviews, chosen) {
       if (consumed || !current()) return false;

@@ -1,4 +1,5 @@
 export { EFFECT_TOOL_SCHEMAS, EFFECT_TOOL_NAMES } from './schemas/effect-tools';
+import type { HarnessToolExecutionContext } from '../harness-context';
 import type { AgentContext } from '../context';
 import type { ClipEffect, ClipEffectValue, TimelineItem } from '../../editor/types';
 import { ALL_FX, serializableDefsFor } from '../../gl/fx/effects';
@@ -45,9 +46,13 @@ const describe = (it: TimelineItem) => {
   return { itemId: it.id, kind: it.kind, effect: effects[0] ?? null, effects };
 };
 
-export async function execEffectTool(name: string, args: Args, ctx: AgentContext): Promise<unknown> {
+export async function execEffectTool(name: string, args: Args, ctx: AgentContext, harness?: HarnessToolExecutionContext): Promise<unknown> {
   if (name !== 'manage_effects') return { error: `unknown tool ${name}` };
-  if (String(args.action) === 'list') return { effects: catalog() };
+  if (args.action === 'isolate_person') {
+    const { isolatePerson } = await import('./person-matte');
+    return isolatePerson(args, ctx, harness?.signal);
+  }
+  if (String(args.action) === 'list') return { effects: catalog(), personIsolation: 'isolate_person takes sourceAssetId and backgroundColor. Single-person body or portrait draft. Cannot separate multiple people.' };
 
   const state = ctx.getState();
   const visual = state.items.filter((it) => it.kind === 'video' || it.kind === 'image');

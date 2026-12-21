@@ -1,7 +1,7 @@
 import { frameMime } from '../../shared/observation-grid.ts';
 import { canReadMedia, mediaInstructions, mediaTool } from './media.ts';
 import { mediaReply, mediaTarget, openMediaRead } from '../listening/media-delivery.ts';
-import { registerCodexTools, type ToolRegistration } from './tool-discovery.ts';
+import { ON_DEMAND_TOOL, registerCodexTools, type ToolRegistration } from './tool-discovery.ts';
 import type {
   CodexToolResultRequest,
   CodexTurnRequest,
@@ -32,8 +32,10 @@ interface PendingToolCall {
 
 interface TurnSession {
   readonly requestId: string;
+  readonly sourceReview: boolean;
   readonly client: CodexAppServerClient;
   namespaces: ReadonlyMap<string, string | null>;
+  lazy: ToolRegistration['lazy'];
   readonly emit: StreamSink;
   readonly completion: Promise<void>;
   readonly finish: (event: Extract<CodexTurnStreamEvent, { type: 'done' | 'error' }>) => boolean;
@@ -66,6 +68,9 @@ function contextUsageEvent(
 ): Extract<CodexTurnStreamEvent, { type: 'context-usage' }> | null {
   const usage = object(params.tokenUsage);
   const total = object(usage?.total);
+  // The app-server total includes every tool round. Only the latest prompt
+  // represents current context occupancy; keep the total for usage accounting.
+  const lastInput = tokenCount(object(usage?.last)?.inputTokens);
   const inputTokens = tokenCount(total?.inputTokens);
   const outputTokens = tokenCount(total?.outputTokens);
   const reasoningTokens = tokenCount(total?.reasoningOutputTokens);
@@ -77,6 +82,7 @@ function contextUsageEvent(
   return {
     type: 'context-usage',
     inputTokens,
+    ...(lastInput !== null && lastInput <= inputTokens ? { contextInputTokens: lastInput } : {}),
     ...(contextWindowTokens && contextWindowTokens > 0 ? { contextWindowTokens } : {}),
     ...(outputTokens === null ? {} : { outputTokens }),
     ...(reasoningTokens === null ? {} : { reasoningTokens }),
@@ -182,7 +188,8 @@ function threadStartParams(request: CodexTurnRequest, registration: ToolRegistra
     approvalPolicy: 'never',
     sandbox: 'read-only',
     ephemeral: true,
-    baseInstructions: baseInstructions(request, registration.nativeSearch),
+    baseInstructions: request.reviewInput ? request.system : baseInstructions(request, registration.nativeSearch),
+    ...(request.reviewInput ? { environments: [], allowProviderModelFallback: false } : {}),
     dynamicTools: registration.dynamicTools,
     config: {
       features: {
@@ -190,7 +197,7 @@ function threadStartParams(request: CodexTurnRequest, registration: ToolRegistra
         code_mode_host: true,
         ...(registration.nativeSearch ? { code_mode_tool_search: true } : {}),
       },
-      tools: { view_image: false },
+      ...(request.reviewInput ? {} : { tools: { view_image: false } }),
       web_search: 'disabled',
     },
   };
@@ -199,7 +206,13 @@ function threadStartParams(request: CodexTurnRequest, registration: ToolRegistra
 function turnStartParams(threadId: string, request: CodexTurnRequest): Record<string, unknown> {
   return {
     threadId,
-    input: [{ type: 'text', text: request.prompt, text_elements: [] }],
+    input: [
+      ...(request.reviewInput?.data.map(data => request.reviewInput?.kind === 'listen'
+        ? { type: 'audio', url: 'data:audio/wav;base64,' + data }
+        : { type: 'image', url: 'data:image/jpeg;base64,' + data, detail: 'high' }) ?? []),
+      ...(request.reviewInput?.audio?.map(data => ({ type: 'audio', url: 'data:audio/wav;base64,' + data })) ?? []),
+      { type: 'text', text: request.prompt, text_elements: [] },
+    ],
     approvalPolicy: 'never',
     ...(request.reasoningEffort?.trim() ? { effort: request.reasoningEffort.trim() } : {}),
   };
@@ -210,8 +223,10 @@ function createSession(request: CodexTurnRequest, client: CodexAppServerClient, 
   let session: TurnSession;
   session = {
     requestId: request.requestId,
+    sourceReview: !!request.reviewInput,
     client,
     namespaces: new Map(),
+    lazy: new Map(),
     emit,
     completion,
     allowMedia: false,
@@ -268,9 +283,14 @@ export class CodexTurnManager {
       if (allowMedia) tools.push(mediaTool);
       const registration = registerCodexTools(tools, nativeSearch);
       session.namespaces = registration.namespaces;
+      session.lazy = registration.lazy;
       threadStartAttempted = true;
-      const system = hasFrames
-        ? [request.system, mediaInstructions(session.allowMedia)].join('\n\n') : request.system;
+      const instructions = [request.system];
+      if (hasFrames) instructions.push(mediaInstructions(session.allowMedia));
+      if (registration.lazy.size) {
+        instructions.push('Use openchatcut_tool for deferred editor operations. Pass name alone for the schema, then name and arguments to execute. Reuse an already known schema. Never repeat an active export or processing job.');
+      }
+      const system = instructions.join('\n\n');
       await this.startTurn(session, { ...request, system }, registration, signal);
       await session.completion;
     } catch (error) {
@@ -325,7 +345,10 @@ export class CodexTurnManager {
     ));
     session.threadId = identifier(object(threadResponse?.thread)?.id);
     if (!session.threadId) throw new Error('Codex did not return a thread id.');
-    if (threadResponse?.model !== request.model) session.allowMedia = false;
+    if (threadResponse?.model !== request.model) {
+      if (session.sourceReview && request.model) throw new Error('Review model mismatch');
+      session.allowMedia = false;
+    }
     const turnResponse = object(await session.client.request(
       'turn/start',
       turnStartParams(session.threadId, request),
@@ -343,6 +366,10 @@ export class CodexTurnManager {
     if (turnId && !session.turnId) session.turnId = turnId;
     if (turnId && session.turnId !== turnId) return;
     if (notification.method === 'model/rerouted') {
+      if (session.sourceReview) {
+        session.finish({ type: 'error', message: 'Review model changed.' });
+        return;
+      }
       session.allowMedia = false;
       session.mediaAbort.abort();
     }
@@ -393,8 +420,25 @@ export class CodexTurnManager {
     if (turnId && !session.turnId) session.turnId = turnId;
     if (!turnId || session.turnId !== turnId) return false;
     const callId = identifier(request.params.callId);
-    const name = identifier(request.params.tool);
-    const args = request.params.arguments ?? {};
+    let name = identifier(request.params.tool);
+    let args = request.params.arguments ?? {};
+    if (name === ON_DEMAND_TOOL && session.lazy.size) {
+      const wrapper = object(args);
+      const inner = identifier(wrapper?.name);
+      const spec = inner ? session.lazy.get(inner) : undefined;
+      if (!spec || !wrapper || !callId || session.pendingTools.has(callId) || request.params.namespace != null
+        || Object.keys(wrapper).some(key => key !== 'name' && key !== 'arguments')) {
+        name = null;
+      } else if (!Object.hasOwn(wrapper, 'arguments')) {
+        request.respond({ contentItems: [{ type: 'inputText', text: JSON.stringify(spec) }], success: true });
+        return true;
+      } else {
+        // Re-enter the ordinary call path under the inner name, including media
+        // ticket checks, approval, argument validation, ownership and recovery.
+        name = object(wrapper.arguments) ? inner : null;
+        args = wrapper.arguments ?? {};
+      }
+    }
     let mediaError: string | undefined;
     let target: ReturnType<typeof mediaTarget> | undefined;
     if (name === mediaTool.name) {
