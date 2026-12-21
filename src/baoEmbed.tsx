@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import editorCss from './index.css?inline';
+import quickActionModalCss from './components/chat/QuickActionModal.css?inline';
 import { ensureLocaleDict, getLocale, prefetchLocaleDicts } from './i18n/locale';
 import { loadProjectFonts } from './fonts/googleFonts';
 import { hydratePlugins } from './plugins/store';
@@ -65,7 +66,7 @@ function installCss(): void {
   if (cssNode) return;
   const style = document.createElement('style');
   style.dataset.openchatcutEmbed = 'true';
-  style.textContent = editorCss.split('url(/').join('url(/embed/');
+  style.textContent = editorCss.split('url(/').join('url(/embed/') + "\n" + quickActionModalCss;
   document.head.appendChild(style);
   cssNode = style;
 }
