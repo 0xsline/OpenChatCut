@@ -12,6 +12,7 @@ import type { ViteDevServer } from 'vite';
 import { serverPlugins } from '../server/plugins/index.ts';
 import { getKey } from '../server/keystore.ts';
 import { trustedEditorRequest } from '../server/editor-auth.ts';
+import { trustedLoopback } from '../server/project-store-http-auth.ts';
 import { proxyMiddleware, type ProxyRoute } from '../server/proxy.ts';
 import { seedDesktopEnv } from './env-seed.ts';
 import { createMiniConnect, type MiniConnect } from './mini-connect.ts';
@@ -81,6 +82,15 @@ export async function startEmbeddedServer(distDir: string): Promise<EmbeddedServ
     console.error('[embedded-server]', err instanceof Error ? err.message : err);
   });
   const server = createServer((req, res) => app.handle(req, res));
+
+  // Check the peer and Host before any proxy, plugin, or static file handler.
+  // Individual routes still enforce their own Origin, Fetch Metadata and token rules.
+  app.use((req, res, next) => {
+    if (trustedLoopback(req)) return next();
+    req.resume();
+    res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ error: 'Forbidden' }));
+  });
 
   // Authorize the renderer request before the proxy can inject the provider key.
   mountAssemblyAiProxy(app);

@@ -30,11 +30,8 @@ export function projectStoreAuthDir(profile: RuntimeProfile = runtimeProfile()):
 
 function loopbackHost(value: string | undefined): value is string {
   if (!value) return false;
-  const lower = value.toLowerCase();
-  const host = lower.startsWith('[')
-    ? lower.slice(1, lower.indexOf(']'))
-    : lower.split(':', 1)[0];
-  return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  const match = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::([1-9]\d{0,4}))?$/i.exec(value);
+  return match !== null && (match[1] === undefined || Number(match[1]) <= 65535);
 }
 
 function header(req: IncomingMessage, name: string): string | null {
@@ -43,7 +40,7 @@ function header(req: IncomingMessage, name: string): string | null {
   return typeof value === 'string' ? value : null;
 }
 
-function trustedLoopback(req: IncomingMessage): boolean {
+export function trustedLoopback(req: IncomingMessage): boolean {
   return isLoopbackAddress(req.socket.remoteAddress) && loopbackHost(req.headers.host);
 }
 
