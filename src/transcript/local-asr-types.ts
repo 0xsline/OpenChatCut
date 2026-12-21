@@ -23,7 +23,7 @@ export interface AsrConfig {
   revision: string;
 }
 
-/** One word-level segment from the ASR worker (timestamps in seconds). */
+/** One word-level segment from the ASR worker (timestamps in milliseconds). */
 export interface AsrChunk {
   text: string;
   start: number;

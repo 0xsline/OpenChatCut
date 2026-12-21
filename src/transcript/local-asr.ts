@@ -11,6 +11,7 @@ import {
 } from './assemblyai';
 import { downsampleMono, hasTranscribableSignal } from './client-asr-extract';
 import { stripDegenerateSegments } from './asr-output';
+import { transcribeInBatches } from './local-asr-batches';
 import { ASR_INFERENCE_CONTRACT } from '../../shared/asr-inference-contract';
 import { ASR_MODELS } from '../../shared/asr-models';
 import { getLocale, t } from '../i18n/locale';
@@ -224,18 +225,17 @@ async function decodeSourceToSamples(path: string): Promise<Float32Array> {
     ? AudioContext
     : (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AC) throw new TranscriptionError('service-unavailable', 'WebAudio is unavailable');
-  const context = new AC();
+  // Decode at the model rate rather than expanding a long 16 kHz track
+  // to the hardware rate, only to mix it back to 16 kHz.
+  let context: AudioContext;
   try {
-    const arrayBuffer = await response.arrayBuffer();
-    const decoded = await context.decodeAudioData(arrayBuffer);
-    const mono = downsampleMono(decoded, TARGET_SR);
-    if (mono.length > ASR_INFERENCE_CONTRACT.maxAudioSeconds * TARGET_SR) {
-      throw new TranscriptionError(
-        'service-unavailable',
-        `audio exceeds ${ASR_INFERENCE_CONTRACT.maxAudioSeconds}s local ASR limit`,
-      );
-    }
-    return mono;
+    context = new AC({ sampleRate: TARGET_SR });
+  } catch {
+    context = new AC();
+  }
+  try {
+    const decoded = await context.decodeAudioData(await response.arrayBuffer());
+    return downsampleMono(decoded, TARGET_SR);
   } finally {
     void context.close().catch(() => undefined);
   }
@@ -397,7 +397,16 @@ export async function localTranscribePathResumable(
   client.attachProgress((progress, file) => reportModelProgress(onWait, progress, file));
   await runTranscriptionStage(t('模型加载'), () => client.ensureLoaded(config));
   await onCheckpoint({ ...checkpoint, providerStatus: 'processing' });
-  const result = await runTranscriptionStage(t('模型推理'), () => client.transcribe(samples, asrLanguage(opts.languageCode)));
+  const language = asrLanguage(opts.languageCode);
+  const result = await runTranscriptionStage(t('模型推理'), () => transcribeInBatches(
+    samples,
+    async (part) => {
+      // A concurrent model change between batches must not switch this run's tier.
+      await client.ensureLoaded(config);
+      return client.transcribe(part, language);
+    },
+    (done, total) => onWait?.(`${t('模型推理')} ${Math.floor(done * 100 / total)}%`),
+  ));
   await onCheckpoint({ ...checkpoint, providerStatus: 'completed' });
   return toTranscriptResult(result);
 }
