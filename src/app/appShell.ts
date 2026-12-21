@@ -1,7 +1,7 @@
 import { startUiLocaleSync } from '../i18n/localeSync';
 import { t } from '../i18n/locale';
 import { useCallback, useEffect, useState } from 'react';
-import { applyLiveCaps, applyLiveKeyStatus, applyLiveModels, applyLocalVieNeuKeyStatus, applyLocalWanGpMediaKeyStatus } from '../agent/capabilities';
+import { applyLiveCaps, applyLiveKeyStatus, applyLiveModels } from '../agent/capabilities';
 import { fetchCodexModels, fetchCodexStatus } from '../agent/codex/client';
 import { fetchCopilotModels, fetchCopilotStatus } from '../agent/copilot/client';
 import { fetchClaudeCodeModels, fetchClaudeCodeStatus } from '../agent/claude-code/client';
@@ -55,15 +55,8 @@ export function clearLastProjectId(id?: string): void {
 // Settings save path — which a plain page reload never re-runs — so without
 // this re-merge at load the agent wrongly believes e.g. VieNeu TTS is
 // unavailable even though the user already entered its key.
-// NOTE: VIENEU_TTS_API_KEY and BAO_WANGP_MEDIA_API_KEY now use server keystore
+// NOTE: VIENEU_TTS_API_KEY and BAOWAN2GP_API_KEY now use server keystore
 // (secret kind) and sync across devices. No local-secret re-merge needed.
-function hasLocalSecret(name: string): boolean {
-  try {
-    return Boolean(window.localStorage.getItem('cc.local-secret.' + name)?.trim());
-  } catch {
-    return false;
-  }
-}
 
 interface LiveAgentStatus {
   readonly caps?: Record<string, boolean>;
@@ -179,7 +172,7 @@ export async function syncAgentBackends(isActive: () => boolean): Promise<void> 
     const { caps, keys, models } = keyResult.value;
     if (caps) applyLiveCaps(caps);
     if (keys) applyLiveKeyStatus(keys);
-    // VieNeu and WanGP keys now use server keystore (synced across devices).
+    // VieNeu and Bao Studio API keys now use server keystore (synced across devices).
     // No local-secret re-merge needed.
     if (models) {
       applyLiveModels(models);

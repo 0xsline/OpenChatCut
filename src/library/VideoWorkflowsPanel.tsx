@@ -4,21 +4,21 @@ import { VIDEO_STYLE_GROUPS, VIDEO_STYLES, getVideoStyleGroup } from './videoSty
 type WorkflowConnection = { label: string; route: string; key: string; kind: 'image'|'voice'|'music' };
 type ReadinessItem = { label: string; ready: boolean; required: boolean; detail: string; route?: string };
 const connectionsByPipeline: Record<string, WorkflowConnection[]> = {
- 'animated-explainer': [{label:'Ảnh minh họa · WanGP',route:'image/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'image'},{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · WanGP',route:'music/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'music'}],
- 'animated-explainer-test': [{label:'Ảnh minh họa · WanGP',route:'image/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'image'},{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · WanGP',route:'music/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'music'}],
- 'animation': [{label:'Ảnh minh họa · WanGP',route:'image/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'image'},{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · WanGP',route:'music/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'music'}],
+ 'animated-explainer': [{label:'Ảnh minh họa · Bao Studio API',route:'image/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'image'},{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · Bao Studio API',route:'music/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'music'}],
+ 'animated-explainer-test': [{label:'Ảnh minh họa · Bao Studio API',route:'image/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'image'},{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · Bao Studio API',route:'music/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'music'}],
+ 'animation': [{label:'Ảnh minh họa · Bao Studio API',route:'image/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'image'},{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · Bao Studio API',route:'music/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'music'}],
  'avatar-spokesperson': [{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'}],
- 'cartoon-3d-short': [{label:'Ảnh minh họa · WanGP',route:'image/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'image'},{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · WanGP',route:'music/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'music'}],
- 'character-animation': [{label:'Ảnh minh họa · WanGP',route:'image/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'image'},{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'}],
- 'cinematic': [{label:'Ảnh minh họa · WanGP',route:'image/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'image'},{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · WanGP',route:'music/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'music'}],
- 'clip-factory': [{label:'Nhạc nền · WanGP',route:'music/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'music'}],
- 'documentary-montage': [{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · WanGP',route:'music/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'music'}],
- 'hybrid': [{label:'Ảnh minh họa · WanGP',route:'image/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'image'},{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · WanGP',route:'music/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'music'}],
+ 'cartoon-3d-short': [{label:'Ảnh minh họa · Bao Studio API',route:'image/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'image'},{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · Bao Studio API',route:'music/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'music'}],
+ 'character-animation': [{label:'Ảnh minh họa · Bao Studio API',route:'image/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'image'},{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'}],
+ 'cinematic': [{label:'Ảnh minh họa · Bao Studio API',route:'image/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'image'},{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · Bao Studio API',route:'music/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'music'}],
+ 'clip-factory': [{label:'Nhạc nền · Bao Studio API',route:'music/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'music'}],
+ 'documentary-montage': [{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · Bao Studio API',route:'music/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'music'}],
+ 'hybrid': [{label:'Ảnh minh họa · Bao Studio API',route:'image/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'image'},{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · Bao Studio API',route:'music/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'music'}],
  'localization-dub': [{label:'Giọng đọc / lồng tiếng · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'}],
- 'podcast-repurpose': [{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · WanGP',route:'music/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'music'}],
- 'screen-demo': [{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · WanGP',route:'music/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'music'}],
+ 'podcast-repurpose': [{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · Bao Studio API',route:'music/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'music'}],
+ 'screen-demo': [{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · Bao Studio API',route:'music/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'music'}],
  'talking-head': [{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'}],
- 'topic-broll': [{label:'Ảnh minh họa · WanGP',route:'image/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'image'},{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · WanGP',route:'music/bao-wan2gp',key:'BAO_WANGP_MEDIA_API_KEY',kind:'music'}],
+ 'topic-broll': [{label:'Ảnh minh họa · Bao Studio API',route:'image/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'image'},{label:'Giọng đọc · VieNeu',route:'voice/vieneu',key:'VIENEU_TTS_API_KEY',kind:'voice'},{label:'Nhạc nền · Bao Studio API',route:'music/bao-wan2gp',key:'BAOWAN2GP_API_KEY',kind:'music'}],
 };
 const API='https://montage.baobaooo.com';
 const pipelines=[
@@ -97,8 +97,8 @@ export function VideoWorkflowsPanel({token,activeModel,projectId}:{token:string;
    const jobMediaKeys:Record<string,string>={};
    for(const item of connections){if(settingsKeys[item.key]===true)jobMediaKeys[item.key]='server-managed';}
    const providerRules:string[]=[];
-   if(jobMediaKeys.BAO_WANGP_MEDIA_API_KEY&&connections.some(item=>item.kind==='image'))providerRules.push('Khi stage manifest cần tạo ảnh, dùng trực tiếp tool bao_wan2gp_image (Bao-only); không đổi provider.');
-   if(jobMediaKeys.BAO_WANGP_MEDIA_API_KEY&&!musicOptOut&&connections.some(item=>item.kind==='music'))providerRules.push('Nhạc nền chỉ đến từ file khách tải lên với vai trò music; không gọi provider nhạc bên thứ ba.');
+   if(jobMediaKeys.BAOWAN2GP_API_KEY&&connections.some(item=>item.kind==='image'))providerRules.push('Khi stage manifest cần tạo ảnh, dùng trực tiếp tool bao_wan2gp_image (Bao-only); không đổi provider.');
+   if(jobMediaKeys.BAOWAN2GP_API_KEY&&!musicOptOut&&connections.some(item=>item.kind==='music'))providerRules.push('Nhạc nền chỉ đến từ file khách tải lên với vai trò music; không gọi provider nhạc bên thứ ba.');
    if(jobMediaKeys.VIENEU_TTS_API_KEY&&voice==='vieneu')providerRules.push('Dùng VieNeu tool vieneu_tts cho narration khi pipeline yêu cầu; không tự đổi nhà cung cấp.');
    const styleInstruction=selectedVisualStyle?.name?`\n\n${selectedVisualStyle.name}`:'';
    const styledIdea=chatIdea+styleInstruction;
@@ -165,7 +165,7 @@ export function VideoWorkflowsPanel({token,activeModel,projectId}:{token:string;
     <label>Ngôn ngữ<select value={language} onChange={e=>setLanguage(e.target.value)}><option value="vi">Tiếng Việt</option><option value="en">English</option></select></label>
     {!['talking-head','clip-factory'].includes(pid) && <label>Giọng đọc<select value={voice} onChange={e=>setVoice(e.target.value)}><option value="vieneu">VieNeu (runtime VPS)</option><option value="none">Không narration</option></select></label>}
     {pid==='documentary-montage'&&<label>Tone tài liệu<select value={tone} onChange={e=>setTone(e.target.value)}>{['elegiac','urgent','reverent','wry','dreamlike'].map(x=><option key={x}>{x}</option>)}</select></label>}
-    <label>Chế độ xử lý<select value={processingMode} onChange={e=>setProcessingMode(e.target.value)}><option value="vps">VPS (local, miễn phí)</option><option value="api">API Media (cần key WanGP/VieNeu)</option></select></label>
+    <label>Chế độ xử lý<select value={processingMode} onChange={e=>setProcessingMode(e.target.value)}><option value="vps">VPS (local, miễn phí)</option><option value="api">API Media (cần key Bao Studio API/VieNeu)</option></select></label>
   </div>
   <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:8}}>
     <label>Max tokens<input type="number" min={256} max={4096} step={256} value={maxTokens} onChange={e=>setMaxTokens(+e.target.value||2048)}/></label>

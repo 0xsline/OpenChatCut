@@ -3,7 +3,7 @@ import { theme } from '../../theme';
 import { t, useT } from '../../i18n/locale';
 import { Icon } from '../icons';
 import { VendorIcon } from './vendorIcons';
-import { applyLiveCaps, applyLiveKeyStatus, applyLiveModels, applyLocalVieNeuKeyStatus, applyLocalWanGpMediaKeyStatus } from '../../agent/capabilities';
+import { applyLiveCaps, applyLiveKeyStatus, applyLiveModels } from '../../agent/capabilities';
 import { applyAgentModelStatus } from '../../agent/model-selection';
 import {
   TRANSCRIPTION_DIARIZATION_KEY,
@@ -35,7 +35,7 @@ import {
 } from '../../ui/upstreamUpdateAction';
 import {
   SETTINGS_CATEGORIES, buildPatch, categoryGroupStats, findGroup, groupConfigured,
-  modelValue, omitKey, readLocalSecret, savedMessage, vendorConfigured,
+  modelValue, omitKey, savedMessage, vendorConfigured,
   type KeyStatusResponse, type SettingsCategory, type SettingsField, type SettingsGroup,
   type SettingsVendorPage, type StagedValues as Values,
 } from './settingsSchema';
@@ -211,7 +211,7 @@ function seedSelection(initialVendor?: string): { group: SettingsGroup; vendor: 
 function applySavedToAgent(next: KeyStatusResponse): void {
   applyLiveCaps(next.caps);
   applyLiveKeyStatus(next.keys);
-  // VieNeu and WanGP keys now use server keystore (synced across devices).
+  // VieNeu and Bao Studio API keys now use the server keystore (synced across devices).
   // No local-secret re-merge needed.
   if (next.models) applyLiveModels(next.models);
   if (next.models) applyAgentModelStatus(next.keys, next.models);
@@ -301,16 +301,12 @@ export function SettingsDialog({ onClose, initialVendor }: { onClose: () => void
     if (status.keys?.LLM_OPENROUTER_API_KEY?.configured) openPage('llm/openrouter');
     else if (provider) openPage(`llm/${provider}`);
   }, [status, initialVendor, openPage]);
-  const { save, saving, msg, error } = useSaveKeys(values, page.fields, (next, localVieNeuConfigured) => {
+  const { save, saving, msg, error } = useSaveKeys(values, page.fields, (next) => {
     if (next) setStatus(next);
     // Desktop: the main process owns the zoom factor; re-apply after the
     // saved UI_SCALE changed so the change is visible immediately.
     void window.openChatCutDesktop?.windowAction('apply-ui-scale');
     if (next) applySavedToAgent(next);
-    if (localVieNeuConfigured !== undefined) {
-      applyLocalVieNeuKeyStatus(localVieNeuConfigured, Boolean(next?.caps?.voice ?? status?.caps?.voice));
-      applyLocalWanGpMediaKeyStatus(Boolean(readLocalSecret('BAO_WANGP_MEDIA_API_KEY')));
-    }
     // The status effect synchronizes all transcription runtime preferences.
     setValues({});
   });

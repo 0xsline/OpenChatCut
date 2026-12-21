@@ -224,7 +224,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
         const payload = await response.json() as WanVideoConfig & { error?: string };
         if (!response.ok) throw new Error(payload.error || 'HTTP ' + response.status);
         if (!Array.isArray(payload.frameModels) || !Array.isArray(payload.ingredientModels) || payload.frameModels.length === 0) {
-          throw new Error('WanGP không trả về danh sách model hợp lệ.');
+          throw new Error('Bao Studio không trả về danh sách model hợp lệ.');
         }
         if (cancelled) return;
         setWanConfig({ ...payload, pricing: payload.pricing ?? (wanCatalog as WanVideoConfig).pricing });
@@ -295,7 +295,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
 
   const handleFileUpload = async (index: number, file: File) => {
     if (!file.type.startsWith('image/')) {
-      setError(t('WanGP Khung hình chỉ nhận ảnh tham chiếu; hãy chọn file ảnh.'));
+      setError(t('Bao Studio Khung hình chỉ nhận ảnh tham chiếu; hãy chọn file ảnh.'));
       return;
     }
     const formData = new FormData();
@@ -333,7 +333,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     });
     const result = await response.json() as { price_usd?: number; pricing_version?: string; error?: string };
     if (!response.ok) throw new Error(result.error || 'HTTP ' + response.status);
-    if (typeof result.price_usd !== 'number' || !Number.isFinite(result.price_usd)) throw new Error('WanGP không trả về báo giá hợp lệ.');
+    if (typeof result.price_usd !== 'number' || !Number.isFinite(result.price_usd)) throw new Error('Bao Studio không trả về báo giá hợp lệ.');
     return { price_usd: result.price_usd, pricing_version: result.pricing_version };
   };
   const requestFrameQuote = async (estimatePrompt: string) => {
@@ -360,7 +360,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     } catch (quoteError) {
       setQuoteFailed(true);
       setFramesQuote(null);
-      setError(t('Không lấy được báo giá WanGP nên chưa thể gửi job: {msg}', { msg: quoteError instanceof Error ? quoteError.message : String(quoteError) }));
+      setError(t('Không lấy được báo giá Bao Studio nên chưa thể gửi job: {msg}', { msg: quoteError instanceof Error ? quoteError.message : String(quoteError) }));
     } finally {
       setIsQuoting(false);
     }
@@ -393,7 +393,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     } catch (quoteError) {
       setQuoteFailed(true);
       setIngredientQuote(null);
-      setError(t('Không lấy được báo giá WanGP nên chưa thể gửi job: {msg}', { msg: quoteError instanceof Error ? quoteError.message : String(quoteError) }));
+      setError(t('Không lấy được báo giá Bao Studio nên chưa thể gửi job: {msg}', { msg: quoteError instanceof Error ? quoteError.message : String(quoteError) }));
     } finally {
       setIsQuoting(false);
     }
@@ -457,11 +457,11 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
           return;
         }
       }
-      // Chỉ mode WanGP (MSR), không có local-vps
+      // Chỉ mode Bao Studio (MSR), không có local-vps
       const quotePriceUsd = mode === 'ingredients' ? (ingredientQuote?.priceUsd ?? 0) : (framesQuote?.priceUsd ?? 0);
       const estimatedCostUsd = quotePriceUsd * framesQuantity;
       const confirmed = window.confirm(
-        `Sắp gửi ${framesQuantity} job WanGP.\n` +
+        `Sắp gửi ${framesQuantity} job Bao Studio.\n` +
         `Ước tính chi phí: $${estimatedCostUsd.toFixed(4)} USD (${(estimatedCostUsd * 25000).toLocaleString('vi-VN')} VNĐ).\n` +
         `Job có thể chờ hàng đợi GPU lên đến 24h.\n\nTiếp tục gửi job?`
       );
@@ -496,9 +496,9 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
         }
         const result = await response.json();
         const jobId = result.operationId || result.id;
-        if (!jobId) throw new Error(t('API đã nhận yêu cầu nhưng không trả operationId; kiểm tra WanGP Jobs trước khi gửi lại.'));
+        if (!jobId) throw new Error(t('API đã nhận yêu cầu nhưng không trả operationId; kiểm tra Bao Studio Jobs trước khi gửi lại.'));
         const jobName = framesQuantity > 1 ? `${body.name} (${qi + 1}/${framesQuantity})` : body.name;
-        setRenderStatus(t('Đã tạo job {n}/{total}; đang chờ WanGP. Mã job: {id}', { n: qi + 1, total: framesQuantity, id: jobId }));
+        setRenderStatus(t('Đã tạo job {n}/{total}; đang chờ Bao Studio. Mã job: {id}', { n: qi + 1, total: framesQuantity, id: jobId }));
         const videoUrl = await pollVideoJob(jobId);
 
         // If ingredients mode and there's a voice ingredient, combine video + audio
@@ -544,7 +544,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   };
 
   const pollVideoJob = async (jobId: string): Promise<string> => {
-    // WanGP queue may wait up to 24h; avoid a false 15-minute failure that
+    // Bao Studio queue may wait up to 24h; avoid a false 15-minute failure that
     // encourages submission of a duplicate paid job.
     const deadline = Date.now() + 24 * 60 * 60_000;
     while (Date.now() < deadline) {
@@ -563,7 +563,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
         const report = (data.reports ?? []).find((r: { jobId?: string }) => r.jobId === jobId) ?? data.reports?.[0];
         if (!report) continue;
         if (report.status !== 'succeeded' && !['failed', 'not_found'].includes(report.status)) {
-          setRenderStatus(t('WanGP job {id}: {status}', { id: jobId, status: String(report.phase || report.status || 'queued') }));
+          setRenderStatus(t('Bao Studio job {id}: {status}', { id: jobId, status: String(report.phase || report.status || 'queued') }));
         }
         if (report.status === 'succeeded') {
           const path = report.result?.path || report.pendingDownloadUrl || report.resultUrls?.[0];
@@ -581,11 +581,11 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
       }
       if (terminalError) throw terminalError;
     }
-    throw new Error(t('Đã hết 24 giờ chờ trong giao diện. Job WanGP có thể vẫn còn trong hàng đợi; hãy kiểm tra WanGP Jobs trước khi gửi lại.'));
+    throw new Error(t('Đã hết 24 giờ chờ trong giao diện. Job Bao Studio có thể vẫn còn trong hàng đợi; hãy kiểm tra Bao Studio Jobs trước khi gửi lại.'));
   };
 
   // Full 99-style video pipeline: topic + chosen style → LLM scene breakdown →
-  // per-scene TTS narration + WanGP video generation → server MP4 assembly →
+  // per-scene TTS narration + Bao Studio video generation → server MP4 assembly →
   // Media Pool + Timeline insertion via onGeneratedVideo.
   const handleSaveStyleMode = () => {
     if (!selectedStyle) { setError(t('Vui lòng chọn 1 phong cách trong 99 Video Styles')); return; }
@@ -603,7 +603,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
     : mode === 'frames' ? Boolean(selectedAssets[0]) : selectedAssets.filter((a): a is AssetRef => a !== null).length >= (config?.needsAssets ?? 0);
 
   const handleIngredientPick = (kind: FlowIngredientKind) => {
-    // character and image: upload image for WanGP reference images
+    // character and image: upload image for Bao Studio reference images
     if (kind === 'background' || kind === 'image' || kind === 'character') {
       setPendingIngredientKind(kind);
       if (ingredientInputRef.current) { ingredientInputRef.current.value = ''; ingredientInputRef.current.click(); }
@@ -778,18 +778,18 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
               </label>
               <label className="qa-frame-field">{t('Thời lượng yêu cầu')} · {framesDuration} giây
                 <input data-testid="qa-frames-duration" type="range" min={wholeDurationBounds(selectedFrameModel).min} max={wholeDurationBounds(selectedFrameModel).max} disabled={!selectedFrameModel} step={1} value={framesDuration} onChange={(e) => setFramesDuration(Number(e.target.value))} />
-                <small style={{ display:'block', color:theme.textDim, fontSize:11 }}>{t('WanGP sẽ dựng')} {frameVideoLength} {t('khung')} · {wholeDurationBounds(selectedFrameModel).min}–{wholeDurationBounds(selectedFrameModel).max}s{selectedFrameModel?.durationLimitSource === 'wangp' ? ' · ' + t('Trần chọn WanGP mặc định') : ''}</small>
+                <small style={{ display:'block', color:theme.textDim, fontSize:11 }}>{t('Bao Studio sẽ dựng')} {frameVideoLength} {t('khung')} · {wholeDurationBounds(selectedFrameModel).min}–{wholeDurationBounds(selectedFrameModel).max}s{selectedFrameModel?.durationLimitSource === 'wangp' ? ' · ' + t('Trần chọn Bao Studio mặc định') : ''}</small>
               </label>
               <label className="qa-frame-field">{t('Số lượng job')}
                 <select data-testid="qa-frames-quantity" value={framesQuantity} onChange={(e) => setFramesQuantity(Number(e.target.value))}>
                   {[1, 2, 3, 4].map((q) => <option key={q} value={q}>x{q}</option>)}
                 </select>
               </label>
-              <div className="qa-frame-price"><div><span style={{ color:theme.textDim, fontSize:12 }}>{t('Chi phí ước tính WanGP')}</span><small>{selectedFrameModel?.name} · {selectedFrameResolution?.value ?? framesResolution} ({selectedFrameAspect}){selectedFrameResolution?.tier ? ' · ' + selectedFrameResolution.tier : ''} · {framesDuration}s × {framesQuantity}</small></div><strong data-testid="qa-frames-estimate">
+              <div className="qa-frame-price"><div><span style={{ color:theme.textDim, fontSize:12 }}>{t('Chi phí ước tính Bao Studio')}</span><small>{selectedFrameModel?.name} · {selectedFrameResolution?.value ?? framesResolution} ({selectedFrameAspect}){selectedFrameResolution?.tier ? ' · ' + selectedFrameResolution.tier : ''} · {framesDuration}s × {framesQuantity}</small></div><strong data-testid="qa-frames-estimate">
                 {hasCurrentFrameQuote && framesQuote ? '$' + (framesQuote.priceUsd * framesQuantity).toFixed(4) + ' USD' : isQuoting ? t('Đang tính báo giá…') : quoteFailed ? t('Không lấy được báo giá') : t('Đang chờ báo giá')}
               </strong></div>
               <p className="qa-frame-status" role="status">
-                {isLoadingWanConfig ? t('Đang cập nhật giới hạn từ schema WanGP…') : wanConfigVerified ? t('Thông số đã đồng bộ với schema WanGP mới nhất. API key chỉ cần khi gửi job.') : t('Đang dùng cấu hình và bảng giá tải sẵn. API sẽ kiểm tra khi gửi job.')}
+                {isLoadingWanConfig ? t('Đang cập nhật giới hạn từ schema Bao Studio…') : wanConfigVerified ? t('Thông số đã đồng bộ với schema Bao Studio mới nhất. API key chỉ cần khi gửi job.') : t('Đang dùng cấu hình và bảng giá tải sẵn. API sẽ kiểm tra khi gửi job.')}
               </p>
               {wanConfigError && <p className="qa-frame-status">{t('Chưa cập nhật được cấu hình mới. Đang dùng bảng giá đã lưu.')}</p>}
             </div>
@@ -849,7 +849,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                   </label>
                   <label className="qa-frame-field">{t('Thời lượng yêu cầu')} · {ingredientDuration} giây
                     <input data-testid="qa-ingredients-duration" type="range" min={wholeDurationBounds(ingredientModel).min} max={wholeDurationBounds(ingredientModel).max} disabled={!ingredientModel} step={1} value={ingredientDuration} onChange={(e) => setIngredientDuration(Number(e.target.value))} />
-                    <small>{ingredientVideoLength} {t('khung')} · {wholeDurationBounds(ingredientModel).min}–{wholeDurationBounds(ingredientModel).max}s{ingredientModel?.durationLimitSource === 'wangp' ? ' · ' + t('Trần chọn WanGP mặc định') : ''}</small>
+                    <small>{ingredientVideoLength} {t('khung')} · {wholeDurationBounds(ingredientModel).min}–{wholeDurationBounds(ingredientModel).max}s{ingredientModel?.durationLimitSource === 'wangp' ? ' · ' + t('Trần chọn Bao Studio mặc định') : ''}</small>
                   </label>
                   <label className="qa-frame-field">{t('Số lượng job')}
                     <select value={framesQuantity} onChange={(e) => setFramesQuantity(Number(e.target.value))}>{[1, 2, 3, 4].map((q) => <option key={q} value={q}>x{q}</option>)}</select>
@@ -862,10 +862,10 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
                   <textarea data-testid="qa-ingredients-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4} placeholder={t('Mô tả chuyển động, bối cảnh và ánh sáng...')} />
                 </label>
                 <div className="qa-frame-price">
-                  <div><span>{t('Chi phí ước tính WanGP')}</span><small>{ingredientModel?.name} · {ingredientResolution} · {ingredientAspect} × {framesQuantity}</small></div>
+                  <div><span>{t('Chi phí ước tính Bao Studio')}</span><small>{ingredientModel?.name} · {ingredientResolution} · {ingredientAspect} × {framesQuantity}</small></div>
                   <strong data-testid="qa-ingredients-estimate">{hasCurrentIngredientQuote && ingredientQuote ? '$' + (ingredientQuote.priceUsd * framesQuantity).toFixed(4) + ' USD' : isQuoting ? t('Đang tính báo giá…') : t('Chưa có báo giá')}</strong>
                 </div>
-                <button className="qa-primary" data-testid="qa-ingredients-submit" onClick={() => handleRenderVideo()} disabled={isRendering || !hasCurrentIngredientQuote || !prompt.trim() || !ingredientCountValid}>{t('Gửi job WanGP vào hàng đợi')}</button>
+                <button className="qa-primary" data-testid="qa-ingredients-submit" onClick={() => handleRenderVideo()} disabled={isRendering || !hasCurrentIngredientQuote || !prompt.trim() || !ingredientCountValid}>{t('Gửi job Bao Studio vào hàng đợi')}</button>
                 {error && <p role="alert">{error}</p>}
               </section>
             </div>
@@ -973,7 +973,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
 
                 <button data-testid="qa-frame-submit" onClick={() => handleRenderVideo()} disabled={isRendering || !prompt.trim() || !canGenerate || !hasCurrentFrameQuote} style={{
                   padding: '8px 16px', background: theme.accent, border: 'none', borderRadius: 6, color: theme.onAccent, cursor: (isRendering || !prompt.trim() || !canGenerate || !hasCurrentFrameQuote) ? 'not-allowed' : 'pointer', fontSize: 12, fontWeight: 500,
-                }}>{isRendering ? t('⏳ Đang chờ job WanGP…') : hasCurrentFrameQuote && framesQuote ? t('✅ Xác nhận $ {amount} USD · gửi x{n} job', { amount: (framesQuote.priceUsd * framesQuantity).toFixed(4), n: framesQuantity }) : t('🚀 Gửi job WanGP vào hàng đợi · x{n}', { n: framesQuantity })}</button>
+                }}>{isRendering ? t('⏳ Đang chờ job Bao Studio…') : hasCurrentFrameQuote && framesQuote ? t('✅ Xác nhận $ {amount} USD · gửi x{n} job', { amount: (framesQuote.priceUsd * framesQuantity).toFixed(4), n: framesQuantity }) : t('🚀 Gửi job Bao Studio vào hàng đợi · x{n}', { n: framesQuantity })}</button>
               </div>
               {renderStatus && <p data-testid="qa-render-status" role="status" style={{ margin: '12px 0 0', color: theme.accent, fontSize: 12 }}>{renderStatus}</p>}
               {error && <p style={{ margin: '12px 0 0', color: theme.danger, fontSize: 12 }}>{error}</p>}

@@ -5,10 +5,6 @@
 // Security invariant: the secret field only has a Boolean status, and the value will never be backfilled; the model/routing field is a non-secret configuration,
 // The current value is echoed through the models channel of GET /api/keys (server-side NON_SECRET_NAMES whitelist).
 import { t } from '../../i18n/locale';
-import {
-  isLocalLlmProvider,
-  llmProviderConfigNames,
-} from '../../../shared/llm-providers';
 import type { CodexAgentStatus } from '../../../shared/codex-agent';
 import type { CopilotAgentStatus } from '../../../shared/copilot-agent';
 import type { ClaudeCodeAgentStatus } from '../../../shared/claude-code-agent';
@@ -17,7 +13,6 @@ import {
   modelText,
   routeSelect,
   secret,
-  localSecret,
   text,
   type KeyStatusResponse,
   type SelectOption,
@@ -68,26 +63,26 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     key: 'generation', title: 'AI 生成', icon: 'image',
     groups: [
       { key: 'image', title: '生图', hint: 'submit_image · 文生图 / 图生图，任一厂商即可。',
-        route: routeSelect('PREFERRED_IMAGE_VENDOR', [{ value: 'bao-wan2gp', label: 'Bao Wan2GP' }]),
+        route: routeSelect('PREFERRED_IMAGE_VENDOR', [{ value: 'bao-wan2gp', label: 'Bao Studio API' }]),
         vendors: [
-          { key: 'image/bao-wan2gp', vendor: 'baowan2gp', title: 'Bao Wan2GP · ảnh',
-            note: 'Tạo API key tại Bao Studio → API của tôi rồi dán vào đây. Key được lưu vào tài khoản của bạn trên server, đồng bộ qua mọi trình duyệt đăng nhập cùng tài khoản.',
-            fields: [secret('BAO_WANGP_MEDIA_API_KEY', 'API key WanGP', 'Tạo key trong API của tôi · key này dùng cho ảnh và nhạc WanGP.') ] },
+          { key: 'image/bao-wan2gp', vendor: 'baostudio', title: 'Bao Studio · ảnh',
+            note: 'Cùng một API key Bao Studio được dùng cho ảnh, video và âm thanh.',
+            fields: [secret('BAOWAN2GP_API_KEY', 'API key Bao Studio') ] },
         ] },
       VOICE_SETTINGS_GROUP,
       { key: 'video', title: '生视频', hint: 'submit_video · 文 / 图生视频，任一厂商即可。',
-        route: routeSelect('PREFERRED_VIDEO_VENDOR', [{ value: 'bao-wan2gp', label: 'Bao Wan2GP · LTX 2.5 Dev' }]),
+        route: routeSelect('PREFERRED_VIDEO_VENDOR', [{ value: 'bao-wan2gp', label: 'Bao Studio · video' }]),
         vendors: [
-          { key: 'video/bao-wan2gp', vendor: 'baowan2gp', title: 'Bao Wan2GP · LTX 2.5 Dev',
-            note: 'Bao Studio API key riêng của tài khoản bạn. Video được đưa vào hàng đợi Wan2GP; giá API tính theo số frame/độ phân giải, mở Pod ngay sẽ tính phí GPU.',
-            fields: [secret('BAOWAN2GP_API_KEY', 'API Key'), text('BAOWAN2GP_BASE_URL', 'Base URL', 'Mặc định https://taovideoai-api.bao-trangia012.workers.dev'), modelText('BAOWAN2GP_MODEL_TYPE', 'Model type', 'ltx2_25_22B_distilled')] },
+          { key: 'video/bao-wan2gp', vendor: 'baostudio', title: 'Bao Studio · video',
+            note: 'Dùng cùng key Bao Studio với ảnh và âm thanh. Chi phí hiển thị theo báo giá trước khi gửi job.',
+            fields: [secret('BAOWAN2GP_API_KEY', 'API key Bao Studio'), text('BAOWAN2GP_BASE_URL', 'Địa chỉ dịch vụ', 'Mặc định https://taovideoai-api.bao-trangia012.workers.dev'), modelText('BAOWAN2GP_MODEL_TYPE', 'Mã chế độ video', 'ltx2_25_22B_distilled')] },
         ] },
       { key: 'music', title: '生音乐', hint: 'submit_music · 文字 / 成片生成配乐，任一厂商即可。',
-        route: routeSelect('PREFERRED_MUSIC_VENDOR', [{ value: 'bao-wan2gp', label: 'Bao Wan2GP' }]),
+        route: routeSelect('PREFERRED_MUSIC_VENDOR', [{ value: 'bao-wan2gp', label: 'Bao Studio API' }]),
         vendors: [
-          { key: 'music/bao-wan2gp', vendor: 'baowan2gp', title: 'Bao Wan2GP · nhạc',
-            note: 'Dùng cùng API key WanGP khách tạo tại Bao Studio → API của tôi. Key được lưu vào tài khoản của bạn trên server, đồng bộ qua mọi trình duyệt đăng nhập cùng tài khoản.',
-            fields: [secret('BAO_WANGP_MEDIA_API_KEY', 'API key WanGP', 'Cùng key với mục ảnh; chỉ cần nhập một lần trên trình duyệt này.') ] },
+          { key: 'music/bao-wan2gp', vendor: 'baostudio', title: 'Bao Studio · âm thanh',
+            note: 'Cùng API key Bao Studio với ảnh và video. Lưu theo tài khoản, đồng bộ giữa các trình duyệt.',
+            fields: [secret('BAOWAN2GP_API_KEY', 'API key Bao Studio') ] },
         ] },
     ],
   },
@@ -231,11 +226,11 @@ export function modelValue(status: KeyStatusResponse | null, name: string): stri
 
 /** A browser-local secret counts as configured when this browser holds the key,
  * or when the matching system API already exists server-side:
- * - Bao WanGP image/music share the system WanGP token (BAOWAN2GP_API_KEY in
+ * - Bao Studio image/audio use the shared customer API key (BAOWAN2GP_API_KEY in
  *   .env.local), so they light up like a filled key whenever the API is present.
  * - VieNeu lights up when the server reports the key or any voice capability. */
 export function localSecretConfigured(status: KeyStatusResponse | null, fieldName: string): boolean {
-  if (fieldName === 'BAO_WANGP_MEDIA_API_KEY') return Boolean(status?.keys?.BAOWAN2GP_API_KEY?.configured);
+  if (fieldName === 'BAOWAN2GP_API_KEY') return Boolean(status?.keys?.BAOWAN2GP_API_KEY?.configured);
   if (fieldName === 'VIENEU_TTS_API_KEY') return Boolean(status?.keys?.VIENEU_TTS_API_KEY?.configured) || Boolean(status?.caps?.voice);
   return false;
 }

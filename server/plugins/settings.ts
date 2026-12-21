@@ -90,6 +90,8 @@ function settingsBody(restartRequired = false) {
   const configured = readDataDirPointer() ?? '';
   return {
     ...status,
+    // Compatibility for editor bundles that still send the retired field name.
+    keys: { ...status.keys, BAO_WANGP_MEDIA_API_KEY: status.keys.BAOWAN2GP_API_KEY ?? { configured: false } },
     // The storage root is configuration, not a credential: echo it raw so the
     // settings field shows where projects actually live. It is not a keystore
     // key (the keystore lives inside the root), hence the explicit merge.
@@ -171,6 +173,11 @@ export function settingsPlugin(): Plugin {
           if (req.method === 'POST') {
             const profile = runtimeProfile();
             const patch = await readBody(req);
+            // Older embedded editors used a misspelled key name for the same account API key.
+            if (Object.hasOwn(patch, "BAO_WANGP_MEDIA_API_KEY")) {
+              if (!Object.hasOwn(patch, "BAOWAN2GP_API_KEY")) patch.BAOWAN2GP_API_KEY = patch.BAO_WANGP_MEDIA_API_KEY;
+              delete patch.BAO_WANGP_MEDIA_API_KEY;
+            }
             const tenant = (req as IncomingMessage & { baoTenant?: { user_id: number; is_admin: boolean } }).baoTenant;
             if (tenant && tenant.user_id !== 0 && !tenant.is_admin) {
               // Customer tenants may save provider keys into their own tenant

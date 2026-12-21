@@ -104,8 +104,8 @@ const MONOGRAMS: Partial<Record<VendorId, { bg: string; mono: string; fg?: strin
   atlas: { bg: '#147D64', mono: 'AC' }, // Atlas Cloud, neutral monogram keeps the provider list asset-free
   sonilo: { bg: '#101828', mono: 'SO', fg: '#e8f6f2' }, // Sonilo, no official SVG vendored yet
   ofox: { bg: '#FF6A00', mono: 'OF', fg: '#2b1602' }, // OFox, neutral monogram keeps the provider list asset-free
-  baowan2gp: { bg: '#0E7490', mono: 'W2', fg: '#ECFEFF' },
-  vieneu: { bg: '#0B6B62', mono: 'VN', fg: '#E6FFFA' }, // Bao Wan2GP customer API
+  baowan2gp: { bg: '#0E7490', mono: 'BS', fg: '#ECFEFF' },
+  vieneu: { bg: '#0B6B62', mono: 'VN', fg: '#E6FFFA' }, // Bao Studio customer API
   xai: { bg: '#101010', mono: 'x', fg: '#f7f7f8' }, // xAI Grok, no official SVG vendored yet
   'xai-oauth': { bg: '#101010', mono: 'x', fg: '#f7f7f8' }, // xAI subscription login, shares the Grok monogram
   fal: { bg: '#111827', mono: 'F', fg: '#f9fafb' }, // Fal.ai shared gateway
