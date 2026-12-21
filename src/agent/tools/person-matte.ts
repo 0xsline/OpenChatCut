@@ -41,7 +41,7 @@ export async function isolatePerson(
   try {
     check();
     const { renderMatte } = await import('../../geometry/render-person-matte');
-    const { file, emptyFrames, frames, model } = await renderMatte(
+    const { file, emptyFrames, frames, trackedFrames, model } = await renderMatte(
       url.href, color, check, signal, ctx.onToolProgress, mode, args.excludeAccessories === true,
     );
     check();
@@ -51,10 +51,10 @@ export async function isolatePerson(
     check();
     ctx.commands.addAsset(asset);
     return {
-      ok: true, assetId: asset.id, name: asset.name, frames, emptyFrames, model, durationInFrames: asset.durationInFrames,
+      ok: true, assetId: asset.id, name: asset.name, frames, emptyFrames, trackedFrames, model, durationInFrames: asset.durationInFrames,
       width: asset.width, height: asset.height, backgroundColor: color,
       ...(model !== mode ? { warning: 'Only the portrait model was available. Check hands and feet before use.' } : {}),
-      next: 'Pool draft only. Compare representative poses with the original in one batch. If limbs are missing or props remain, report that. Do not compound the loss with a static crop or keep tweaking the same settings.',
+      next: 'Pool draft only. Compare representative poses with the original in one batch. If limbs are missing or props remain, report that. If this is incomplete, compare the alternate personMode once. Deliver the better result with remaining limitations. Do not cover missing limbs with a crop.',
     };
   } catch (error) {
     signal?.throwIfAborted();

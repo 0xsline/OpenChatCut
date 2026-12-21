@@ -18,3 +18,15 @@ export function combinePersonConfidence(
     output[i] = Number.isFinite(person) ? Math.max(0, Math.min(1, person)) : 0;
   }
 }
+
+/** Trust a full-figure track only when both the trunk and a lower limb are
+ * visible. A close-up can have inferred ankles well outside the frame. */
+export function visibleFullFigure(landmarks: readonly { x: number; y: number; visibility?: number }[]) {
+  const visible = (index: number) => {
+    const point = landmarks[index];
+    return !!point && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1
+      && (point.visibility ?? 0) >= 0.5;
+  };
+  return (visible(11) || visible(12)) && (visible(23) || visible(24))
+    && (visible(27) || visible(28) || visible(31) || visible(32));
+}

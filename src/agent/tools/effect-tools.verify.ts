@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { combinePersonConfidence, foregroundChannels } from '../../geometry/person-confidence';
+import { combinePersonConfidence, foregroundChannels, visibleFullFigure } from '../../geometry/person-confidence';
 import { makeDraft } from '../../editor/store.ts';
 import type { AgentContext } from '../context.ts';
 import type { ProjectDoc, Timeline } from '../../editor/types.ts';
@@ -92,3 +92,14 @@ assert.equal(added.effect.overrides.amount, 0.2);
 assert.equal(added.effects.length, 1);
 
 console.log('effect tool immediate response check passed');
+
+const pose = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.6, visibility: 0 }));
+for (const i of [11, 23, 27]) pose[i]!.visibility = 0.8;
+assert.equal(visibleFullFigure(pose), true);
+pose[27]!.y = 1.2;
+assert.equal(visibleFullFigure(pose), false);
+pose[31]!.visibility = 0.6;
+assert.equal(visibleFullFigure(pose), true);
+pose[11]!.visibility = 0.1;
+assert.equal(visibleFullFigure(pose), false);
+assert.equal(visibleFullFigure([]), false);

@@ -19,6 +19,13 @@ const WASM_FILES = [
 ];
 const MODELS = [
   {
+    file: 'pose_landmarker_lite.task',
+    url: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+    bytes: 5_777_746,
+    sha256: '59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a',
+    optional: true,
+  },
+  {
     file: 'selfie_multiclass_256x256.tflite',
     url: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite',
     bytes: 16_371_837,
@@ -83,7 +90,7 @@ for (const model of MODELS) {
   } catch (error) {
     if (!model.optional) throw error;
     await rm(join(PUBLIC_DIR, model.file), { force: true });
-    console.warn('Optional full-body model unavailable. Portrait isolation remains available.', error);
+    console.warn(`Optional model ${model.file} unavailable. Portrait isolation remains available.`, error);
   }
 }
 process.stdout.write('mediapipe sync complete.\n');

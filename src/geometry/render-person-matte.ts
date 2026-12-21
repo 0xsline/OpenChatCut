@@ -62,7 +62,7 @@ export async function renderMatte(
           frame.globalCompositeOperation = 'copy';
           sample.draw(frame, 0, 0, width, height);
           small.drawImage(frame.canvas, 0, 0, small.canvas.width, small.canvas.height);
-          const shape = confidence(small.canvas);
+          const shape = confidence(small.canvas, sample.timestamp);
           if (!alpha || shape.width !== alpha.width || shape.height !== alpha.height) {
             mask.canvas.width = shape.width;
             mask.canvas.height = shape.height;
@@ -97,7 +97,7 @@ export async function renderMatte(
     if (!bytes || !frames || Math.abs(end - duration) > 0.1 || emptyFrames === frames) {
       throw new Error('Incomplete video or no person detected. Do not use this result.');
     }
-    return { file: new File([bytes], 'person-matte.mp4', { type: 'video/mp4' }), frames, emptyFrames, model: body ? 'body' : 'portrait' };
+    return { file: new File([bytes], 'person-matte.mp4', { type: 'video/mp4' }), frames, emptyFrames, trackedFrames: body?.trackedFrames() ?? 0, model: body ? 'body' : 'portrait' };
   } finally {
     body?.close();
     input.dispose();
