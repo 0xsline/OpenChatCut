@@ -2351,7 +2351,7 @@
     },
     {
       "name": "submit_export",
-      "description": "Export the active timeline synchronously as MP4/WebM video, MP3/WAV audio, SRT/TXT subtitles, or an FCPXML project (format=xml) for Premiere / Resolve / FCP. When MG/captions reference fonts the renderer cannot load, the first call returns unsupportedFonts — relay to the user and retry with confirmFontFallback=true only after they accept. For XML, pass nleFormat=fcp_xml (default, Premiere) or fcp_xml_resolve (DaVinci Resolve). Optional frame boundaries use a half-open [startFrame, endFrameExclusive) range.",
+      "description": "Export the active timeline synchronously as MP4/WebM video, MP3/WAV audio, SRT/TXT subtitles, or an FCPXML project (format=xml) for Premiere / Resolve / FCP. Completed audio/video already requested a browser download. Report name and size. No renderId, polling or second export. When MG/captions reference fonts the renderer cannot load, the first call returns unsupportedFonts — relay to the user and retry with confirmFontFallback=true only after they accept. For XML, pass nleFormat=fcp_xml (default, Premiere) or fcp_xml_resolve (DaVinci Resolve). Optional frame boundaries use a half-open [startFrame, endFrameExclusive) range.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -2400,7 +2400,7 @@
           },
           "fps": {
             "type": "number",
-            "description": "Video output fps: 24|25|30|50|60. Omit to match timeline. Frame counts stay; real duration scales."
+            "description": "Video output fps: 24|25|30|50|60. Omit to match timeline. Preserves duration and audio timing. Specify range frames in timeline fps."
           },
           "resolution": {
             "type": "string",
@@ -2540,7 +2540,7 @@
     },
     {
       "name": "manage_effects",
-      "description": "Shorthand for per-clip WebGL effects. Prefer browse_library followed by edit_item adds:[{type:\"effect\",targetItemId,assetId}]. action=list returns catalog; add/update/remove mutate the clip effect stack. Also covers LUT assetIds. For zoom/transitions use edit_item.",
+      "description": "Use action=isolate_person for a coarse portrait or upper-body background draft. Whole local video (up to 120s, 2.07MP), new asset with original timing and primary audio. Avoid for full-body motion, separating people or removing held props. Sample the source first. If exact separation is out of reach, state limitations. Never crop moving limbs to hide artifacts. For other per-clip WebGL effects: Prefer browse_library followed by edit_item adds:[{type:\"effect\",targetItemId,assetId}]. action=list returns catalog; add/update/remove mutate the clip effect stack. Also covers LUT assetIds. For zoom/transitions use edit_item.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -2550,9 +2550,18 @@
               "list",
               "add",
               "update",
-              "remove"
+              "remove",
+              "isolate_person"
             ],
             "description": "What to do."
+          },
+          "sourceAssetId": {
+            "type": "string",
+            "description": "isolate_person only: source video asset id."
+          },
+          "backgroundColor": {
+            "type": "string",
+            "description": "isolate_person only: background as #RRGGBB."
           },
           "targetItemId": {
             "type": "string",
@@ -3309,7 +3318,7 @@
     },
     {
       "name": "track_export",
-      "description": "Inspect render/export jobs started by submit_render_job. action=status: return current status. action=wait: poll until terminal or timeoutSeconds elapses. Use one bounded wait; if waitExpired=true, report the background status and end the turn instead of calling wait again or starting another export. Pass renderIds when available. If omitted, latest defaults to true. Returns status, progress, and — when completed — a downloadUrl plus mediaPoolStatus when saveToMediaPool was requested.",
+      "description": "Inspect background jobs started by submit_render_job only. Synchronous submit_export downloads have no job to track. action=status: return current status. action=wait: poll until terminal or timeoutSeconds elapses. Use one bounded wait; if waitExpired=true, report the background status and end the turn instead of calling wait again or starting another export. Pass renderIds when available. If omitted, latest defaults to true. Returns status, progress, and — when completed — a downloadUrl plus mediaPoolStatus when saveToMediaPool was requested.",
       "input_schema": {
         "type": "object",
         "properties": {

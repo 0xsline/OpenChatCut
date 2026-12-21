@@ -80,11 +80,12 @@ const replacementStart = replacementGate.ready(readyReplacement);
 assert.equal(replacementStart?.asset.id, oldMaster.id, 'ready relink starts ASR against the existing master identity');
 assert.equal(replacementStart?.asset.sourceRevision, 'revision-new');
 assert.strictEqual(replacementStart?.asrPath, asrPath);
-assert.equal(
-  createImportTranscriptionGate().uploaded(uploaded)?.asset.id,
-  uploaded.id,
-  'a new master may still race ASR from onUploaded',
-);
+const firstImport = createImportTranscriptionGate().uploaded(uploaded);
+assert.equal(firstImport?.asset.id, uploaded.id, 'a new master may still race ASR from onUploaded');
+assert.strictEqual(firstImport?.asrPath, asrPath);
+assert.ok(firstImport);
+assert.deepEqual(structuredClone(firstImport.asset), firstImport.asset, 'ASR must not leak Promise objects into render snapshots');
+assert.ok(!('asrPath' in firstImport.asset));
 
 const copiedPlaceholder: MediaAsset = {
   ...readyReplacement,

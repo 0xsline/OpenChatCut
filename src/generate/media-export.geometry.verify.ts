@@ -15,13 +15,11 @@ const r480 = applyExportGeometry(base, { resolution: '480p' });
 assert.strictEqual(r480.height, 480);
 assert.ok(Math.abs(r480.width / r480.height - 16 / 9) < 0.02);
 
-const fps60 = applyExportGeometry(base, { fps: 60 });
-assert.strictEqual(fps60.fps, 60);
-assert.strictEqual(fps60.width, 1920);
+assert.strictEqual(r480.fps, base.fps);
 
-const both = applyExportGeometry({ ...base, width: 1080, height: 1920 }, { resolution: '720p', fps: 24 });
+const both = applyExportGeometry({ ...base, width: 1080, height: 1920 }, { resolution: '720p' });
 assert.strictEqual(both.height, 720);
-assert.strictEqual(both.fps, 24);
+assert.strictEqual(both.fps, base.fps);
 // portrait 9:16
 assert.ok(both.width < both.height);
 

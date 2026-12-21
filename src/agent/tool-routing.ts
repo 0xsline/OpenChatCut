@@ -89,7 +89,7 @@ const ROUTING_GROUPS: readonly RoutingGroup[] = [
   {
     requestKeywords: [
       'library', 'template', 'effect', 'transition', 'zoom', 'lut', 'graphic', 'watermark',
-      '素材库', '模板', '特效', '转场', '动效', '水印',
+      '素材库', '模板', '特效', '转场', '动效', '水印', '抠像', '抠图', '换背景', '去背', 'matting', 'remove background',
     ],
     tools: [
       'list_templates', 'search_templates', 'browse_library', 'manage_effects', 'manage_template',

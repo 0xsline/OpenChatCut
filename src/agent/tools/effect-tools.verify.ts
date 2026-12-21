@@ -42,6 +42,31 @@ const ctx: AgentContext = {
   audio: [],
 };
 
+const matte = (args: Record<string, unknown>) =>
+  execEffectTool('manage_effects', { action: 'isolate_person', ...args }, ctx) as Promise<{ error?: string }>;
+assert.match((await matte({ sourceAssetId: 'missing', backgroundColor: 'red' })).error ?? '', /#RRGGBB/);
+assert.match((await matte({ sourceAssetId: 'missing', backgroundColor: '#00ff00' })).error ?? '', /sourceAssetId/);
+const aborted = new AbortController();
+aborted.abort(new Error('cancelled by the user'));
+await assert.rejects(
+  execEffectTool('manage_effects', { action: 'isolate_person' }, ctx, { signal: aborted.signal }),
+  /cancelled by the user/,
+);
+const imported = ['video-a', 'video-b'].map(id => ({
+  id, kind: 'video' as const, name: id, src: '/media/uploads/' + id + '.mp4',
+  durationInFrames: 30, width: 640, height: 480,
+}));
+const mediaCtx = { ...ctx, getDoc: () => ({ ...ctx.getDoc(), assets: imported }) };
+const checkMedia = (sourceAssetId: string) => execEffectTool('manage_effects', {
+  action: 'isolate_person', sourceAssetId, backgroundColor: '#04FF00',
+}, mediaCtx) as Promise<{ error?: string }>;
+assert.match((await checkMedia('video-')).error ?? '', /unique/);
+assert.match((await checkMedia('video-a')).error ?? '', /editor/);
+imported[0]!.src = 'https://example.invalid/movie.mp4';
+assert.match((await checkMedia('video-a')).error ?? '', /local/);
+assert.strictEqual(ctx.getDoc().assets?.length, 0);
+assert.strictEqual(ctx.getState().items.length, 1);
+
 const added = await execEffectTool('manage_effects', {
   action: 'add',
   targetItemId: 'item_visual',

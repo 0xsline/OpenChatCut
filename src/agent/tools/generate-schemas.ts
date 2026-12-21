@@ -224,6 +224,7 @@ export const GENERATE_TOOL_SCHEMAS: AgentToolSchema[] = [
     description: [
       'Export the active timeline synchronously as MP4/WebM video, MP3/WAV audio, SRT/TXT subtitles,',
       'or an FCPXML project (format=xml) for Premiere / Resolve / FCP.',
+      'Completed audio/video already requested a browser download. Report name and size. No renderId, polling or second export.',
       'When MG/captions reference fonts the renderer cannot load, the first call returns unsupportedFonts',
       '— relay to the user and retry with confirmFontFallback=true only after they accept.',
       'For XML, pass nleFormat=fcp_xml (default, Premiere) or fcp_xml_resolve (DaVinci Resolve).',
@@ -244,7 +245,7 @@ export const GENERATE_TOOL_SCHEMAS: AgentToolSchema[] = [
         name: { type: 'string', description: 'Download filename.' },
         fps: {
           type: 'number',
-          description: 'Video output fps: 24|25|30|50|60. Omit to match timeline. Frame counts stay; real duration scales.',
+          description: 'Video output fps: 24|25|30|50|60. Omit to match timeline. Preserves duration and audio timing. Specify range frames in timeline fps.',
         },
         resolution: {
           type: 'string',

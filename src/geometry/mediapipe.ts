@@ -30,6 +30,7 @@ import type { FrameGeom } from './geometry-math';
 import type { FaceDetector, ImageSegmenter } from '@mediapipe/tasks-vision';
 
 export interface MediaPipeRuntime {
+  personConfidence?: (canvas: HTMLCanvasElement) => { width: number; height: number; data: Float32Array };
   segment: (canvas: HTMLCanvasElement) => { face: GeomRect | null; occ: Uint8Array };
   delegate: 'CPU' | 'GPU';
   close: () => void;
@@ -97,6 +98,16 @@ async function loadRuntime(signal: AbortSignal): Promise<MediaPipeRuntime | null
       signal.removeEventListener('abort', closeResources);
       return {
         delegate,
+        personConfidence(canvas) {
+          const result = activeSegmenter.segment(canvas);
+          try {
+            const mask = result.confidenceMasks?.[0];
+            if (!mask) throw new Error('Missing confidence mask');
+            return { width: mask.width, height: mask.height, data: mask.getAsFloat32Array().slice() };
+          } finally {
+            result.close();
+          }
+        },
         segment: (canvas) => inferFrame(activeSegmenter, activeDetector, canvas),
         close: () => {
           closeTask(activeDetector);

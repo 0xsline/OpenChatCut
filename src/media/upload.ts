@@ -143,7 +143,8 @@ export function createImportTranscriptionGate(relinkAssetId?: string) {
         pending = info;
         return null;
       }
-      return { asset: info, asrPath: info.asrPath };
+      const { asrPath, ...asset } = info;
+      return { asset, asrPath };
     },
     ready(asset: MediaAsset): ImportTranscriptionStart | null {
       if (!relinkAssetId || !pending) return null;
@@ -266,7 +267,6 @@ interface PreparedMediaImport {
 
 interface UploadedMediaImport extends DesktopLocalMediaTransfer {
   sourceRevision: string;
-  asrPath: Promise<string | null>;
   canonicalAsset?: MediaAsset;
 }
 
@@ -361,7 +361,6 @@ async function uploadPreparedMedia(
       ...transferred,
       sourceRevision,
       canonicalAsset,
-      asrPath: Promise.resolve(null),
     };
   }
   const clientAsr = kind === 'video' || kind === 'audio'
@@ -381,7 +380,7 @@ async function uploadPreparedMedia(
     sourceRevision, sourceContentHash: transferred.sourceContentHash,
     sourceSize, sourceModifiedAt, asrPath,
   });
-  return { ...transferred, sourceRevision, asrPath };
+  return { ...transferred, sourceRevision };
 }
 
 async function resolveReadySource(
@@ -457,7 +456,7 @@ export async function importMedia(
       });
     }
     const ready = readyAsset(prepared, uploaded, readySource);
-    (ready as MediaAsset & { __asrPath?: Promise<string | null> }).__asrPath = uploaded.asrPath;
+    // ASR is passed through onUploaded only. Drafts and render snapshots must be cloneable.
     hooks.onReady?.(ready, prepared.fps);
     return ready;
   } finally {

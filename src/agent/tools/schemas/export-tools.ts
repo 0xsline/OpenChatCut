@@ -30,7 +30,7 @@ export const EXPORT_TOOL_SCHEMAS: AgentToolSchema[] = [
   {
     name: 'track_export',
     description:
-      'Inspect render/export jobs started by submit_render_job. action=status: return current status. action=wait: poll until terminal or timeoutSeconds elapses. Use one bounded wait; if waitExpired=true, report the background status and end the turn instead of calling wait again or starting another export. Pass renderIds when available. If omitted, latest defaults to true. Returns status, progress, and — when completed — a downloadUrl plus mediaPoolStatus when saveToMediaPool was requested.',
+      'Inspect background jobs started by submit_render_job only. Synchronous submit_export downloads have no job to track. action=status: return current status. action=wait: poll until terminal or timeoutSeconds elapses. Use one bounded wait; if waitExpired=true, report the background status and end the turn instead of calling wait again or starting another export. Pass renderIds when available. If omitted, latest defaults to true. Returns status, progress, and — when completed — a downloadUrl plus mediaPoolStatus when saveToMediaPool was requested.',
     input_schema: {
       type: 'object',
       properties: {

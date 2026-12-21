@@ -147,6 +147,7 @@ assert.strictEqual(readablePostedState?.items?.[0]?.src, '/media/uploads/readabl
 // ProjectDoc snapshot, while unreachable revoked blobs never enter preflight.
 const asyncNested = nestedExportContext();
 type CapturedExportSubmission = {
+  fps?: number;
   state?: ProjectDoc['timelines'][number];
   project?: ProjectDoc;
   timelineId?: string;
@@ -202,15 +203,25 @@ try {
   }) as typeof fetch;
   const syncNestedPromise = executeGenerateCommand(
     'submit_export',
-    { format: 'video', timelineId: 'root' },
+    { format: 'video', timelineId: 'root', fps: 24 },
     syncNested.ctx,
-  ) as Promise<{ ok?: boolean }>;
+  ) as Promise<{ ok?: boolean; status?: string; fps?: number; delivery?: string; sizeBytes?: number; next?: string }>;
   syncNested.doc.timelines[1]!.items[0]!.src = BLOB_B;
-  assert.strictEqual((await syncNestedPromise).ok, true);
+  const direct = await syncNestedPromise;
+  assert.strictEqual(direct.ok, true);
+  assert.strictEqual(direct.status, 'completed');
+  assert.strictEqual(direct.delivery, 'download-requested');
+  assert.strictEqual(direct.fps, 24);
+  assert.strictEqual(direct.sizeBytes, 5);
+  assert.ok(!('renderId' in direct));
+  assert.match(direct.next ?? '', /Do not poll/);
 } finally {
   globalThis.document = previousDocument;
 }
 const postedSyncNested = syncNestedBody as CapturedExportSubmission;
+assert.strictEqual(postedSyncNested.fps, 24);
+assert.strictEqual(postedSyncNested.state?.fps, 30, 'output cadence must not reinterpret a 30fps timeline');
+assert.strictEqual(postedSyncNested.project?.timelines.find(t => t.id === 'root')?.fps, 30);
 assert.strictEqual(postedSyncNested.timelineId, 'root');
 assert.strictEqual(postedSyncNested.state?.id, 'root');
 assert.strictEqual(postedSyncNested.project?.timelines[1]?.items[0]?.src, '/media/uploads/child-blob.png');
@@ -389,6 +400,7 @@ assert.deepStrictEqual(await fetchRenderJob('r-123'), { error: 'connection close
 {
   __resetExportSessionJobs();
   const none = await execExportTool('track_export', { action: 'status' }, ctx) as { error?: string };
+  assert.match(none.error ?? '', /completed submit_export.*Do not submit a new render/);
   assert.ok(none.error?.includes('renderIds'), 'empty-session latest points at renderIds');
 }
 
