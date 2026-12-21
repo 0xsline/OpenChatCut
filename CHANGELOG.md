@@ -8,23 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased] / 未发布
 
-## [0.2.19] - 2026-12-21
-
-### Security / 安全更新
-
-- Update the desktop app to protect local skills, media and model requests from untrusted websites. The editor now checks incoming requests before serving local files or forwarding requests to model providers.
-  建议桌面版用户升级。编辑器会在读取本机技能、媒体文件或转发模型请求前检查请求来源，阻止其他网站访问这些资源。
-- Each local skill script now asks for one-time approval in the desktop app. Review the file and arguments before approving. Scripts run with your account's permissions. Web-only sessions cannot launch them. Direct media tool calls are limited to version checks.
-  本机技能脚本每次运行都需要在桌面端确认。请先核对文件和参数，脚本会使用当前用户的系统权限。纯网页版无法启动本机脚本，直接调用媒体工具仅支持检查版本。
-- Thanks to both researchers who reported these issues privately.
-  感谢两位研究人员通过私密渠道报告问题。
-
 ### Added / 新增
 
-- Align multicamera footage by audio, fit music to the last visible shot, and track four corners for screen replacement.
-  支持通过音频对齐多机位素材、按最后一个可见镜头调整配乐长度，以及通过四角追踪替换画面中的屏幕。
-- Review individual selections with the agent, compare suggestions and apply only the edits you choose. A local product library keeps reusable media and selling points together.
-  可让 Agent 针对选区分别审片，对比建议后只应用选中的修改。本机商品资料库可集中保存素材与卖点。
 - **AI 审片 (Cut Review)** — 新增内置 `cut-review` 工作流：用画面抽帧、音频试听（`listen_media`）与 `verify_export` 技术 QA，按时间线锚点输出有证据的审片报告，并可把修复落成最小编辑操作。支持可配置抽帧频率/分辨率与切点检查（#317, #318, #319）。
   Built-in `cut-review` workflow: evidence-based review with configurable frame sampling, optional audio listening (`listen_media`), export QA and time-anchored findings; merges the vision/audio tooling from #317–#319.
 - **生成式局部改片** — `submit_video` 新增 `mode: "edit"`：按源素材/片段与时间范围调用 Fal 的 Kling O3 Edit 或 Wan 2.7 Edit，结果作为候选 take 入库，不覆盖原素材。来源信息保留在资产 props 中。
@@ -1081,8 +1066,7 @@ Project data remains in its current directory; moving it through Settings is una
 - Added Electron desktop packaging for macOS, Windows, and Linux.  
   提供 macOS、Windows 与 Linux 的 Electron 桌面端打包能力。
 
-[Unreleased]: https://github.com/0xsline/OpenChatCut/compare/v0.2.19...HEAD
-[0.2.19]: https://github.com/0xsline/OpenChatCut/compare/v0.2.18...v0.2.19
+[Unreleased]: https://github.com/0xsline/OpenChatCut/compare/v0.2.18...HEAD
 [0.2.18]: https://github.com/0xsline/OpenChatCut/compare/v0.2.17...v0.2.18
 [0.2.17]: https://github.com/0xsline/OpenChatCut/compare/v0.2.16...v0.2.17
 [0.2.16]: https://github.com/0xsline/OpenChatCut/compare/v0.2.15...v0.2.16
