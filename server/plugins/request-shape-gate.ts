@@ -1,17 +1,16 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
-import { projectStoreHttpAuthorized } from '../project-store-http-auth.ts';
+import { localReadAuthorized, projectStoreHttpAuthorized } from '../project-store-http-auth.ts';
 import { externalMcpAuthorized } from '../editor-auth.ts';
 
 /**
- * Whether a state-changing request may proceed under the local-device trust
- * model: loopback socket + loopback Host + same-origin Origin + browser
- * Sec-Fetch-Site (same-origin/none). The external MCP route additionally
- * accepts its exact editor token because non-browser clients omit Origin.
+ * Local reads accept native clients with no browser headers. Writes require
+ * both a same-origin Origin and browser Fetch Metadata, except for narrowly
+ * scoped MCP and handoff credentials verified by their respective routes.
  */
 export function requestShapeAllowed(req: IncomingMessage): boolean {
   const method = (req.method ?? 'GET').toUpperCase();
-  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return localReadAuthorized(req);
   const url = new URL(req.url ?? '/', 'http://localhost');
   if (url.pathname === '/api/external-mcp/mcp' && externalMcpAuthorized(req)) return true;
   // Upload slots carry a single-use, short-lived handoff token that the
@@ -27,7 +26,7 @@ function isHandoffUpload(req: IncomingMessage): boolean {
   return url.pathname === '/upload' && url.searchParams.has('handoff');
 }
 
-/** Global request-shape gate for every /api write mount (CSRF surface). */
+/** Shared by the embedded editor and Vite, before all business routes. */
 export function requestShapeGatePlugin(): Plugin {
   return {
     name: 'openchatcut-request-shape-gate',

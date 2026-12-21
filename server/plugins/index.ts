@@ -46,7 +46,7 @@ import { jevPlugin } from "./jev.ts";
 import { settingsPlugin } from "./settings.ts";
 import { skillFilesPlugin } from "./skill-files.ts";
 import { skillInstallPlugin } from "./skill-install.ts";
-import { skillExecPlugin } from "./skill-exec.ts";
+import { skillExecPlugin, type ConfirmSkillExecution } from "./skill-exec.ts";
 import { externalAgentPlugin } from "./external-agent.ts";
 import { codexAgentPlugin } from "./codex-agent.ts";
 import { copilotAgentPlugin } from "./copilot-agent.ts";
@@ -62,7 +62,7 @@ import { installSystemProxy } from '../net.ts';
 import { requestShapeGatePlugin } from './request-shape-gate';
 import { systemFontsPlugin } from './system-fonts.ts';
 
-export function serverPlugins(options: { projectStoreHttp?: boolean } = {}): Plugin[] {
+export function serverPlugins(options: { projectStoreHttp?: boolean; confirmSkillExecution?: ConfirmSkillExecution } = {}): Plugin[] {
   installSystemProxy();
   return [
     requestShapeGatePlugin(),
@@ -76,7 +76,7 @@ export function serverPlugins(options: { projectStoreHttp?: boolean } = {}): Plu
     localMediaPlugin(),
     skillFilesPlugin(),
     skillInstallPlugin(),
-    skillExecPlugin(),
+    skillExecPlugin(options.confirmSkillExecution),
     resourcePreviewPlugin({
       get token() {
         return getKey("RESOURCE_PREVIEW_TOKEN");

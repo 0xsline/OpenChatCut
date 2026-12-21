@@ -10,6 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { resolve } from 'node:path';
 import type { ViteDevServer } from 'vite';
 import { serverPlugins } from '../server/plugins/index.ts';
+import type { ConfirmSkillExecution } from '../server/plugins/skill-exec.ts';
 import { getKey } from '../server/keystore.ts';
 import { trustedEditorRequest } from '../server/editor-auth.ts';
 import { trustedLoopback } from '../server/project-store-http-auth.ts';
@@ -73,7 +74,7 @@ export function mountAssemblyAiProxy(
   app.use('/assemblyai', proxyMiddleware(route));
 }
 
-export async function startEmbeddedServer(distDir: string): Promise<EmbeddedServer> {
+export async function startEmbeddedServer(distDir: string, confirmSkillExecution?: ConfirmSkillExecution): Promise<EmbeddedServer> {
   // Product files (fonts, voice samples, LUTs, …) live in resources/dist when packaged.
   registerProductAssetRoot(distDir);
   await seedFromEnvLocal();
@@ -107,7 +108,7 @@ export async function startEmbeddedServer(distDir: string): Promise<EmbeddedServ
       },
     },
   } as unknown as ViteDevServer;
-  for (const plugin of serverPlugins({ projectStoreHttp: true })) {
+  for (const plugin of serverPlugins({ projectStoreHttp: true, confirmSkillExecution })) {
     const hook = plugin.configureServer;
     const fn = typeof hook === 'function' ? hook : hook?.handler;
     await fn?.call(plugin as never, fake);

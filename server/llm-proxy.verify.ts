@@ -61,7 +61,8 @@ assert.equal(llmOperationPath('runcrate'), '/chat/completions');// ── llmHea
     LLM_CHEAPERINFERENCE_API_KEY: 'ci_live_1',
     LLM_OPPER_API_KEY: 'op-1',
     LLM_XAI_OAUTH_API_KEY: 'stale-oauth-token',
-    LLM_RUNCRATE_API_KEY: 'rc-1',    LLM_XAI_OAUTH_API_KEY: 'stale-oauth-token',    LLM_API_KEY: 'ak-1',
+    LLM_RUNCRATE_API_KEY: 'rc-1',
+    LLM_API_KEY: 'ak-1',
   } as Record<string, string>);
   const reqFor = (provider: string) => ({ headers: { 'x-openchatcut-provider': provider } } as never);
   assert.throws(() => llmProviderForRequest(reqFor('retired-provider')), /Unsupported LLM provider/);
@@ -128,7 +129,15 @@ const upstream = createServer(async (req, res) => {
     res.end('{"error":{"type":"vendor_auth_error","secret_debug":"raw body must stay hidden"}}');
     return;
   }
-  res.writeHead(200, { 'content-type': 'text/plain' });
+  const streaming = req.url?.includes('/events');
+  res.writeHead(200, {
+    'content-type': streaming ? 'text/event-stream' : 'text/plain',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Credentials': 'true',
+    'Access-Control-Expose-Headers': 'X-Fixture',
+    'Set-Cookie': 'fixture=test',
+  });
+  if (streaming) { res.end('data: fixture\n\n'); return; }
   res.end('{"ok":true}');
 });
 const upstreamPort = await listen(upstream);
@@ -154,15 +163,41 @@ const providerProxyPort = await listen(providerProxy);
 
 try {
   const { seedKeystore } = await import('./keystore.ts');
-  seedKeystore({ LLM_ANTHROPIC_BASE_URL: `http://127.0.0.1:${upstreamPort}/v1` });
+  seedKeystore({ LLM_PROVIDER: 'anthropic', LLM_ANTHROPIC_BASE_URL: `http://127.0.0.1:${upstreamPort}/v1` });
+  const origin = `http://127.0.0.1:${providerProxyPort}`;
+  const editor = { origin, 'sec-fetch-site': 'same-origin' };
+  const events = origin + '/llm/events';
+  for (const method of ['GET', 'HEAD', 'POST', 'OPTIONS']) {
+    for (const headers of [
+      {}, { ...editor, origin: 'http://example.invalid' },
+      { ...editor, 'sec-fetch-site': 'same-site' }, { ...editor, 'sec-fetch-site': 'cross-site' },
+    ]) {
+      const response = await fetch(events, { method, headers });
+      assert.equal(response.status, 403, method);
+      await response.text();
+    }
+  }
   const unsupported = await fetch(`http://127.0.0.1:${providerProxyPort}/llm/messages`, {
     method: 'POST',
-    headers: { 'x-openchatcut-provider': 'retired-provider' },
+    headers: { ...editor, 'x-openchatcut-provider': 'retired-provider' },
     body: '{}',
   });
   assert.equal(unsupported.status, 400);
   assert.deepEqual(await unsupported.json(), { error: { message: 'Unsupported LLM provider' } });
   assert.equal(seen.length, 0, 'unsupported provider must not reach the configured fallback upstream');
+  const stream = await fetch(events, { headers: { 'sec-fetch-site': 'same-origin' } });
+  assert.equal(stream.status, 200);
+  assert.equal(stream.headers.get('content-type'), 'text/event-stream');
+  assert.equal(stream.headers.get('cross-origin-resource-policy'), 'same-origin');
+  assert.equal(stream.headers.get('cache-control'), 'no-store');
+  assert.equal(stream.headers.has('set-cookie'), false);
+  assert.ok(![...stream.headers.keys()].some(name => name.startsWith('access-control-')));
+  assert.equal(await stream.text(), 'data: fixture\n\n');
+  const message = await fetch(origin + '/llm/messages', { method: 'POST', headers: editor, body: '{}' });
+  assert.equal(message.status, 200);
+  await message.text();
+  assert.equal(seen.length, 2, 'only the two approved calls reached the provider');
+  seen.length = 0;
   const first = await fetch(`http://127.0.0.1:${proxyPort}/llm/chat/completions?stream=true`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-openchatcut-provider': 'kimi' },

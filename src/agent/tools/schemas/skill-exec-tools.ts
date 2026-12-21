@@ -5,7 +5,7 @@ export const RUN_SKILL_SCRIPT_TOOL_NAMES = new Set(['run_skill_script']);
 export const RUN_SKILL_SCRIPT_TOOL_SCHEMAS: AgentToolSchema[] = [
   {
     name: 'run_skill_script',
-    description: '在本机执行已安装技能目录内的脚本（白名单命令：bash/sh/node/npm/npx/python3/python/uv/uvx/ffmpeg/ffprobe/mkdir/cp/chmod），工作目录锁定在技能目录。用于运行技能自带的确定性脚本（如 render.mjs、check-deps.sh），云沙箱无法访问本机技能文件。超时默认 60s、上限 120s；输出最多 512KB。',
+    description: '桌面端逐次请求用户确认，运行已安装技能内的脚本。仅支持 bash/sh、node、python3/python 与对应的脚本文件，或 ffmpeg/ffprobe -version。脚本具有本机用户权限，拒绝后不要重试。默认超时 60s，上限 120s，输出最多 512KB。',
     input_schema: {
       type: 'object',
       properties: {

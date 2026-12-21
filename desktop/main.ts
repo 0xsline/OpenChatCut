@@ -15,6 +15,7 @@ import {
 } from 'electron';
 import { buildTextContextMenuTemplate } from './context-menu.ts';
 import { startEmbeddedServer } from './embedded-server.ts';
+import type { ConfirmSkillExecution } from '../server/plugins/skill-exec.ts';
 import { createTransparentMovProxy, importLocalMedia } from '../server/local-media-import.ts';
 import {
   createLocalMediaImportHandler,
@@ -334,6 +335,26 @@ function registerDesktopHandlers(trustedOrigin: string): void {
 }
 
 
+// Approval comes from the desktop main process, never from the model or request body.
+const confirmSkillExecution: ConfirmSkillExecution = async ({ slug, dir, executable, args }) => {
+  const parent = mainWindow;
+  if (!parent || parent.isDestroyed() || SMOKE) return false;
+  const zh = app.getLocale().startsWith('zh');
+  const command = [executable, ...args].map(value => JSON.stringify(value)).join(' ');
+  const warning = zh
+    ? '脚本将以你的权限运行，可以访问本机文件和网络。请仅运行你信任的脚本。'
+    : 'This script runs with your permissions and can access files and the network. Only run scripts you trust.';
+  const result = await dialog.showMessageBox(parent, {
+    type: 'warning',
+    message: zh ? `允许技能「${slug}」在本机运行一次？` : `Allow “${slug}” to run once on this computer?`,
+    detail: [warning, dir, command].join('\n\n'),
+    buttons: zh ? ['取消', '运行一次'] : ['Cancel', 'Run once'],
+    defaultId: 0,
+    cancelId: 0,
+  });
+  return result.response === 1 && parent === mainWindow && !parent.isDestroyed();
+};
+
 async function boot(): Promise<void> {
   await app.whenReady();
   if (app.isPackaged) {
@@ -356,7 +377,7 @@ async function boot(): Promise<void> {
     packaged: app.isPackaged,
     smoke: SMOKE,
   });
-  const origin = devOrigin ?? (await startEmbeddedServer(DIST_DIR)).origin;
+  const origin = devOrigin ?? (await startEmbeddedServer(DIST_DIR, confirmSkillExecution)).origin;
   registerDesktopHandlers(origin);
   installProjectStoreIpc(origin);
   installEditorAuthIpc(origin);

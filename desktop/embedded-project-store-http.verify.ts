@@ -65,6 +65,18 @@ try {
       assert.equal(await status('/api/skills', untrusted, method), 403, method);
     }
     assert.equal(await status('/index.html', untrusted), 403);
+    for (const path of ['/api/skills', '/api/keys', '/upload/list', '/upload/presign', '/media/uploads/fixture', '/llm/models']) {
+      for (const site of ['cross-site', 'same-site']) {
+        const response = await fetch(embedded.origin + path, { headers: { 'Sec-Fetch-Site': site } });
+        assert.equal(response.status, 403, `${site} ${path}`);
+        await response.text();
+      }
+    }
+    const noPrompt = await fetch(embedded.origin + '/api/skills/fixture/exec', {
+      method: 'POST', headers: editorHeaders, body: JSON.stringify({ command: 'ffprobe -version', approved: true }),
+    });
+    assert.equal(noPrompt.status, 403, 'HTTP cannot grant desktop approval');
+    await noPrompt.text();
     for (const local of ['localhost', '127.0.0.1', '[::1]']) {
       assert.equal(await status('/api/skills', `${local}:${embedded.port}`), 200, local);
     }

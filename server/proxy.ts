@@ -87,20 +87,21 @@ export function proxyMiddleware(route: ProxyRoute): Middleware {
     }, (upRes) => {
       const status = upRes.statusCode ?? 502;
       if (status >= 400 && route.errorMessage) {
-        const chunks: Buffer[] = [];
-        upRes.on('data', (chunk) => chunks.push(chunk));
-        upRes.on('end', () => {
-          const body = Buffer.concat(chunks).toString('utf8').slice(0, 2000);
-          console.warn(`[proxy] upstream ${status} for ${target.host}${basePath}${requestPath} · ${body}`);
-        });
+        // Provider errors may echo credentials or request data. Drain without logging the body.
+        upRes.resume();
         res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify({ error: { message: route.errorMessage(status, req) } }));
         return;
       }
       const outHeaders: Record<string, string | string[]> = {};
       for (const [k, v] of Object.entries(upRes.headers)) {
-        if (!HOP_BY_HOP.has(k.toLowerCase()) && v !== undefined) outHeaders[k] = v;
+        const name = k.toLowerCase();
+        // Only the editor can decide which origins have access to its responses.
+        if (HOP_BY_HOP.has(name) || name.startsWith('access-control-') || name === 'set-cookie') continue;
+        if (v !== undefined) outHeaders[name] = v;
       }
+      outHeaders['cross-origin-resource-policy'] = 'same-origin';
+      outHeaders['cache-control'] = 'no-store';
       if (route.forceJsonContentType) {
         const ct = String(outHeaders['content-type'] ?? '');
         if (!ct.includes('application/json') && !ct.includes('text/event-stream')) {
