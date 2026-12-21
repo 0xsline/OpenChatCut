@@ -51,7 +51,7 @@ export function useComposerModelView(
     || usageModelId === `${activeModel.provider}:${activeModel.model}`
     || usageModelId === activeModel.model
   );
-  const used = contextUsage && usageMatchesModel ? contextUsage.inputTokens : 0;
+  const used = contextUsage && usageMatchesModel ? (contextUsage.contextInputTokens ?? contextUsage.inputTokens) : 0;
   const resolvedContext = activeModel?.capabilities.contextWindowTokens;
   const limit = contextUsage && usageMatchesModel
     ? contextUsage.contextWindowTokens

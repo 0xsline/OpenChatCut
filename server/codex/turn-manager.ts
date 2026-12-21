@@ -67,6 +67,9 @@ function contextUsageEvent(
 ): Extract<CodexTurnStreamEvent, { type: 'context-usage' }> | null {
   const usage = object(params.tokenUsage);
   const total = object(usage?.total);
+  // The app-server total includes every tool round. Only the latest prompt
+  // represents current context occupancy; keep the total for usage accounting.
+  const lastInput = tokenCount(object(usage?.last)?.inputTokens);
   const inputTokens = tokenCount(total?.inputTokens);
   const outputTokens = tokenCount(total?.outputTokens);
   const reasoningTokens = tokenCount(total?.reasoningOutputTokens);
@@ -78,6 +81,7 @@ function contextUsageEvent(
   return {
     type: 'context-usage',
     inputTokens,
+    ...(lastInput !== null && lastInput <= inputTokens ? { contextInputTokens: lastInput } : {}),
     ...(contextWindowTokens && contextWindowTokens > 0 ? { contextWindowTokens } : {}),
     ...(outputTokens === null ? {} : { outputTokens }),
     ...(reasoningTokens === null ? {} : { reasoningTokens }),

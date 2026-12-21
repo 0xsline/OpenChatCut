@@ -234,6 +234,7 @@ lines.on('line', (line) => {
             reasoningOutputTokens: 34,
             totalTokens: 410,
           },
+          last: { inputTokens: 123, outputTokens: 18, totalTokens: 141 },
           modelContextWindow: 272000,
         },
       },
@@ -362,6 +363,7 @@ try {
   assert.deepEqual(events.find((event) => event.type === 'context-usage'), {
     type: 'context-usage',
     inputTokens: 321,
+    contextInputTokens: 123,
     contextWindowTokens: 272_000,
     outputTokens: 89,
     reasoningTokens: 34,

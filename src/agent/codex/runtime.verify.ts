@@ -236,6 +236,7 @@ globalThis.fetch = (async (input, init) => {
     })}\n${JSON.stringify({
       type: 'context-usage',
       inputTokens: 1_000,
+      contextInputTokens: 300,
       contextWindowTokens: 1_000_000,
       outputTokens: 120,
       reasoningTokens: 40,
@@ -285,6 +286,9 @@ try {
     'Codex completion persists exactly one observed usage sample');
   const [persistedCodexUsage] = persistedCodexUsages;
   assert.ok(persistedCodexUsage, 'the persisted Codex usage sample must be available for inspection');
+  if (usageEvent?.type !== 'context-usage') throw new Error('Missing usage event');
+  assert.equal(usageEvent.usage.contextInputTokens, 300);
+  assert.equal(usageEvent.usage.inputTokens, 1_000, 'total usage still includes earlier model calls');
   assert.equal(persistedCodexUsage.outputTokens, 120);
   assert.equal(persistedCodexUsage.reasoningTokens, 40);
   assert.equal(persistedCodexUsage.cacheReadTokens, 700);

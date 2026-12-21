@@ -330,6 +330,7 @@ function contextUsage(event: ContextUsageEvent, opts: CodexRuntimeOptions): Agen
   const mediaInputCount = countContextMedia(opts.requestMessages ?? []);
   return {
     inputTokens: event.inputTokens,
+    contextInputTokens: event.contextInputTokens,
     contextWindowTokens: opts.contextWindowOverride ? opts.contextWindowTokens : providerWindow,
     contextWindowEstimated: opts.contextWindowOverride
       ? opts.contextWindowEstimated

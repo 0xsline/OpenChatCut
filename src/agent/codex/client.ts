@@ -41,6 +41,7 @@ function isStreamEvent(value: unknown): value is CodexTurnStreamEvent {
     return typeof value.inputTokens === 'number'
       && Number.isSafeInteger(value.inputTokens)
       && value.inputTokens >= 0
+      && optionalTokenCount(value.contextInputTokens)
       && optionalTokenCount(value.outputTokens)
       && optionalTokenCount(value.reasoningTokens)
       && optionalTokenCount(value.cacheReadTokens)
