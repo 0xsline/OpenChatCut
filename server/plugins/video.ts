@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { generateFalVideo } from './fal-client.ts';
 import { publishedVideoRate, type VideoPricing } from '../../src/library/wanVideoPricing.ts';
 import { getKey } from '../keystore.ts';
@@ -521,148 +522,49 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
     name: 'openchatcut-video-generation',
     configureServer(server) {
       let schemaCache: { key: string; expiresAt: number; body: unknown } | null = null;
+      const publishedWanConfig = JSON.parse(readFileSync(new URL('../../src/library/wanVideoCatalog.json', import.meta.url), 'utf8')) as {
+        frameModels: Array<Record<string, unknown>>;
+        ingredientModels: Array<Record<string, unknown>>;
+        pricing?: VideoPricing;
+      };
       server.middlewares.use('/generate/video-models', async (req, res) => {
         if (req.method !== 'GET') { sendJson(res, 405, { error: 'method not allowed - use GET' }); return; }
-        try {
-          const apiKey = options.baoWan2gpApiKey || getKey('BAOWAN2GP_API_KEY').trim();
-          if (!apiKey) throw new Error('Bao Wan2GP API is not configured');
-          if (schemaCache && schemaCache.key === apiKey && schemaCache.expiresAt > Date.now()) { sendJson(res, 200, schemaCache.body); return; }
-          const base = new URL(options.baoWan2gpBaseUrl || 'https://taovideoai-api.bao-trangia012.workers.dev');
-          if (base.protocol !== 'https:' || base.hostname !== 'taovideoai-api.bao-trangia012.workers.dev') throw new Error('Invalid WanGP API host');
-          const headers = { Authorization: `Bearer ${apiKey}`, Accept: 'application/json', 'User-Agent': 'OpenChatCut/0.2.17' };
-          const catalogResponse = await fetchWithProxy(`${base.origin}/v1/models`, { headers, signal: AbortSignal.timeout(30_000) });
-          if (!catalogResponse.ok) throw new Error(await providerError(catalogResponse));
-          const catalog = await catalogResponse.json() as { models?: Array<Record<string, unknown>> };
-          const models = (catalog.models ?? []).filter((item) =>
-            item.api_enabled !== false && (Array.isArray(item.outputs) ? item.outputs.includes('video') : item.modality === 'video' || item.output_type === 'video') &&
-            typeof (item.model_type ?? item.id) === 'string');
-          const objectValue = (value: unknown): Record<string, any> =>
-            value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {};
-          const modelMediaInputs = (item: Record<string, unknown>) => {
-            const metadata = objectValue(item.metadata);
-            return objectValue(item.media_inputs ?? metadata.media_inputs);
-          };
-          const eligibleModels = models.filter((item) => {
-            const media = modelMediaInputs(item);
-            const image = objectValue(media.image);
-            const audio = objectValue(media.audio);
-            const video = objectValue(media.video);
-            const modelType = String(item.model_type ?? item.id ?? '');
-            const supportsFrames = image.start === true && image.end === true;
-            const supportsIngredients = image.reference === true || image.single_reference === true || image.multiple_references === true ||
-              audio.reference === true || video.reference === true ||
-              (modelType === 'minimax_h3_fl2va' && image.start === true && image.end === true);
-            return supportsFrames || supportsIngredients;
-          });
-          const schemaFor = async (item: Record<string, unknown>): Promise<{ item: Record<string, unknown>; modelType: string; schema: Record<string, any> } | null> => {
-            const modelType = String(item.model_type ?? item.id);
-            for (let attempt = 0; attempt < 4; attempt += 1) {
-              try {
-                const response = await fetchWithProxy(base.origin + '/v1/models/' + encodeURIComponent(modelType) + '/schema', { headers, signal: AbortSignal.timeout(20_000) });
-                if (response.status === 429 && attempt < 3) { await new Promise((resolve) => setTimeout(resolve, 600 * (2 ** attempt))); continue; }
-                if (!response.ok) return null;
-                const data = await response.json() as Record<string, unknown>;
-                const schema = (data.schema && typeof data.schema === 'object' ? data.schema : data) as Record<string, any>;
-                return { item, modelType, schema };
-              } catch { if (attempt === 3) return null; }
-            }
-            return null;
-          };
-          const schemas: Array<{ item: Record<string, unknown>; modelType: string; schema: Record<string, any> } | null> = [];
-          for (let offset = 0; offset < eligibleModels.length; offset += 4) {
-            const batch = await Promise.all(eligibleModels.slice(offset, offset + 4).map(schemaFor));
-            schemas.push(...batch);
-          }
-          const frameModels = schemas.filter((entry): entry is NonNullable<typeof entry> => !!entry &&
-            entry.schema.metadata?.media_inputs?.image?.start === true &&
-            entry.schema.metadata?.media_inputs?.image?.end === true)
-            .map(({ item, modelType, schema }) => {
-              const metadata = schema.metadata ?? {};
-              const fps = Number(schema.fps ?? metadata.fps) || 24;
-              const frameStep = Number(schema.frames_steps ?? metadata.frames_steps) || 1;
-              const frameOffset = Number(schema.frames_offset) || 0;
-              const frameMin = Number(schema.frames_minimum ?? metadata.frames_minimum) || fps;
-              const declaredFrameMax = Number(schema.frames_selection_maximum ?? schema.definition?.frames_selection_maximum) || 0;
-              const sliding = metadata.sliding_window === true || schema.definition?.sliding_window === true;
-              const supportedMaxFrames = declaredFrameMax || (sliding ? 737 : 337);
-              const alignedMaxFrames = Math.floor((supportedMaxFrames - frameOffset) / frameStep) * frameStep + frameOffset;
-              const maxSeconds = alignedMaxFrames / fps;
-              const choices = Array.isArray(schema.resolution_choices) ? schema.resolution_choices : [];
-              return {
-                modelType, name: String(item.name ?? item.display_name ?? modelType), fps, frameStep, frameOffset, frameMin, frameMax: alignedMaxFrames,
-                minSeconds: frameMin / fps, maxSeconds, slidingWindow: sliding,
-                durationLimitSource: declaredFrameMax ? 'model' : 'wangp',
-                defaultSeconds: Number(schema.defaults?.video_length) > 0 ? Number(schema.defaults.video_length) / fps : undefined,
-                resolutions: choices.map((choice: any) => ({ label: String(choice.label ?? choice.value), value: String(choice.value), tier: String(choice.tier ?? '') })),
-                supportsStart: true, supportsEnd: true,
-              };
-            });
-          const ingredientModels = schemas.filter((entry): entry is NonNullable<typeof entry> => {
-            if (!entry) return false;
-            const media = entry.schema.metadata?.media_inputs ?? {};
-            const image = media.image ?? {}, audio = media.audio ?? {}, video = media.video ?? {};
-            const modelType = String(entry.item.model_type ?? entry.item.id ?? '');
-            return image.reference === true || image.single_reference === true || image.multiple_references === true ||
-              (modelType === 'minimax_h3_fl2va' && image.start === true && image.end === true) ||
-              audio.reference === true || video.reference === true;
-          }).map(({ item, modelType, schema }) => {
-              const metadata = schema.metadata ?? {};
-              const mediaInputs = metadata.media_inputs ?? {};
-              const imageRoles = mediaInputs.image ?? {};
-              const audioRoles = mediaInputs.audio ?? {};
-              const videoRoles = mediaInputs.video ?? {};
-              const settings = schema.setting_values?.video_prompt_type?.image_ref_choices?.choices ?? [];
-              const audioSettings = schema.setting_values?.audio_prompt_type?.sources?.choices ?? [];
-              const videoSettings = schema.setting_values?.video_prompt_type?.guide_custom_choices?.choices ?? [];
-              const choices = Array.isArray(schema.resolution_choices) ? schema.resolution_choices : [];
-              const fps = Number(schema.fps ?? metadata.fps) || 24;
-              const frameStep = Number(schema.frames_steps ?? metadata.frames_steps) || 1;
-              const frameOffset = Number(schema.frames_offset) || 0;
-              const frameMin = Number(schema.frames_minimum ?? metadata.frames_minimum) || fps;
-              const declaredMaximum = Number(schema.frames_selection_maximum ?? schema.definition?.frames_selection_maximum) || 0;
-              const sliding = metadata.sliding_window === true || schema.definition?.sliding_window === true;
-              const maximum = declaredMaximum || (sliding ? 737 : 337);
-              const frameMax = Math.floor((maximum - frameOffset) / frameStep) * frameStep + frameOffset;
-              const maxReferences = Number(imageRoles.max_references ?? imageRoles.references_maximum ?? schema.max_image_refs);
-              return {
-                modelType, name: String(item.name ?? item.display_name ?? modelType),
-                singleReference: imageRoles.single_reference === true,
-                multipleReferences: imageRoles.multiple_references === true,
-                supportsBackground: imageRoles.background === true,
-                supportsReference: imageRoles.reference === true,
-                supportsStartEnd: imageRoles.start === true && imageRoles.end === true,
-                supportsAudioReference: audioRoles.reference === true,
-                supportsVideoReference: videoRoles.reference === true,
-                maxReferences: Number.isFinite(maxReferences) && maxReferences > 0 ? Math.floor(maxReferences) : null,
-                maxSubjects: modelType.endsWith('_msr') ? Number((settings.map((choice: any) => typeof choice === 'string' ? choice : String(choice.label ?? '')).join(' ').match(/up to (\d+) subjects?/i) ?? [])[1]) || (modelType === 'ltx2_25_22B_msr' ? 4 : null) : null,
-                maxAudioReferences: audioSettings.reduce((maximum: number, choice: any) => Math.max(maximum, (String(choice.value ?? '').match(/[ABD]/g) ?? []).length), 0) || null,
-                maxVideoReferences: videoSettings.reduce((maximum: number, choice: any) => Math.max(maximum, /three/i.test(String(choice.label)) ? 3 : /two/i.test(String(choice.label)) ? 2 : /one/i.test(String(choice.label)) ? 1 : (String(choice.value ?? '').match(/V/g) ?? []).length + (String(choice.value ?? '').includes('+') ? 1 : 0) + (String(choice.value ?? '').includes('*') ? 1 : 0)), 0) || null,
-                modes: settings.map((choice: any) => typeof choice === 'string'
-                  ? { label: choice, value: choice }
-                  : { label: String(choice.label ?? choice.name ?? choice.value ?? ''), value: String(choice.value ?? choice.id ?? '') }),
-                audioModes: audioSettings.map((choice: any) => ({ label: String(choice.label ?? choice.value ?? ''), value: String(choice.value ?? '') })),
-                videoModes: videoSettings.map((choice: any) => ({ label: String(choice.label ?? choice.value ?? ''), value: String(choice.value ?? '') })),
-                fps, frameStep, frameOffset, frameMin, frameMax,
-                minSeconds: frameMin / fps, maxSeconds: frameMax / fps,
-                slidingWindow: sliding,
-                durationLimitSource: declaredMaximum ? 'model' : 'wangp',
-                defaultSeconds: Number(schema.defaults?.video_length) > 0 ? Number(schema.defaults.video_length) / fps : undefined,
-                resolutions: choices.map((choice: any) => ({ label: String(choice.label ?? choice.value), value: String(choice.value), tier: String(choice.tier ?? '') })),
-              };
-            });
-          let pricing: VideoPricing | undefined;
-          try {
-            const response = await fetchWithProxy(base.origin + '/v1/pricing', { headers, signal: AbortSignal.timeout(5000) });
-            if (response.ok) pricing = await response.json() as VideoPricing;
-          } catch { /* The editor retains its published pricing snapshot. */ }
-          const responseBody = { source: 'WanGP model schema', frameModels, ingredientModels, pricing };
-          schemaCache = { key: apiKey, expiresAt: Date.now() + 5 * 60_000, body: responseBody };
-          sendJson(res, 200, responseBody);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          server.config.logger.error(`[generate:video-models] ${message}`);
-          sendJson(res, 502, { error: message });
+        const apiKey = options.baoWan2gpApiKey || getKey('BAOWAN2GP_API_KEY').trim();
+        const staticBody = () => ({
+          source: 'Published WanGP model catalog',
+          frameModels: publishedWanConfig.frameModels,
+          ingredientModels: publishedWanConfig.ingredientModels,
+          pricing: publishedWanConfig.pricing,
+        });
+        if (schemaCache && schemaCache.key === apiKey && schemaCache.expiresAt > Date.now()) {
+          sendJson(res, 200, schemaCache.body);
+          return;
         }
+        let body = staticBody();
+        if (apiKey) {
+          try {
+            const base = new URL(options.baoWan2gpBaseUrl || 'https://taovideoai-api.bao-trangia012.workers.dev');
+            if (base.protocol !== 'https:' || base.hostname !== 'taovideoai-api.bao-trangia012.workers.dev') throw new Error('Invalid WanGP API host');
+            const headers = { Authorization: `Bearer ${apiKey}`, Accept: 'application/json', 'User-Agent': 'OpenChatCut/0.2.17' };
+            const response = await fetchWithProxy(`${base.origin}/v1/models`, { headers, signal: AbortSignal.timeout(8_000) });
+            if (!response.ok) throw new Error(await providerError(response));
+            const catalog = await response.json() as { models?: Array<Record<string, unknown>> };
+            const enabledTypes = new Set((catalog.models ?? []).filter((item) =>
+              item.api_enabled !== false && (Array.isArray(item.outputs) ? item.outputs.includes('video') : item.modality === 'video' || item.output_type === 'video'))
+              .map((item) => String(item.model_type ?? item.id ?? '')).filter(Boolean));
+            if (enabledTypes.size) {
+              const frameModels = publishedWanConfig.frameModels.filter((model) => enabledTypes.has(String(model.modelType ?? '')));
+              const ingredientModels = publishedWanConfig.ingredientModels.filter((model) => enabledTypes.has(String(model.modelType ?? '')));
+              if (frameModels.length) body = { ...body, source: 'WanGP enabled model catalog', frameModels };
+              if (ingredientModels.length) body = { ...body, source: 'WanGP enabled model catalog', ingredientModels };
+            }
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            server.config.logger.warn(`[generate:video-models] WanGP catalog unavailable; serving published model schemas (${message})`);
+          }
+        }
+        schemaCache = { key: apiKey, expiresAt: Date.now() + 5 * 60_000, body };
+        sendJson(res, 200, body);
       });
       server.middlewares.use('/generate/video-estimate', async (req, res) => {
         if (req.method !== 'POST') { sendJson(res, 405, { error: 'method not allowed — use POST' }); return; }
