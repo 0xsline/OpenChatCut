@@ -86,18 +86,49 @@ export async function renderStyledVideo(args: Record<string, unknown>, ctx: Agen
   if (plannedDuration !== durationSeconds) return { error: 'Scene durations total ' + plannedDuration + 's, but the requested video is ' + durationSeconds + 's.' };
   const startedAt = Date.now();
   try {
-    const response = await fetch('/generate/video-local', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ styleId, sourceGroup: sourceGroup ?? '99style', scenes }),
-    });
-    const result = await response.json() as { ok?: boolean; url?: string; renderer?: string; durationSeconds?: number; sizeBytes?: number; error?: string };
+    ctx.onToolProgress?.('Rendering this style on the VPS CPU…');
+    // Bound the renderer request and response body so a broken local renderer
+    // settles the Agent tool instead of leaving its run pending indefinitely.
+    const renderTimeoutMs = Math.min(8 * 60_000, Math.max(120_000, durationSeconds * 4_000));
+    const renderController = new AbortController();
+    const renderTimer = setTimeout(() => renderController.abort(
+      new DOMException('Local renderer timed out', 'TimeoutError'),
+    ), renderTimeoutMs);
+    let response: Response;
+    let result: { ok?: boolean; url?: string; renderer?: string; durationSeconds?: number; sizeBytes?: number; error?: string };
+    try {
+      response = await fetch('/generate/video-local', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ styleId, sourceGroup: sourceGroup ?? '99style', scenes }),
+        signal: renderController.signal,
+      });
+      result = await response.json() as typeof result;
+    } finally {
+      clearTimeout(renderTimer);
+    }
     if (!response.ok || !result.ok || !result.url?.startsWith('/media/uploads/') || !result.durationSeconds) {
       return { error: result.error ?? 'Local video rendering failed.' };
     }
     if (Math.abs(result.durationSeconds - durationSeconds) > 0.25) {
       return { error: 'Renderer output duration mismatch: requested ' + durationSeconds + 's, got ' + result.durationSeconds + 's.' };
     }
-    const check = await fetch(result.url, { headers: { Range: 'bytes=0-15' } });
-    const signature = new Uint8Array(await check.arrayBuffer());
+    ctx.onToolProgress?.('Checking the MP4 and saving it to Results…');
+    const verifyController = new AbortController();
+    const verifyTimer = setTimeout(() => verifyController.abort(
+      new DOMException('MP4 verification timed out', 'TimeoutError'),
+    ), 15_000);
+    let check: Response;
+    let signature: Uint8Array;
+    try {
+      check = await fetch(result.url, {
+        headers: { Range: 'bytes=0-15' },
+        signal: verifyController.signal,
+      });
+      signature = new Uint8Array(await check.arrayBuffer());
+    } finally {
+      clearTimeout(verifyTimer);
+    }
     if (!check.ok || !check.headers.get('content-type')?.includes('video/mp4') ||
         String.fromCharCode(...signature.slice(4,8)) !== 'ftyp') return { error: 'Rendered file is not a valid MP4.' };
     const styleName = VIDEO_STYLES.find((style) => style.id === styleId)!.name;
@@ -120,6 +151,12 @@ export async function renderStyledVideo(args: Record<string, unknown>, ctx: Agen
       sizeBytes: result.sizeBytes ?? null,
       note: 'Verified MP4 saved in server Results. The project timeline was not changed.' };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) };
+    const message = error instanceof Error ? error.message : String(error);
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      return { error: message.includes('MP4 verification')
+        ? 'MP4 was rendered, but file verification timed out. Check Results before retrying.'
+        : 'Local style renderer timed out. Check Results before retrying to avoid creating a duplicate video.' };
+    }
+    return { error: message };
   }
 }
