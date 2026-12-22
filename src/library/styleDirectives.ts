@@ -1,4 +1,4 @@
-import { VIDEO_STYLES } from './videoStyleCatalog';
+import { VIDEO_STYLES, VIDEO_STYLE_GROUPS, getVideoStyleGroup } from './videoStyleCatalog';
 export type StyleDirective={id:string;name:string;agentPrompt:string;medium:string;motion:string;surface:string;composition:string;checks:string[]};
 type Recipe=Omit<StyleDirective,'id'|'name'|'checks'|'agentPrompt'>;
 const groups:Record<string,Recipe>={
@@ -31,5 +31,5 @@ export const STYLE_DIRECTIVES=VIDEO_STYLES.map(style=>{const seed=hash(style.id)
 const checks=['Make the style recognizable from medium and mark-making, not title alone.','Faithfully express the visual identity: '+style.look,'Preserve legibility, continuity, and factual accuracy.'];
 const agentPrompt='STYLE PLAYBOOK: '+style.name+' ('+style.id+'). Identity: '+style.look+'. Medium: '+d.medium+'. Composition: '+d.composition+'. Surface and marks: '+d.surface+'. Motion: '+d.motion+'. Describe a specific visible action in every shot; avoid generic centered-icon slides. Maintain subject and palette continuity. Self-check: '+checks.join(' ');
 return {id:style.id,name:style.name,...d,checks,agentPrompt}});
-export function getStyleDirective(id:string){const d=STYLE_DIRECTIVES.find(x=>x.id===id);if(!d)throw new Error('Unknown 99 Style: '+id);return d}
-export function verifyStyleDirectives(){if(STYLE_DIRECTIVES.length!==99||new Set(STYLE_DIRECTIVES.map(x=>x.id)).size!==99)throw new Error('Missing or duplicate style playbook');for(const d of STYLE_DIRECTIVES)if(!d.agentPrompt.includes(d.name)||!d.agentPrompt.includes(d.id)||d.checks.length<3)throw new Error('Incomplete style playbook '+d.id)}
+export function getStyleDirective(id:string){const d=STYLE_DIRECTIVES.find(x=>x.id===id);if(!d)throw new Error('Unknown video style: '+id);return d}
+export function verifyStyleDirectives(){if(STYLE_DIRECTIVES.length!==VIDEO_STYLES.length||new Set(STYLE_DIRECTIVES.map(x=>x.id)).size!==VIDEO_STYLES.length)throw new Error('Missing or duplicate video style playbook');for(const group of VIDEO_STYLE_GROUPS)if(VIDEO_STYLES.filter(style=>getVideoStyleGroup(style)===group.id).length!==group.count)throw new Error('Incorrect style count for '+group.id);for(const d of STYLE_DIRECTIVES)if(!d.agentPrompt.includes(d.name)||!d.agentPrompt.includes(d.id)||d.checks.length<3)throw new Error('Incomplete style playbook '+d.id)}

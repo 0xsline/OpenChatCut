@@ -260,8 +260,30 @@ export function localVideoGenerationPlugin(): Plugin {
             }
             if (!styleId) { send(res, 400, { error: 'Missing style id for native renderer.' }); return; }
             const duration = scenes.reduce((sum, scene) => sum + scene.seconds, 0);
-            const result = await renderNativeStyledScenes(styleId, requestedGroup, scenes, duration);
-            send(res, 200, { ok: true, ...result }); return;
+            if (requestedGroup === 'motion-pack') {
+              send(res, 503, { error: 'Motion Pack requires a GPU renderer; this VPS only provides CPU rendering.' });
+              return;
+            }
+            try {
+              const result = await renderNativeStyledScenes(styleId, requestedGroup, scenes, duration);
+              send(res, 200, { ok: true, ...result }); return;
+            } catch (nativeError) {
+              // Optional source renderers are not installed on every VPS.
+              // Preserve styleId/sourceGroup through the recipe-aware CPU SVG renderer.
+              const result = await renderStyledScenes(scenes);
+              const reason = nativeError instanceof Error ? nativeError.message : String(nativeError);
+              server.config.logger.warn(
+                '[generate:video-local] Native renderer unavailable; used CPU style fallback: ' + reason,
+              );
+              send(res, 200, {
+                ok: true,
+                renderer: 'OpenChatCut CPU style fallback',
+                fallback: true,
+                fallbackReason: 'Optional source renderer is unavailable on this VPS.',
+                ...result,
+              });
+              return;
+            }
           }
           const prompt = String(body.prompt ?? '').trim();
           if (!prompt) { send(res, 400, { error: 'prompt is required' }); return; }
