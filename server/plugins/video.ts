@@ -526,34 +526,34 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
         try {
           const apiKey = options.baoWan2gpApiKey || getKey('BAOWAN2GP_API_KEY').trim();
           if (!apiKey) throw new Error('Bao Wan2GP API is not configured');
-          const tenant = (req as typeof req & { baoTenant?: { is_admin?: boolean } }).baoTenant;
-          const isAdmin = tenant?.is_admin === true;
-          const customerFrameModels = new Set(['ltx2_25_22B_distilled_nvfp4', 'minimax_h3_fl2va']);
-          const customerIngredientModels = new Set(['ltx2_25_22B_msr', 'minimax_h3_fl2va']);
-          const forTenant = (body: any) => isAdmin ? body : ({
-            ...body,
-            frameModels: (body.frameModels ?? []).filter((model: any) => customerFrameModels.has(model.modelType)),
-            ingredientModels: (body.ingredientModels ?? []).filter((model: any) => customerIngredientModels.has(model.modelType)),
-          });
-          if (schemaCache && schemaCache.key === apiKey && schemaCache.expiresAt > Date.now()) { sendJson(res, 200, forTenant(schemaCache.body)); return; }
+          if (schemaCache && schemaCache.key === apiKey && schemaCache.expiresAt > Date.now()) { sendJson(res, 200, schemaCache.body); return; }
           const base = new URL(options.baoWan2gpBaseUrl || 'https://taovideoai-api.bao-trangia012.workers.dev');
           if (base.protocol !== 'https:' || base.hostname !== 'taovideoai-api.bao-trangia012.workers.dev') throw new Error('Invalid WanGP API host');
           const headers = { Authorization: `Bearer ${apiKey}`, Accept: 'application/json', 'User-Agent': 'OpenChatCut/0.2.17' };
-          let models: Array<Record<string, unknown>>;
-          if (isAdmin) {
-            const catalogResponse = await fetchWithProxy(`${base.origin}/v1/models`, { headers, signal: AbortSignal.timeout(30_000) });
-            if (!catalogResponse.ok) throw new Error(await providerError(catalogResponse));
-            const catalog = await catalogResponse.json() as { models?: Array<Record<string, unknown>> };
-            models = (catalog.models ?? []).filter((item) =>
-              item.api_enabled !== false && (Array.isArray(item.outputs) ? item.outputs.includes('video') : item.modality === 'video' || item.output_type === 'video') &&
-              typeof (item.model_type ?? item.id) === 'string');
-          } else {
-            models = [
-              { model_type: 'ltx2_25_22B_distilled_nvfp4', name: 'LTX-2.5 Distilled NVFP4 22B' },
-              { model_type: 'ltx2_25_22B_msr', name: 'LTX-2.5 MSR Ref Distilled 22B' },
-              { model_type: 'minimax_h3_fl2va', name: 'MiniMax H3 FL2VA 33B' },
-            ];
-          }
+          const catalogResponse = await fetchWithProxy(`${base.origin}/v1/models`, { headers, signal: AbortSignal.timeout(30_000) });
+          if (!catalogResponse.ok) throw new Error(await providerError(catalogResponse));
+          const catalog = await catalogResponse.json() as { models?: Array<Record<string, unknown>> };
+          const models = (catalog.models ?? []).filter((item) =>
+            item.api_enabled !== false && (Array.isArray(item.outputs) ? item.outputs.includes('video') : item.modality === 'video' || item.output_type === 'video') &&
+            typeof (item.model_type ?? item.id) === 'string');
+          const objectValue = (value: unknown): Record<string, any> =>
+            value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {};
+          const modelMediaInputs = (item: Record<string, unknown>) => {
+            const metadata = objectValue(item.metadata);
+            return objectValue(item.media_inputs ?? metadata.media_inputs);
+          };
+          const eligibleModels = models.filter((item) => {
+            const media = modelMediaInputs(item);
+            const image = objectValue(media.image);
+            const audio = objectValue(media.audio);
+            const video = objectValue(media.video);
+            const modelType = String(item.model_type ?? item.id ?? '');
+            const supportsFrames = image.start === true && image.end === true;
+            const supportsIngredients = image.reference === true || image.single_reference === true || image.multiple_references === true ||
+              audio.reference === true || video.reference === true ||
+              (modelType === 'minimax_h3_fl2va' && image.start === true && image.end === true);
+            return supportsFrames || supportsIngredients;
+          });
           const schemaFor = async (item: Record<string, unknown>): Promise<{ item: Record<string, unknown>; modelType: string; schema: Record<string, any> } | null> => {
             const modelType = String(item.model_type ?? item.id);
             for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -568,20 +568,9 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
             }
             return null;
           };
-          const msrCatalog = models.find((item) => String(item.model_type ?? item.id) === 'ltx2_25_22B_msr')
-            ?? { model_type: 'ltx2_25_22B_msr', name: 'LTX-2.5 MSR Ref Distilled 22B' };
-          const h3Catalog = models.find((item) => String(item.model_type ?? item.id) === 'minimax_h3_fl2va')
-            ?? { model_type: 'minimax_h3_fl2va', name: 'MiniMax H3 FL2VA 33B' };
-          const schemas: Array<{ item: Record<string, unknown>; modelType: string; schema: Record<string, any> } | null> = [
-            await schemaFor(msrCatalog),
-            await schemaFor(h3Catalog),
-          ];
-          const frameCatalog = models.filter((item) => !['ltx2_25_22B_msr', 'minimax_h3_fl2va'].includes(String(item.model_type ?? item.id)));
-          for (const [modelType, name] of [['ltx2_25_22B', 'LTX-2.5 Dev 22B'], ['ltx2_25_22B_distilled', 'LTX-2.5 Distilled 22B']]) {
-            if (!frameCatalog.some((item) => String(item.model_type ?? item.id) === modelType)) frameCatalog.push({ model_type: modelType, name });
-          }
-          for (let offset = 0; offset < frameCatalog.length; offset += 4) {
-            const batch = await Promise.all(frameCatalog.slice(offset, offset + 4).map(schemaFor));
+          const schemas: Array<{ item: Record<string, unknown>; modelType: string; schema: Record<string, any> } | null> = [];
+          for (let offset = 0; offset < eligibleModels.length; offset += 4) {
+            const batch = await Promise.all(eligibleModels.slice(offset, offset + 4).map(schemaFor));
             schemas.push(...batch);
           }
           const frameModels = schemas.filter((entry): entry is NonNullable<typeof entry> => !!entry &&
@@ -667,8 +656,8 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
             if (response.ok) pricing = await response.json() as VideoPricing;
           } catch { /* The editor retains its published pricing snapshot. */ }
           const responseBody = { source: 'WanGP model schema', frameModels, ingredientModels, pricing };
-          if (isAdmin) schemaCache = { key: apiKey, expiresAt: Date.now() + 5 * 60_000, body: responseBody };
-          sendJson(res, 200, forTenant(responseBody));
+          schemaCache = { key: apiKey, expiresAt: Date.now() + 5 * 60_000, body: responseBody };
+          sendJson(res, 200, responseBody);
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           server.config.logger.error(`[generate:video-models] ${message}`);

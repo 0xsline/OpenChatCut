@@ -40,16 +40,14 @@ function wholeDuration(value: number, model: FrameModelSchema) {
   return Math.min(max, Math.max(min, Math.round(value)));
 }
 interface WanVideoConfig { frameModels: FrameModelSchema[]; ingredientModels: IngredientModelSchema[]; pricing?: {version?: string; models?: Array<{modality:string; rates:Array<{family:string;resolution:string;unit:string;price_usd:number}>}>} }
-const WAN_CONFIG_KEY = 'bao.quickaction.video-model-config:v3';
+const WAN_CONFIG_KEY = 'bao.quickaction.video-model-config:v4';
 function readWanConfigCache(): WanVideoConfig | null {
   try {
     const raw = JSON.parse(localStorage.getItem(WAN_CONFIG_KEY) || 'null');
     if (!raw?.config || Date.now() - Number(raw.savedAt) > 24 * 60 * 60_000) return null;
-    const publicFrameModels = new Set(['ltx2_25_22B_distilled_nvfp4', 'minimax_h3_fl2va']);
-    const publicIngredientModels = new Set(['ltx2_25_22B_msr', 'minimax_h3_fl2va']);
     return { ...raw.config,
-      frameModels: (raw.config.frameModels ?? []).filter((model: FrameModelSchema) => publicFrameModels.has(model.modelType)),
-      ingredientModels: (raw.config.ingredientModels ?? []).filter((model: IngredientModelSchema) => publicIngredientModels.has(model.modelType)),
+      frameModels: Array.isArray(raw.config.frameModels) ? raw.config.frameModels : [],
+      ingredientModels: Array.isArray(raw.config.ingredientModels) ? raw.config.ingredientModels : [],
       pricing: raw.config.pricing ?? (wanCatalog as WanVideoConfig).pricing } as WanVideoConfig;
   } catch { return null; }
 }
@@ -92,11 +90,7 @@ function QuickActionModal({ action, assets, projectId, initialMode, onClose, t, 
   const [wanConfig, setWanConfig] = useState<WanVideoConfig | null>(() => {
     const cached = readWanConfigCache();
     if (cached) return cached;
-    const catalog = wanCatalog as WanVideoConfig;
-    return { ...catalog,
-      frameModels: catalog.frameModels.filter((model) => ['ltx2_25_22B_distilled_nvfp4', 'minimax_h3_fl2va'].includes(model.modelType)),
-      ingredientModels: catalog.ingredientModels.filter((model) => ['ltx2_25_22B_msr', 'minimax_h3_fl2va'].includes(model.modelType)),
-    };
+    return wanCatalog as WanVideoConfig;
   });
   const [isLoadingWanConfig, setIsLoadingWanConfig] = useState(true);
   const [wanConfigVerified, setWanConfigVerified] = useState(false);
