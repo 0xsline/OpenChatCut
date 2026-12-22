@@ -7,12 +7,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse as parseDotenv } from 'dotenv';
 import { loadEnv } from 'vite';
-import { KEY_NAMES, NON_SECRET_NAMES, mergeEnvText, planLegacyLlmMigration, seedKeystore, keyStatus, getKey, setKeys } from './keystore.ts';
+import { KEY_NAMES, NON_SECRET_NAMES, mergeEnvText, planLegacyLlmMigration, seedKeystore, keyStatus, getKey, isPlatformAgentConfigKey, setKeys } from './keystore.ts';
 import { LLM_PROVIDER_PRESETS, llmProviderConfigNames } from '../shared/llm-providers.ts';
 import { MODEL_CAPABILITY_OVERRIDES_KEY, parseModelCapabilityOverrides } from '../shared/model-capabilities.ts';
 import { parseEnvText } from '../desktop/env-file.ts';
 
 const isolatedSeed = Object.fromEntries(KEY_NAMES.map((name) => [name, '']));
+assert.equal(isPlatformAgentConfigKey('LLM_OPENROUTER_API_KEY'), true);
+assert.equal(isPlatformAgentConfigKey('LLM_OPENROUTER_BASE_URL'), true);
+assert.equal(isPlatformAgentConfigKey('LLM_OPENROUTER_MODEL'), true);
+assert.equal(isPlatformAgentConfigKey('LLM_OPENAI_BASE_URL'), false);
 
 // ── Legacy unit group migration: only migrate if the current provider has no proprietary configuration; if there is any proprietary value, skip it altogether ──
 {

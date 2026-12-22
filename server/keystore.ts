@@ -42,6 +42,15 @@ const envSeeded = new Set<string>(); // which keys came from .env.local / proces
 // configuration the operator seeded at startup.
 const tenantStores = new Map<number, Map<string, string>>();
 const tenantStoresLoaded = new Set<number>();
+const PLATFORM_AGENT_CONFIG_KEYS = new Set<KeyName>([
+  "LLM_OPENROUTER_API_KEY",
+  "LLM_OPENROUTER_BASE_URL",
+  "LLM_OPENROUTER_MODEL",
+]);
+
+export function isPlatformAgentConfigKey(name: KeyName): boolean {
+  return PLATFORM_AGENT_CONFIG_KEYS.has(name);
+}
 
 function loadTenantStore(userId: number): Map<string, string> {
   let tenantStore = tenantStores.get(userId);
@@ -158,9 +167,10 @@ export function planLegacyLlmMigration(
  *  Inside a customer tenant request, that customer's own saved key wins over
  *  the shared system seed; unset keys fall back to the system value. */
 export function getKey(name: KeyName): string {
-  // Agent model inference is platform-managed: all tenants and admins share
-  // Bao Studio's server-side OpenRouter key so usage can be metered centrally.
-  if (name === 'LLM_OPENROUTER_API_KEY') return store.get(name) ?? '';
+  // Agent inference is platform-managed: credential, destination, and model
+  // are all global so tenants cannot redirect the platform credential or
+  // select a different model. Usage can be metered centrally.
+  if (isPlatformAgentConfigKey(name)) return store.get(name) ?? '';
   const tenant = currentTenant();
   if (tenant && tenant.userId !== 0) {
     const own = loadTenantStore(tenant.userId).get(name);
