@@ -3,9 +3,6 @@ import { useT } from '../../i18n/locale';
 import { theme } from '../../theme';
 import { Icon, type IconName } from '../icons';
 import type { ChatMode } from './ChatComposer';
-import codexPng from '../../../assets/vendor-icons/codex-color.png';
-import copilotSvg from '../../../assets/vendor-icons/copilot.svg?raw';
-import claudeSvg from '../../../assets/vendor-icons/claude-color.svg';
 
 export type ComposerPopover =
   | 'mode' | 'model' | 'skill' | 'settings' | 'assets' | 'templates' | 'more' | null;
@@ -54,7 +51,7 @@ function BarBtn({ icon, title, onClick, active, disabled, className, expanded, h
 }
 
 export function ComposerToolbar({
-  mode, activeModel, activeSkillName, contextLabel, contextTitle, contextNearLimit,
+  mode, activeSkillName, contextLabel, contextNearLimit,
   pop, selecting, enhancing, running, canEnhance, canSend, sendTitle, onTogglePop,
   onToggleSelecting, onEnhance, onSubmit, onStop,
 }: ToolbarProps) {
@@ -69,29 +66,13 @@ export function ComposerToolbar({
           style={{ height: 28, display: 'flex', alignItems: 'center', gap: 3, padding: '0 3px', border: 0, borderRadius: 6, background: pop === 'mode' ? theme.panelAlt : 'transparent', color: theme.text, cursor: 'pointer', fontSize: 12, flexShrink: 0 }}>
           <Icon name="sparkles" size={15} /><span className="cc-chat-mode-label">{mode === 'agent' ? 'Agent' : 'Q&A'}</span><Icon name="chevronDown" size={11} />
         </button>
-        <button type="button" className="cc-chat-model-btn"
-          disabled={running}
-          title={activeModel
-            ? `${t('当前模型：{name}', { name: `${activeModel.providerLabel} · ${activeModel.model}` })} · ${contextTitle}`
-            : t('选择模型')}
-          onClick={(event) => onTogglePop('model', event.currentTarget)}
-          style={{ height: 28, minWidth: 0, maxWidth: 196, display: 'flex', alignItems: 'center', gap: 4, padding: '0 6px', border: 0, borderRadius: 4, background: pop === 'model' ? theme.panel : 'transparent', color: contextNearLimit ? theme.gold : theme.textDim, cursor: running ? 'default' : 'pointer', fontSize: 11, flexShrink: 1 }}>
-          {activeModel?.backend === 'codex' || activeModel?.backend === 'claude-code' ? (
-            <img
-              src={activeModel.backend === 'codex' ? codexPng : claudeSvg}
-              alt="" aria-hidden style={{ width: 15, height: 15, borderRadius: 4, objectFit: 'contain', flex: '0 0 auto' }}
-            />
-          ) : activeModel?.backend === 'copilot' ? (
-            // Static codebase asset, non-user input — inlined so it inherits currentColor.
-            <span aria-hidden dangerouslySetInnerHTML={{ __html: copilotSvg }}
-              style={{ width: 15, height: 15, fontSize: 15, flex: '0 0 auto', display: 'inline-flex' }} />
-          ) : (
-            <Icon name="cloud" size={13} />
-          )}
-          <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{activeModel?.model ?? t('模型')}</span>
+        <span className="cc-chat-model-btn" aria-label="Model do Bao Studio quản lý"
+          title="Model mặc định do Bao Studio quản lý"
+          style={{ height: 28, minWidth: 0, maxWidth: 196, display: 'flex', alignItems: 'center', gap: 4, padding: '0 6px', borderRadius: 4, color: contextNearLimit ? theme.gold : theme.textDim, fontSize: 11, flexShrink: 1 }}>
+          <Icon name="cloud" size={13} />
+          <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Nemo</span>
           {contextLabel && <span className="cc-chat-context-label" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', fontSize: 10 }}>{contextLabel}</span>}
-          <Icon name="chevronDown" size={10} />
-        </button>
+        </span>
         <span className="cc-composer-secondary">
           <BarBtn icon="sliders" title={t('设置')} active={pop === 'settings'} onClick={(event) => onTogglePop('settings', event.currentTarget)} />
           <BarBtn icon="cursor" title={t('选择模式：点片段 / 拖画布 / 选文字稿作为引用')} active={selecting} onClick={onToggleSelecting} />

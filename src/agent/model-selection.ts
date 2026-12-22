@@ -3,12 +3,7 @@ import type { CopilotAgentModel, CopilotAgentStatus } from '../../shared/copilot
 import type { ClaudeCodeAgentModel, ClaudeCodeAgentStatus } from '../../shared/claude-code-agent';
 import { loadAgentModelPref, saveAgentModelPref } from '../persist/sessionPrefs';
 import {
-  LLM_PROVIDER_PRESETS,
-  defaultModelForProvider,
-  isLocalLlmProvider,
-  llmProviderConfigNames,
   normalizeLlmProvider,
-  resolveModelRequestPolicy,
   type LlmProvider,
   type OpenAiApiMode,
 } from '../../shared/llm-providers';
@@ -62,7 +57,6 @@ let openRouterCatalog: readonly {
   id: string; name: string; provider: string; promptPrice: string; completionPrice: string;
   contextLength: number | null; supportsTools: boolean; supportsImages: boolean;
 }[] = [];
-let latestKeys: Record<string, KeyStateLike> = {};
 let latestModels: Record<string, string> = {};
 let openRouterCatalogRequest: Promise<{ count: number; stale: boolean }> | null = null;
 let codexModelChoices: readonly AgentModelChoice[] = [];
@@ -114,27 +108,19 @@ function modelCapabilities(identity: ModelIdentity): ModelCapabilities {
 }
 
 function apiChoices(
-  keys: Record<string, KeyStateLike>,
-  models: Record<string, string>,
+  _keys: Record<string, KeyStateLike>,
+  _models: Record<string, string>,
 ): readonly AgentModelChoice[] {
-  return LLM_PROVIDER_PRESETS.flatMap((preset): AgentModelChoice[] => {
-    const names = llmProviderConfigNames(preset.id);
-    const savedModel = models[names.model]?.trim() ?? '';
-    if (isLocalLlmProvider(preset.id) ? !savedModel : !keys[names.apiKey]?.configured) return [];
-    const model = savedModel || defaultModelForProvider(preset.id);
-    const identity: ModelIdentity = { backend: 'api', provider: preset.id, modelId: model };
-    return [{
-      id: `${preset.id}:${model}`,
-      backend: 'api',
-      provider: preset.id,
-      providerLabel: preset.label,
-      model,
-      ...(preset.protocol === 'openai'
-        ? { openAiApiMode: resolveModelRequestPolicy(preset.id, models.LLM_OPENAI_API_MODE).apiMode }
-        : {}),
-      capabilities: modelCapabilities(identity),
-    }];
-  });
+  const model = 'mistralai/mistral-nemo';
+  const identity: ModelIdentity = { backend: 'api', provider: 'openrouter', modelId: model };
+  return [{
+    id: `openrouter:${model}`,
+    backend: 'api',
+    provider: 'openrouter',
+    providerLabel: 'Bao Studio',
+    model: 'Nemo',
+    capabilities: modelCapabilities(identity),
+  }];
 }
 
 function chooseInitialApiId(
@@ -145,49 +131,12 @@ function chooseInitialApiId(
   return choices.find((choice) => choice.provider === preferred)?.id ?? choices[0]?.id ?? '';
 }
 
-function openRouterCatalogChoices(): readonly AgentModelChoice[] {
-  if (!latestKeys.LLM_OPENROUTER_API_KEY?.configured) return [];
-  return openRouterCatalog.map((model) => {
-    const identity: ModelIdentity = { backend: 'api', provider: 'openrouter', modelId: model.id };
-    const base = modelCapabilities(identity);
-    const exact = <T,>(value: T) => ({ value, estimated: false, source: 'catalog' as const });
-    const capabilities: ModelCapabilities = {
-      ...base,
-      ...(model.contextLength ? { contextWindowTokens: exact(model.contextLength) } : {}),
-      supportsTools: exact(model.supportsTools),
-      supportsImages: exact(model.supportsImages),
-    };
-    return {
-      id: `openrouter:${model.id}`,
-      backend: 'api' as const,
-      provider: 'openrouter' as const,
-      providerLabel: 'OpenRouter',
-      model: model.id,
-      openRouter: {
-        name: model.name,
-        upstream: model.provider,
-        promptPrice: model.promptPrice,
-        completionPrice: model.completionPrice,
-        supportsTools: model.supportsTools,
-        supportsImages: model.supportsImages,
-      },
-      capabilities,
-    };
-  });
-}
 
 function allChoices(): readonly AgentModelChoice[] {
-  const catalogChoices = openRouterCatalogChoices();
-  const catalogIds = new Set(catalogChoices.map((choice) => choice.model));
-  const apiChoicesWithoutDuplicates = apiModelChoices.filter((choice) =>
-    choice.provider !== 'openrouter' || !catalogIds.has(choice.model));
-  return [
-    ...apiChoicesWithoutDuplicates,
-    ...catalogChoices,
-    ...codexModelChoices,
-    ...copilotModelChoices,
-    ...claudeCodeModelChoices,
-  ];
+  void codexModelChoices;
+  void copilotModelChoices;
+  void claudeCodeModelChoices;
+  return apiModelChoices;
 }
 
 export async function loadOpenRouterModelCatalog(): Promise<{ count: number; stale: boolean }> {
@@ -326,7 +275,6 @@ export function applyAgentModelStatus(
   keys: Record<string, KeyStateLike>,
   models: Record<string, string>,
 ): void {
-  latestKeys = keys;
   latestModels = models;
   capabilityOverrides = safeOverrides(models[MODEL_CAPABILITY_OVERRIDES_KEY]);
   apiModelChoices = apiChoices(keys, models);

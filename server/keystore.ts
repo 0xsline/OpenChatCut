@@ -158,6 +158,9 @@ export function planLegacyLlmMigration(
  *  Inside a customer tenant request, that customer's own saved key wins over
  *  the shared system seed; unset keys fall back to the system value. */
 export function getKey(name: KeyName): string {
+  // Agent model inference is platform-managed: all tenants and admins share
+  // Bao Studio's server-side OpenRouter key so usage can be metered centrally.
+  if (name === 'LLM_OPENROUTER_API_KEY') return store.get(name) ?? '';
   const tenant = currentTenant();
   if (tenant && tenant.userId !== 0) {
     const own = loadTenantStore(tenant.userId).get(name);

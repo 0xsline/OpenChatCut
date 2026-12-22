@@ -121,21 +121,13 @@ const validRequest = {
   externalSessionId: '  browser-session-1  ',
 };
 const validatedRequest = validateCreateInput(validRequest);
-const configuredProvider = normalizeLlmProvider(getKey('LLM_PROVIDER'));
-for (const provider of ['retired-provider', 42, false, {}]) {
-  assert.throws(() => resolveRunExecution({ provider }, validatedRequest, 'http://localhost:5199', false),
-    /Unsupported LLM provider/, 'invalid API providers must fail before a run can start');
-}
-for (const provider of [undefined, null, '', '  ']) {
-  assert.equal(resolveRunExecution({ provider }, validatedRequest, 'http://localhost:5199', false).provider,
-    configuredProvider, 'omitted and empty providers preserve the configured default');
-}
-for (const preset of LLM_PROVIDER_PRESETS) {
-  assert.equal(resolveRunExecution({ provider: preset.id }, validatedRequest, 'http://localhost:5199', false).provider,
-    preset.id);
-}
-assert.equal(resolveRunExecution({ backend: 'codex', provider: 'retired-provider' }, validatedRequest,
-  'http://localhost:5199', false).provider, 'openai', 'Codex keeps its own provider attribution');
+const forcedNemo = resolveRunExecution({
+  backend: 'codex', provider: 'openai', model: 'some-other-model',
+}, validatedRequest, 'http://localhost:5199', false);
+assert.equal(forcedNemo.backend, 'api', 'platform policy ignores requested backend');
+assert.equal(forcedNemo.provider, 'openrouter', 'platform policy uses shared OpenRouter');
+assert.equal(forcedNemo.model, 'mistralai/mistral-nemo', 'platform policy fixes Nemo despite client payload');
+
 assert.equal(validatedRequest.runId, validRequest.runId);
 assert.equal(validatedRequest.capability, validRequest.capability);
 assert.equal(validatedRequest.cacheMode, 'long');

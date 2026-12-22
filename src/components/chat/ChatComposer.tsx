@@ -13,7 +13,6 @@ import {
   type ComposerPopover as ComposerPopoverName,
 } from './ComposerToolbar';
 import { ComposerPopover } from './ComposerPopover';
-import { ComposerModelPicker } from './ComposerModelPicker';
 import { useComposerModelView } from './useComposerModelView';
 import { hasPendingComposerAttachment, shouldSubmitComposerOnKeyDown } from './composerSubmitGate';
 import { WorkflowPickerContent } from './WorkflowPickerContent';
@@ -427,9 +426,6 @@ export function ChatComposer(props: ChatComposerProps) {
         <ComposerPopover width={172} anchor={popAnchor} onClose={closePop}>
           {modeRow('agent', t('代理模式'), t('可编辑时间线，改动可撤销'))}
         </ComposerPopover>
-      )}
-      {pop === 'model' && (
-        <ComposerModelPicker anchor={popAnchor} onClose={closePop} view={modelView} />
       )}
       {pop === 'settings' && (
         <ComposerPopover anchor={popAnchor} onClose={closePop}>

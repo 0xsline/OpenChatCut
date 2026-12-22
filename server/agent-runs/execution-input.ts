@@ -6,8 +6,7 @@ import {
 } from '../../shared/llm-providers';
 import { resolveLlmProviderConfig } from '../llm-config';
 import { getKey, type KeyName } from '../keystore';
-import { copilotProviderForModel } from '../../shared/model-capabilities';
-import { serverRunBackend, type ServerRunInput } from './executor';
+import type { ServerRunInput } from './executor';
 import type { ValidatedCreateInput } from './request';
 import { digestValue } from './store-values';
 import { resolveServerRunToolCatalog } from './tool-policy';
@@ -18,23 +17,14 @@ export function resolveRunExecution(
   origin: string,
   askOnly: boolean,
 ): ServerRunInput {
-  const provider = typeof body.provider === 'string' ? body.provider.trim() : body.provider;
-  const requestedModel = input.model;
-  const backend = serverRunBackend(body.backend);
+  // Platform policy: all Agent runs use Bao Studio's shared OpenRouter account and fixed Nemo model.
+  const provider = 'openrouter';
+  const requestedModel = 'mistralai/mistral-nemo';
+  const backend: ServerRunInput['backend'] = 'api';
   const readKey = (name: string): string => getKey(name as KeyName);
-  const config = backend === 'codex'
-    ? { provider: 'openai', model: '' }
-    : backend === 'claude-code'
-      ? { provider: 'anthropic', model: '' }
-      : backend === 'copilot'
-        ? { provider: copilotProviderForModel(requestedModel), model: '' }
-        : resolveLlmProviderConfig(requireLlmProvider(
-          provider === undefined || provider === null || provider === '' ? getKey('LLM_PROVIDER') : provider,
-        ), readKey);
+  const config = resolveLlmProviderConfig(requireLlmProvider(provider), readKey);
   const effectiveProvider = normalizeLlmProvider(config.provider);
-  const effectiveModel = backend === 'copilot'
-    ? requestedModel
-    : requestedModel || config.model || defaultModelForProvider(effectiveProvider);
+  const effectiveModel = requestedModel;
   const openAiApiMode = resolveModelRequestPolicy(effectiveProvider, body.openAiApiMode).apiMode;
   const tools = resolveServerRunToolCatalog(input.tools, askOnly);
   return {
@@ -42,9 +32,6 @@ export function resolveRunExecution(
     backend,
     provider: effectiveProvider,
     model: effectiveModel,
-    ...(backend === 'copilot' && typeof body.reasoningEffort === 'string'
-      && /^[A-Za-z0-9_-]{1,64}$/.test(body.reasoningEffort)
-      ? { reasoningEffort: body.reasoningEffort } : {}),
     openAiApiMode,
     cacheMode: input.cacheMode,
     maxOutputTokens: input.maxOutputTokens,
@@ -53,8 +40,6 @@ export function resolveRunExecution(
     origin,
     tools,
     instructions: input.instructions,
-    ...(backend === 'claude-code' && (body.approvalMode === 'auto' || body.approvalMode === 'manual')
-      ? { approvalMode: body.approvalMode } : {}),
   };
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  applyClaudeCodeAgentStatus, getAgentModelSnapshot, isAgentModelReady, type AgentModelSnapshot,
+  applyAgentModelStatus, applyClaudeCodeAgentStatus, getAgentModelSnapshot, isAgentModelReady, type AgentModelSnapshot,
 } from './model-selection';
 import {
   parseModelCapabilityOverrides,
@@ -111,41 +111,22 @@ assert.doesNotThrow(
   'claude-code + anthropic is a valid capability identity',
 );
 
-// ── Claude Code choices only appear installed + signed in ────────────────────
-applyClaudeCodeAgentStatus({ installed: false, version: null, account: null });
-assert.equal(
-  getAgentModelSnapshot().choices.some((choice) => choice.backend === 'claude-code'),
-  false,
-  'not installed yields no claude-code choices',
-);
+// ── Platform model policy is fixed for customer and admin sessions ───────────
+applyAgentModelStatus({}, { LLM_PROVIDER: 'openai', LLM_MODEL: 'gpt-5' });
+const platformSnapshot = getAgentModelSnapshot();
+assert.equal(platformSnapshot.choices.length, 1);
+assert.equal(platformSnapshot.activeId, 'openrouter:mistralai/mistral-nemo');
+assert.equal(platformSnapshot.choices[0]?.provider, 'openrouter');
+assert.equal(platformSnapshot.choices[0]?.model, 'Nemo');
+assert.equal(platformSnapshot.choices[0]?.backend, 'api');
 
 applyClaudeCodeAgentStatus({
   installed: true,
   version: '2.1.260',
-  account: { loggedIn: false, email: null, subscriptionType: null, authMethod: null },
-});
-assert.equal(
-  getAgentModelSnapshot().choices.some((choice) => choice.backend === 'claude-code'),
-  false,
-  'installed but signed out yields no claude-code choices',
-);
-
-applyClaudeCodeAgentStatus(
-  {
-    installed: true,
-    version: '2.1.260',
-    account: { loggedIn: true, email: 'user@example.com', subscriptionType: 'max', authMethod: 'claude.ai' },
-  },
-  '',
-  [{ id: 'sonnet', label: 'Claude Sonnet', isDefault: true }],
-);
-const claudeCodeSnapshot = getAgentModelSnapshot();
-const claudeCodeChoice = claudeCodeSnapshot.choices.find((choice) => choice.backend === 'claude-code');
-assert.ok(claudeCodeChoice, 'installed + signed in with a discovered model yields a claude-code choice');
-assert.equal(claudeCodeChoice!.id, 'claude-code:sonnet');
-assert.equal(claudeCodeChoice!.provider, 'anthropic');
-assert.equal(claudeCodeChoice!.model, 'sonnet');
-assert.equal(claudeCodeSnapshot.activeId, 'claude-code:sonnet',
-  'the sole claude-code choice becomes active when nothing else is configured');
+  account: { loggedIn: true, email: 'user@example.com', subscriptionType: 'max', authMethod: 'claude.ai' },
+}, '', [{ id: 'sonnet', label: 'Claude Sonnet', isDefault: true }]);
+assert.equal(getAgentModelSnapshot().choices.length, 1, 'external model providers cannot override platform policy');
+assert.equal(getAgentModelSnapshot().activeId, 'openrouter:mistralai/mistral-nemo');
+assert.equal(getAgentModelSnapshot().choices[0]?.model, 'Nemo');
 
 console.log('model-selection.verify: ok');
