@@ -108,9 +108,12 @@ function modelCapabilities(identity: ModelIdentity): ModelCapabilities {
 }
 
 function apiChoices(
-  _keys: Record<string, KeyStateLike>,
+  keys: Record<string, KeyStateLike>,
   _models: Record<string, string>,
 ): readonly AgentModelChoice[] {
+  // The key stays server-side, but readiness is exposed as a boolean so the
+  // customer/admin composer can block submission when the platform key is absent.
+  if (keys.LLM_OPENROUTER_API_KEY?.configured !== true) return [];
   const model = 'mistralai/mistral-nemo';
   const identity: ModelIdentity = { backend: 'api', provider: 'openrouter', modelId: model };
   return [{

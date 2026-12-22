@@ -113,6 +113,9 @@ assert.doesNotThrow(
 
 // ── Platform model policy is fixed for customer and admin sessions ───────────
 applyAgentModelStatus({}, { LLM_PROVIDER: 'openai', LLM_MODEL: 'gpt-5' });
+assert.equal(getAgentModelSnapshot().choices.length, 0, 'missing platform key blocks Agent readiness without asking the tenant for a key');
+assert.equal(isAgentModelReady(getAgentModelSnapshot()), false);
+applyAgentModelStatus({ LLM_OPENROUTER_API_KEY: { configured: true } }, { LLM_PROVIDER: 'openai', LLM_MODEL: 'gpt-5' });
 const platformSnapshot = getAgentModelSnapshot();
 assert.equal(platformSnapshot.choices.length, 1);
 assert.equal(platformSnapshot.activeId, 'openrouter:mistralai/mistral-nemo');

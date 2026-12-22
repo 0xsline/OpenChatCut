@@ -7,7 +7,13 @@ import {
   resolveLlmBaseUrl,
 } from './llm-config.ts';
 import { proxyMiddleware } from './proxy.ts';
-import { llmProxyPlugin, llmProviderForRequest } from './plugins/llm-proxy.ts';
+import {
+  enforcePlatformAgentModel,
+  llmProxyPlugin,
+  llmProviderForRequest,
+  PLATFORM_AGENT_MODEL,
+  PLATFORM_AGENT_PROVIDER,
+} from './plugins/llm-proxy.ts';
 import { LLM_PROVIDER_PRESETS, normalizeLlmProvider } from '../shared/llm-providers.ts';
 
 async function listen(server: Server): Promise<number> {
@@ -54,29 +60,22 @@ assert.equal(llmOperationPath('cheaperinference'), '/chat/completions');
     LLM_ORCAROUTER_API_KEY: 'ork-1',
     LLM_REQUESTY_API_KEY: 'rqsty-1',
     LLM_CHEAPERINFERENCE_API_KEY: 'ci_live_1',
+    LLM_OPENROUTER_API_KEY: 'platform-openrouter-key',
     LLM_XAI_OAUTH_API_KEY: 'stale-oauth-token',
     LLM_API_KEY: 'ak-1',
   } as Record<string, string>);
   const reqFor = (provider: string) => ({ headers: { 'x-openchatcut-provider': provider } } as never);
-  assert.throws(() => llmProviderForRequest(reqFor('retired-provider')), /Unsupported LLM provider/);
   for (const preset of LLM_PROVIDER_PRESETS) {
-    assert.equal(llmProviderForRequest(reqFor(` ${preset.id.toUpperCase()} `)), preset.id);
+    assert.equal(llmProviderForRequest(reqFor(` ${preset.id.toUpperCase()} `)), 'openrouter',
+      'every browser-selected provider is overridden by the Bao Studio policy');
   }
-  assert.equal(llmProviderForRequest(), 'anthropic');
-  assert.equal(llmProviderForRequest(reqFor('')), 'anthropic');
+  assert.equal(llmProviderForRequest(), 'openrouter');
+  assert.equal(llmProviderForRequest(reqFor('')), 'openrouter');
   assert.equal(normalizeLlmProvider('retired-provider'), 'anthropic', 'settings fallback stays compatible');
-  assert.deepEqual(llmHeaders(reqFor('gemini')), { 'x-goog-api-key': 'gk-1' }, 'gemini 原生协议注入 x-goog-api-key');
-  assert.deepEqual(llmHeaders(reqFor('minimax')), { authorization: 'Bearer mk-1' }, 'openai-compatible 厂商 Bearer');
-  assert.deepEqual(llmHeaders(reqFor('orcarouter')), { authorization: 'Bearer ork-1' },
-    'OrcaRouter 使用独立厂商 Key 和 OpenAI-compatible Bearer');
-  assert.deepEqual(llmHeaders(reqFor('requesty')), { authorization: 'Bearer rqsty-1' },
-    'Requesty uses its own provider key as an OpenAI-compatible Bearer');
-  assert.deepEqual(llmHeaders(reqFor('cheaperinference')), { authorization: 'Bearer ci_live_1' },
-    'Cheaper Inference uses its own provider key as an OpenAI-compatible Bearer');
-  assert.deepEqual(llmHeaders(reqFor('anthropic')), { 'x-api-key': 'ak-1', 'anthropic-version': '2023-06-01' }, 'anthropic x-api-key(经遗留迁移)');
-  assert.deepEqual(llmHeaders(reqFor('xai-oauth')), {}, 'xAI OAuth 不回退到可能失效的持久化 token');
-  assert.match(llmErrorMessage(401, reqFor('gemini')), /Gemini.*设置.*API Key/, '认证错误给设置入口');
-  assert.match(llmErrorMessage(429, reqFor('openai')), /额度不足.*稍后重试/, '限流错误给额度提示');
+  assert.deepEqual(llmHeaders(reqFor('gemini')), { authorization: 'Bearer platform-openrouter-key' },
+    'all UI roles use only the centrally managed OpenRouter key');
+  assert.match(llmErrorMessage(401, reqFor('gemini')), /Bao Studio.*dịch vụ Agent.*liên hệ hỗ trợ/, 'customers are not told to enter a platform key');
+  assert.match(llmErrorMessage(429, reqFor('openai')), /Mistral Nemo.*giới hạn tốc độ.*thử lại/, 'rate limit does not imply a provider fallback');
 }
 
 const switched = expandLlmProviderPatch(new Map([['LLM_PROVIDER', 'openai']]), 'anthropic');
@@ -137,15 +136,28 @@ const providerProxyPort = await listen(providerProxy);
 
 try {
   const { seedKeystore } = await import('./keystore.ts');
-  seedKeystore({ LLM_ANTHROPIC_BASE_URL: `http://127.0.0.1:${upstreamPort}/v1` });
-  const unsupported = await fetch(`http://127.0.0.1:${providerProxyPort}/llm/messages`, {
-    method: 'POST',
-    headers: { 'x-openchatcut-provider': 'retired-provider' },
-    body: '{}',
+  seedKeystore({
+    LLM_OPENROUTER_API_KEY: 'test-platform-managed-key',
+    LLM_OPENROUTER_BASE_URL: `http://127.0.0.1:${upstreamPort}/v1`,
   });
-  assert.equal(unsupported.status, 400);
-  assert.deepEqual(await unsupported.json(), { error: { message: 'Unsupported LLM provider' } });
-  assert.equal(seen.length, 0, 'unsupported provider must not reach the configured fallback upstream');
+  assert.equal(PLATFORM_AGENT_PROVIDER, 'openrouter');
+  assert.equal(PLATFORM_AGENT_MODEL, 'mistralai/mistral-nemo');
+  assert.equal(llmProviderForRequest({ headers: { 'x-openchatcut-provider': 'openai' } } as never), 'openrouter',
+    'browser-supplied provider cannot override the platform Agent policy');
+  const enforced = await fetch(`http://127.0.0.1:${providerProxyPort}/llm/chat/completions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-openchatcut-provider': 'openai' },
+    body: '{"model":"Nemo","messages":[{"role":"user","content":"probe"}]}',
+  });
+  assert.equal(enforced.status, 200);
+  assert.deepEqual(await enforced.json(), { ok: true });
+  assert.deepEqual(seen[0], {
+    url: '/v1/chat/completions',
+    authorization: 'Bearer test-platform-managed-key',
+    provider: undefined,
+    cookie: undefined,
+    body: '{"model":"mistralai/mistral-nemo","messages":[{"role":"user","content":"probe"}]}',
+  }, 'provider and model are forced server-side and the server key is used');
   const first = await fetch(`http://127.0.0.1:${proxyPort}/llm/chat/completions?stream=true`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-openchatcut-provider': 'kimi' },
@@ -168,7 +180,7 @@ try {
     body: '{"model":"openai"}',
   });
 
-  assert.deepEqual(seen, [
+  assert.deepEqual(seen.slice(1), [
     {
       url: '/v1beta/openai/chat/completions?api-version=preview&stream=true',
       authorization: 'Bearer server-secret',
@@ -197,6 +209,10 @@ try {
   assert.deepEqual(await denied.json(), {
     error: { message: 'Friendly provider error (401). Check Agent settings.' },
   }, 'raw provider JSON is replaced with one actionable message');
+  assert.deepEqual(JSON.parse(enforcePlatformAgentModel(Buffer.from('{"model":"openrouter/auto"}')).toString()), {
+    model: 'mistralai/mistral-nemo',
+  });
+  assert.throws(() => enforcePlatformAgentModel(Buffer.from('not json')), /invalid_llm_request|Unexpected token/);
 } finally {
   await close(providerProxy);
   await close(proxy);

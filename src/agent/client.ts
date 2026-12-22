@@ -260,15 +260,5 @@ export async function generateAgentText(options: {
     return result.text;
   }
 
-  // Try primary model first
-  try {
-    return await tryGenerate(model);
-  } catch (error: any) {
-    // If 429 rate limit and not already using auto router, fallback to openrouter/auto
-    if (error?.statusCode === 429 && provider === 'openrouter' && model !== 'openrouter/auto') {
-      console.warn(`[OpenRouter] Model ${model} rate limited (429), falling back to openrouter/auto`);
-      return await tryGenerate('openrouter/auto');
-    }
-    throw error;
-  }
+  return tryGenerate(model);
 }

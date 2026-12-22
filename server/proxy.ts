@@ -37,10 +37,13 @@ export interface ProxyRoute {
   forceJsonContentType?: boolean;
   /** Replace upstream error bodies with one actionable message. */
   errorMessage?: (status: number, req: IncomingMessage) => string;
+  /** Transform JSON/request bytes before forwarding (used only by trusted server policy routes). */
+  transformRequestBody?: (body: Buffer, req: IncomingMessage) => Buffer;
 }
 
 export function proxyMiddleware(route: ProxyRoute): Middleware {
   return (req, res) => {
+    const bodyTransformer = req.method === 'POST' ? route.transformRequestBody : undefined;
     let target: URL;
     try {
       target = new URL(route.target(req));
@@ -58,6 +61,7 @@ export function proxyMiddleware(route: ProxyRoute): Middleware {
         headers[k] = v;
       }
     }
+    if (bodyTransformer) delete headers['content-length'];
     headers.host = target.host;
     for (const [k, v] of Object.entries(route.headers(req))) if (v) headers[k] = v;
 
@@ -120,6 +124,40 @@ export function proxyMiddleware(route: ProxyRoute): Middleware {
       }
     });
     res.on('close', () => upstream.destroy());
-    req.pipe(upstream);
+    if (!bodyTransformer) {
+      req.pipe(upstream);
+      return;
+    }
+    const chunks: Buffer[] = [];
+    let requestBytes = 0;
+    let tooLarge = false;
+    req.on('data', (chunk: Buffer | string) => {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      requestBytes += buffer.length;
+      if (requestBytes > 64 * 1024 * 1024) {
+        tooLarge = true;
+        return;
+      }
+      chunks.push(buffer);
+    });
+    req.on('end', () => {
+      if (res.writableEnded) return;
+      if (tooLarge) {
+        upstream.destroy();
+        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'LLM request is too large' } }));
+        return;
+      }
+      try {
+        const body = bodyTransformer(Buffer.concat(chunks), req);
+        upstream.end(body);
+      } catch {
+        upstream.destroy();
+        if (!res.headersSent) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: { message: 'Invalid LLM request body' } }));
+        }
+      }
+    });
   };
 }
