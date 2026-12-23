@@ -63,10 +63,11 @@ export function normalizeAgentRuntimeSidecar(
   const approvals = supported.approvals.filter((item) => isValidAgentApproval(item, projectId));
   const checkpoints = supported.checkpoints.filter((item) => isValidAgentCheckpoint(item, projectId));
   const artifacts = supported.artifacts.filter((item) => isValidAgentArtifactIndex(item, projectId));
-  if (runs.length !== supported.runs.length || approvals.length !== supported.approvals.length
-      || checkpoints.length !== supported.checkpoints.length || artifacts.length !== supported.artifacts.length) {
-    throw new Error('Agent runtime sidecar contains corrupt rows.');
-  }
+  // Runtime history is recoverable metadata, separate from the editable
+  // project document. Older agents may have written rows that no longer match
+  // the current schema; discard only those invalid history rows so they cannot
+  // block every future Agent run in the project. The next runtime mutation
+  // persists this sanitized sidecar through the normal revision check.
   return {
     version: 1,
     revision: finite(supported.revision),
