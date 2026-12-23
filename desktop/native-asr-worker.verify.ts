@@ -216,6 +216,11 @@ assert.deepEqual(
   ],
   'server words project to ms chunks; punctuation attaches, space-less scripts stay split',
 );
+assert.deepEqual(
+  whisperWordsToChunks([{ word: ' To', start: 3.8, end: 3.71 }]),
+  [{ text: 'To', start: 3800, end: 3800 }],
+  'a word whose VAD-remapped end precedes its start is clamped, not rejected',
+);
 assert.equal(whisperWordsToChunks(undefined).length, 0, 'missing words yield no chunks');
 
 console.log('native-asr-worker.verify: whisper server words projection OK');
