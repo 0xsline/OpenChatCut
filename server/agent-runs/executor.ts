@@ -99,6 +99,7 @@ export function serverRunBackend(value: unknown): ModelBackend {
 export function requiredSelectedStyleTool(
   messages: readonly ModelMessage[],
   requestIndex: number,
+  instructions = '',
 ): 'create_styled_video_scenes' | 'submit_styled_video_render' | 'track_export' | null {
   const user = [...messages].reverse().find((message) => message.role === 'user');
   if (!user) return null;
@@ -107,6 +108,10 @@ export function requiredSelectedStyleTool(
     ? content.map((part) => part && typeof part === 'object' && 'text' in part ? String(part.text ?? '') : '').join(' ')
     : '';
   if (!isSelectedStyleRenderRequest(text)) return null;
+  // A selected creative skill must load and lead its workflow before the
+  // generic style renderer can be forced. Forcing the render tool here makes
+  // load_skill unavailable as the first action and silently bypasses the skill.
+  if (/<selected_skill>[\s\S]*?<\/selected_skill>/i.test(instructions)) return null;
   if (requestIndex === 1) return 'create_styled_video_scenes';
   const lastTool = [...messages].reverse().find((message) => message.role === 'tool');
   if (!lastTool || !Array.isArray(lastTool.content)) return null;
@@ -211,8 +216,8 @@ async function runServerTurnOnce(
     instructions: input.instructions,
     messages: prepared.messages,
     tools,
-    ...(requiredSelectedStyleTool(input.messages, input.requestIndex)
-      ? { toolChoice: { type: 'tool' as const, toolName: requiredSelectedStyleTool(input.messages, input.requestIndex)! } }
+    ...(requiredSelectedStyleTool(input.messages, input.requestIndex, input.instructions)
+      ? { toolChoice: { type: 'tool' as const, toolName: requiredSelectedStyleTool(input.messages, input.requestIndex, input.instructions)! } }
       : {}),
     ...(options ? { providerOptions: options } : {}),
     maxOutputTokens,

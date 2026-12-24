@@ -66,6 +66,11 @@ const selectedStyleMessages: ModelMessage[] = [{
   content: 'Tạo video 20 giây [BAO_VIDEO_STYLE_SELECTION: colored-pencil-atlas]',
 }];
 assert.equal(requiredSelectedStyleTool(selectedStyleMessages, 1), 'create_styled_video_scenes', 'selected style creates structured scenes');
+assert.equal(
+  requiredSelectedStyleTool(selectedStyleMessages, 1, '<selected_skill>Before taking action, call load_skill with name=\"lam-phim-ngan-ai\" and follow the returned workflow.</selected_skill>'),
+  null,
+  'an explicitly selected skill gets the first tool turn to load its workflow before style-render enforcement',
+);
 assert.equal(requiredSelectedStyleTool(selectedStyleMessages, 2), null, 'render is not forced before the scene plan succeeds');
 const successfulStylePlan = {
   role: 'tool',
