@@ -74,6 +74,31 @@
 ---
 ## Sponsors
 
+<!-- Sponsor slot 2 -->
+<p align="center">
+  <a href="https://hiapi.ai/invite/openchatcut?utm_source=github&utm_medium=sponsor&utm_campaign=openchatcut&utm_content=readme_en">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/readme-pic/hiapi-logo-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="assets/readme-pic/hiapi-logo-light.svg" />
+      <img src="assets/readme-pic/hiapi-logo-light.svg" width="240" alt="HiAPI" />
+    </picture>
+  </a>
+</p>
+
+**HiAPI — One API key and hosted MCP for 150+ video, image, audio and language models**
+
+Generate assets for OpenChatCut, Agent Skills and Remotion with one API key or **15 hosted MCP tools** (`https://mcp.hiapi.sh/mcp`). Pay as you go with no subscription. HiAPI automatically refunds credits for failed tasks and provides permanent CDN links for generated assets.
+
+- **Video** — At 480p, Seedance 2.0-mini costs &#36;0.0177/s without a reference video. Kling 4.5 Preview costs &#36;0.0631/s and HappyWan costs &#36;0.031/s at the same resolution. Seedance 2.6, Veo 3.1 and MiniMax H3 are also available.
+- **Images** — At 1K, Seedream 5.5 starts at &#36;0.0156/image and Nano Banana 3 at &#36;0.0286/image. HiAPI also supports GPT Image 2.6.
+- **Scripts, voice and music** — Write scripts with Claude, GPT, Gemini or DeepSeek, then generate voiceovers with ElevenLabs and music with MiniMax Music.
+
+🎁 Get **200 free credits** at signup. Use the OpenChatCut link for **5% extra** on your first top-up, in addition to the standard bonus of up to 12%.
+
+[Explore HiAPI models, pricing & MCP →](https://hiapi.ai/invite/openchatcut?utm_source=github&utm_medium=sponsor&utm_campaign=openchatcut&utm_content=readme_en)
+
+<br />
+
 If OpenChatCut helps you, you can support its continued development on Ko-fi or Afdian.
 
 <p align="center">

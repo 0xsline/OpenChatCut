@@ -74,6 +74,31 @@
 ---
 ## 赞助商
 
+<!-- Sponsor slot 2 -->
+<p align="center">
+  <a href="https://hiapi.ai/invite/openchatcut?utm_source=github&utm_medium=sponsor&utm_campaign=openchatcut&utm_content=readme_zh">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/readme-pic/hiapi-logo-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="assets/readme-pic/hiapi-logo-light.svg" />
+      <img src="assets/readme-pic/hiapi-logo-light.svg" width="240" alt="HiAPI" />
+    </picture>
+  </a>
+</p>
+
+**HiAPI — 用一个 API Key 和托管 MCP 调用 150+ 视频、图像、音频与语言模型**
+
+通过一个 API Key 或 **15 个托管 MCP 工具**（`https://mcp.hiapi.sh/mcp`），为 OpenChatCut 多轨时间线、Agent Skills 和 Remotion 项目生成素材。HiAPI 按量计费，无需订阅。任务失败时自动退还预扣积分，生成的素材自带永久 CDN 直链。
+
+- **视频生成** — 以 480p 为例，Seedance 2.0-mini 不使用参考视频时为 &#36;0.0177/秒，Kling 4.5 Preview 为 &#36;0.0631/秒，HappyWan 为 &#36;0.031/秒。另支持 Seedance 2.6、Veo 3.1 和 MiniMax H3。
+- **图像生成** — 以 1K 为例，Seedream 5.5 低至 &#36;0.0156/张，Nano Banana 3 低至 &#36;0.0286/张。另支持 GPT Image 2.6。
+- **脚本与音频** — 用 Claude、GPT、Gemini 或 DeepSeek 写脚本，用 ElevenLabs 配音，用 MiniMax Music 配乐。
+
+🎁 新用户注册即送 **200 积分**。通过 OpenChatCut 专属链接注册，首充除常规加赠（最高 12%）外，**额外再送 5%**。
+
+[立即体验 HiAPI 模型与 MCP →](https://hiapi.ai/invite/openchatcut?utm_source=github&utm_medium=sponsor&utm_campaign=openchatcut&utm_content=readme_zh)
+
+<br />
+
 如果 OpenChatCut 对你有帮助，欢迎通过 Ko-fi 或爱发电支持项目持续开发。
 
 <p align="center">
