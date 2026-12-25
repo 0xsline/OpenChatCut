@@ -348,3 +348,17 @@ assert.throws(
   /requires a prompt/,
 );
 console.log('generation-tool-input.verify: ok');
+
+const dojoImage = buildSubmitImageArgs({
+  model: 'pixeldojo-image', prompt: 'red sail', name: 'edit', referenceAssetIds: ['still'],
+});
+assert.equal(dojoImage.model, 'pixeldojo-image');
+assert.deepEqual(dojoImage.referenceAssetIds, ['still']);
+const dojoVideo = buildSubmitVideoArgs({
+  model: 'pixeldojo-video', prompt: 'drift', firstFrame: 'edit', durationSeconds: 2, resolution: '720p', ratio: '16:9',
+});
+assert.equal(dojoVideo.model, 'pixeldojo-video');
+assert.equal(dojoVideo.firstFrame, 'edit');
+assert.equal(dojoVideo.durationSeconds, 2);
+assert.equal(dojoVideo.ratio, '16:9');
+assert.equal(dojoVideo.resolution, '720p');

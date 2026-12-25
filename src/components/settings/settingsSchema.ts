@@ -16,18 +16,9 @@ import type { CopilotAgentStatus } from '../../../shared/copilot-agent';
 import type { ClaudeCodeAgentStatus } from '../../../shared/claude-code-agent';
 import type { VendorId } from './vendorIcons';
 import {
-  directory,
-  modelPicker,
-  modelText,
-  routeSelect,
-  secret,
-  text,
-  type KeyStatusResponse,
-  type SelectOption,
-  type SettingsCategory,
-  type SettingsField,
-  type SettingsGroup,
-  type SettingsVendorPage,
+  directory, modelPicker, modelText, routeSelect, secret, text,
+  type KeyStatusResponse, type SelectOption, type SettingsCategory,
+  type SettingsField, type SettingsGroup, type SettingsVendorPage,
 } from './settingsFields';
 import {
   LOCAL_ASR_SETTINGS_ROUTE,
@@ -135,6 +126,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
           { value: 'wavespeed', label: 'WaveSpeed' },
           { value: 'byteplus', label: 'BytePlus · Seedream' },
           { value: 'grok-imagine', label: 'xAI Grok Imagine' },
+          { value: 'pixeldojo-image', label: 'PixelDojo' },
           { value: 'agnes-image', label: 'Agnes Image' },
         ]),
         vendors: [
@@ -162,6 +154,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
               modelText('XAI_IMAGE_MODEL', '生图模型', 'grok-imagine-image-2.0',
                 '测试连接后可直接选择接口返回的模型，也可以手动填写模型 ID。', true),
             ] },
+          { key: 'image/pixeldojo', vendor: 'pixeldojo', title: 'PixelDojo',
+            note: '生成会消耗 PixelDojo 点数。参考图会上传至 PixelDojo。',
+            fields: [secret('PIXELDOJO_API_KEY', 'API Key')] },
           { key: 'image/agnes', vendor: 'agnes', title: 'Agnes AI',
             note: 'Agnes Image 2.5 Flash，文生图与图生图。尺寸档位 1K/2K/3K/4K，支持多种宽高比。',
             fields: [
@@ -181,6 +176,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
           { value: 'grok-imagine-video', label: 'xAI Grok Imagine' },
           { value: 'gemini-omni', label: 'Google · Gemini Omni' },
           { value: 'ofox', label: 'OFox · 多模型' },
+          { value: 'pixeldojo-video', label: 'PixelDojo' },
           { value: 'agnes-video', label: 'Agnes Video' },
         ]),
         vendors: [
@@ -219,6 +215,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
               modelText('OFOX_VIDEO_MODEL', '视频模型', 'bytedance/seedance-2.0-fast',
                 '测试连接后可直接选择接口返回的模型，也可以手动填写模型 ID。', true),
             ] },
+          { key: 'video/pixeldojo', vendor: 'pixeldojo', title: 'PixelDojo',
+            note: '生成会消耗 PixelDojo 点数。参考图会上传至 PixelDojo。',
+            fields: [secret('PIXELDOJO_API_KEY', 'API Key')] },
           { key: 'video/agnes', vendor: 'agnes', title: 'Agnes AI',
             note: 'Agnes Video 2.5 Flash，文生视频、首尾帧控制与图片/音频参考。固定 720P，时长 4–12 秒。',
             fields: [

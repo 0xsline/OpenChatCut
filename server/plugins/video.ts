@@ -1,3 +1,4 @@
+import { pixelDojoVideo } from './pixeldojo-provider.ts';
 import { generateFalVideo } from './fal-client.ts';
 import { getKey } from '../keystore.ts';
 import { proxyDispatcher } from '../outbound-proxy.ts';
@@ -379,6 +380,8 @@ async function runVideoOperation(
   if (!checkpoint.complete) {
     if (providerTaskId?.startsWith('fal:') || (!providerTaskId && input.model === 'fal')) {
       urls = requireGenerationResultUrls([await generateFalVideo(input, registerProviderTask, providerTaskId)], expectedResultCount);
+    } else if (input.model === 'pixeldojo-video') {
+      urls = [await pixelDojoVideo(input, operationId, registerProviderTask, providerTaskId)];
     } else if (input.model === 'seedance2' || input.model === 'byteplus') {
       const generated = await generateSeedance(input, seedanceConfig(input.model, options), registerProviderTask, providerTaskId);
       if (input.returnLastFrame && !generated.lastFrameUrl) {
@@ -406,7 +409,7 @@ async function runVideoOperation(
   urls = requireGenerationResultUrls(urls, expectedResultCount);
   const resultFetch = input.model === 'gemini-omni'
     ? geminiOmniResultFetch(options)
-    : input.model === 'grok-imagine-video' || input.model === 'ofox' || input.model === 'agnes-video'
+    : input.model === 'grok-imagine-video' || input.model === 'ofox' || input.model === 'pixeldojo-video' || input.model === 'agnes-video'
       ? fetchWithProxy
       : undefined;
   const download = () => saveVideoResults(
@@ -421,7 +424,7 @@ async function runVideoOperation(
   return download();
 }
 export function videoGenerationPlugin(options: VideoOptions): Plugin {
-  for (const provider of ['seedance2', 'kling', 'hailuo', 'byteplus', 'grok-imagine-video', 'ofox', 'agnes-video', 'fal', 'gemini-omni'] as const) {
+  for (const provider of ['seedance2', 'kling', 'hailuo', 'byteplus', 'grok-imagine-video', 'ofox', 'pixeldojo-video', 'agnes-video', 'fal', 'gemini-omni'] as const) {
     registerGenerationJobResumer('submit_video', provider, async (
       snapshot: GenerationJobSnapshot,
       _update,

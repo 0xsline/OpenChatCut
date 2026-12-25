@@ -18,6 +18,7 @@ Generate AI images via `submit_image` (configured provider keys only). Prefer on
 | `nano-banana` | [references/nano-banana.md](references/nano-banana.md) | Strongest reference-image fidelity | 14 |
 | `image-01` | [references/image-01.md](references/image-01.md) | MiniMax stills / live style; one subject reference via R2 | 1 |
 | `grok-imagine` | [references/grok-imagine.md](references/grok-imagine.md) | xAI Grok Imagine; text-to-image, ≤4 outputs, 1K/2K | 0 |
+| `pixeldojo-image` | [references/pixeldojo-image.md](references/pixeldojo-image.md) | One still from text or up to five reference images | 5 |
 | `agnes-image` | [references/agnes-image.md](references/agnes-image.md) | Agnes Image; text or up to 8 refs, 1K–4K, ≤4 outputs | 8 |
 
 - If Fal.ai is selected or requested, use `model: "fal"` and the requested `falModel` or saved Fal default from capabilities. Ask if none is selected. Native-provider defaults and controls below do not apply to Fal.

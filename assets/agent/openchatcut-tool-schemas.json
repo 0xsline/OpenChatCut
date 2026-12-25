@@ -1298,10 +1298,11 @@
               "wavespeed",
               "byteplus",
               "grok-imagine",
+              "pixeldojo-image",
               "agnes-image",
               "fal"
             ],
-            "description": "Use the model named in capabilities. gpt-image-2 only when that vendor is the configured default; nano-banana is best for reference-heavy work; image-01 is MiniMax (at most 9 outputs; one subject reference when R2 is configured); wavespeed is WaveSpeed AI (fast generic image models, no references); byteplus is BytePlus ModelArk Seedream (no references yet); grok-imagine is xAI Grok Imagine (text-to-image only, no references, at most 4 outputs, 1K/2K); agnes-image is Agnes Image (text or up to 8 reference images, 1K/2K/3K/4K, at most 4 outputs, no custom width/height or GPT options)."
+            "description": "Use the model named in capabilities. pixeldojo-image generates a single still or edits up to five image references. gpt-image-2 only when that vendor is the configured default; nano-banana is best for reference-heavy work; image-01 is MiniMax (at most 9 outputs; one subject reference when R2 is configured); wavespeed is WaveSpeed AI (fast generic image models, no references); byteplus is BytePlus ModelArk Seedream (no references yet); grok-imagine is xAI Grok Imagine (text-to-image only, no references, at most 4 outputs, 1K/2K); pixeldojo-image supports one image with up to 5 references. agnes-image is Agnes Image (text or up to 8 reference images, 1K/2K/3K/4K, at most 4 outputs, no custom width/height or GPT options)."
           },
           "falModel": {
             "type": "string",
@@ -1390,7 +1391,7 @@
               "type": "string"
             },
             "maxItems": 16,
-            "description": "Project image asset IDs. Limits: GPT 16, Gemini 14, MiniMax 1 subject reference (MiniMax needs configured R2), Agnes 8."
+            "description": "Project image asset IDs. Limits: GPT 16, Gemini 14, MiniMax 1 subject reference (MiniMax needs configured R2), Agnes 8, PixelDojo 5."
           },
           "maskAssetId": {
             "type": "string",
@@ -2064,11 +2065,12 @@
               "byteplus",
               "grok-imagine-video",
               "ofox",
+              "pixeldojo-video",
               "agnes-video",
               "fal",
               "gemini-omni"
             ],
-            "description": "Use the model named in capabilities. hailuo is MiniMax: 6 or 10s; firstFrame optional; lastFrame allowed with firstFrame; no multi-ref or multi-shot. 1080p is 6s only. byteplus is BytePlus ModelArk Seedance — same request shape/limits as seedance2. grok-imagine-video is xAI Grok Imagine: text-to-video only, 1–15s, audio track included, no references/frames. ofox is the OFox multi-model gateway (Seedance/Wan and more behind one key): 2–30s with per-model limits enforced by the API; supports firstFrame (and optional lastFrame), or up to 9 refImages (frames and refImages are mutually exclusive); no refVideos/refAudios yet. agnes-video is Agnes Video 2.5 Flash: 4–12s (default 5), 720p only; text, first and/or last frame, or up to 5 refImages plus 3 refAudios. Frames and references are mutually exclusive. No refVideos. gemini-omni is Google Gemini Omni Flash (GEMINI_API_KEY): text, firstFrame, firstFrame+lastFrame, or up to 6 refImages (frames and refImages are mutually exclusive); 16:9 or 9:16; 360p/720p/1080p/4k; 3–15s, 3–10s with firstFrame+lastFrame. Generative edit requires model=fal with mode=edit."
+            "description": "Use the model named in capabilities. pixeldojo-video takes a prompt and optional firstFrame, 1–20 seconds at 720p or 1080p. hailuo is MiniMax: 6 or 10s; firstFrame optional; lastFrame allowed with firstFrame; no multi-ref or multi-shot. 1080p is 6s only. byteplus is BytePlus ModelArk Seedance — same request shape/limits as seedance2. grok-imagine-video is xAI Grok Imagine: text-to-video only, 1–15s, audio track included, no references/frames. ofox is the OFox multi-model gateway (Seedance/Wan and more behind one key): 2–30s with per-model limits enforced by the API; supports firstFrame (and optional lastFrame), or up to 9 refImages (frames and refImages are mutually exclusive); no refVideos/refAudios yet. pixeldojo-video supports text or firstFrame, 1–20 seconds, 720p or 1080p. agnes-video is Agnes Video 2.5 Flash: 4–12s (default 5), 720p only; text, first and/or last frame, or up to 5 refImages plus 3 refAudios. Frames and references are mutually exclusive. No refVideos. gemini-omni is Google Gemini Omni Flash (GEMINI_API_KEY): text, firstFrame, firstFrame+lastFrame, or up to 6 refImages (frames and refImages are mutually exclusive); 16:9 or 9:16; 360p/720p/1080p/4k; 3–15s, 3–10s with firstFrame+lastFrame. Generative edit requires model=fal with mode=edit."
           },
           "falModel": {
             "type": "string",

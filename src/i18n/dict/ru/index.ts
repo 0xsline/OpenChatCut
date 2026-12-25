@@ -1863,6 +1863,8 @@ export const RU: Record<string, string> = {
   'Google AI Studio / Gemini API 的 Omni 视频模型 ID。': 'ID видеомодели Omni из Google AI Studio / Gemini API.',
   'OFox · 多模型': 'OFox · Мультимодельный',
   'OFox · 多模型网关': 'OFox · Мультимодельный шлюз',
+  '连接成功 · 鉴权通过': 'Соединение установлено, авторизация выполнена',
+  '生成会消耗 PixelDojo 点数。参考图会上传至 PixelDojo。': 'При генерации расходуются кредиты PixelDojo. Референсные изображения загружаются в PixelDojo.',
   'Agnes Image 2.5 Flash，文生图与图生图。尺寸档位 1K/2K/3K/4K，支持多种宽高比。': 'Agnes Image 2.5 Flash: изображения из текста и из изображений. Размеры 1K/2K/3K/4K, разные соотношения сторон.',
   'Agnes Video 2.5 Flash，文生视频、首尾帧控制与图片/音频参考。固定 720P，时长 4–12 秒。': 'Agnes Video 2.5 Flash: видео из текста, управление первым и последним кадром, референсы изображений и аудио. Фиксированно 720p, 4–12 секунд.',
   '默认 https://apihub.agnes-ai.com/v1': 'По умолчанию https://apihub.agnes-ai.com/v1',
