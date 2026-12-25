@@ -1,6 +1,7 @@
 import type { AgentContext } from '../context';
 import { resolveTrackId, trackAlias, type TimelineItem, type TimelineState } from '../../editor/types';
 import { itemEditOpts, itemWindow, keptSegments, type EditOpts } from '../../transcript/edit';
+import { NO_SPACE_SCRIPT, normalizeTranscriptText } from '../../transcript/normalize';
 import { hasOperationalTranscript, msToFrame, type TranscriptWord } from '../../transcript/types';
 
 // find_transcript — Parameter surface: query (required) + asset / track / fuzzy /
@@ -18,27 +19,13 @@ const MAX_LIMIT = 100;
 const FUZZY_MAX_SKIP = 3;
 
 export function normalize(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9一-鿿]+/g, ' ').trim();
+  return normalizeTranscriptText(s, ' ').trim();
 }
 
 /** Locate a phrase in a word list; returns the first covering [start, start+count) run. */
 export function findPhrase(words: TranscriptWord[], query: string): { start: number; count: number } | null {
-  const q = normalize(query);
-  if (!q) return null;
-  let joined = '';
-  const charWord: number[] = [];
-  words.forEach((w, i) => {
-    const t = normalize(w.text);
-    if (!t) return;
-    if (joined) { joined += ' '; charWord.push(-1); }
-    for (const ch of t) { joined += ch; charWord.push(i); }
-  });
-  const pos = joined.indexOf(q);
-  if (pos < 0) return null;
-  const s = charWord[pos];
-  const e = charWord[pos + q.length - 1];
-  if (s === undefined || e === undefined || s < 0 || e < 0) return null;
-  return { start: s, count: e - s + 1 };
+  const [match] = contiguousMatches(searchView(words), query, 1);
+  return match ? { start: match.from, count: match.to - match.from + 1 } : null;
 }
 
 // ── word → timeline frame mapping (the same set of keptSegments mathematics as the TimelineComposition playback layer)──
@@ -83,20 +70,28 @@ function searchView(words: TranscriptWord[], deleted?: Set<number>): SearchWord[
 function contiguousMatches(view: SearchWord[], query: string, limit: number): MatchPos[] {
   const q = normalize(query);
   if (!q) return [];
+  const matches = joinedMatches(view.map((w) => w.norm), q, ' ', limit);
+  if (matches.length || !NO_SPACE_SCRIPT.test(q)) return matches;
+  // 東京に行く is one phrase but several ASR tokens, so spaces cannot decide the match here.
+  const compact = (text: string): string => text.replaceAll(' ', '');
+  return joinedMatches(view.map((w) => compact(w.norm)), compact(q), '', limit);
+}
+
+/** Find `query` in the joined words and map every hit back to the words it covers. */
+function joinedMatches(parts: string[], query: string, separator: string, limit: number): MatchPos[] {
   let joined = '';
-  const charPos: number[] = [];
-  view.forEach((w, pos) => {
-    if (!w.norm) return;
-    if (joined) { joined += ' '; charPos.push(-1); }
-    for (const ch of w.norm) { joined += ch; charPos.push(pos); }
+  const charPos: number[] = []; // word position of each UTF-16 unit, like the indexes of indexOf
+  parts.forEach((part, pos) => {
+    if (!part) return;
+    if (joined && separator) { joined += separator; charPos.push(-1); }
+    joined += part;
+    for (let i = 0; i < part.length; i++) charPos.push(pos);
   });
   const out: MatchPos[] = [];
-  let idx = joined.indexOf(q);
+  let idx = joined.indexOf(query);
   while (idx >= 0 && out.length < limit) {
-    const s = charPos[idx];
-    const e = charPos[idx + q.length - 1];
-    if (s !== undefined && e !== undefined && s >= 0 && e >= 0) out.push({ from: s, to: e });
-    idx = joined.indexOf(q, idx + q.length);
+    out.push({ from: charPos[idx]!, to: charPos[idx + query.length - 1]! });
+    idx = joined.indexOf(query, idx + query.length);
   }
   return out;
 }
@@ -105,6 +100,11 @@ function contiguousMatches(view: SearchWord[], query: string, limit: number): Ma
 function fuzzyMatches(view: SearchWord[], query: string, limit: number): MatchPos[] {
   const tokens = normalize(query).split(' ').filter(Boolean);
   if (!tokens.length) return [];
+  // Without spaces the whole phrase is one token, and every piece of it would match on its own.
+  if (tokens.length === 1 && NO_SPACE_SCRIPT.test(tokens[0]!)) {
+    const phrases = contiguousMatches(view, query, limit);
+    if (phrases.length) return phrases;
+  }
   const matchTok = (w: SearchWord, tok: string): boolean =>
     !!w.norm && (w.norm === tok || (tok.length > 1 && (w.norm.includes(tok) || tok.includes(w.norm))));
   const out: MatchPos[] = [];

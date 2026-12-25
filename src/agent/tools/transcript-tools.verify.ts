@@ -276,6 +276,58 @@ const varState: TimelineState = {
   assert.ok(noAsset.error, 'unknown asset errors');
 }
 
+// Phrases match in every script, and a phrase never shrinks to its ASCII or Chinese part.
+{
+  const session = (texts: string[]) => {
+    const transcript = texts.map((text, i) => ({ text, start: i * 200, end: (i + 1) * 200, speaker: 'A' }));
+    const d = makeDraft(docFromTimeline({
+      fps: 30, width: 1920, height: 1080, selectedId: null,
+      items: [{ id: 'clip', track: 'A1', startFrame: 0, durationInFrames: texts.length * 6, name: 'vo', kind: 'audio', src: '/vo.mp3', transcript }],
+    }));
+    const c: AgentContext = { commands: d.commands, getState: d.getState, getDoc: d.getDoc, getCreativeMode: () => null, templates: [], audio: [] };
+    const run = (name: string, args: Record<string, unknown>) => execTranscriptTool(name, { track: 'A1', ...args }, c) as Promise<Record<string, unknown>>;
+    return { run, cut: () => d.getState().items[0]!.deletedWordIdx ?? [] };
+  };
+
+  // [transcript words, query, indices of the words that must be cut]
+  const cases: Array<[string[], string, number[]]> = [
+    [['في', '2', 'أيار', 'انتهت', 'الحرب', 'العالمية', '2،'], 'الحرب العالمية 2', [4, 5, 6]],
+    [['قال', 'شكراً', 'لكم'], 'شكرا', [1]],
+    [['через', '5', 'минут', 'и', '17', 'секунд.'], '17 секунд', [4, 5]],
+    [['यह', 'हिंदी', 'में', 'है'], 'हिंदी में', [1, 2]],
+    [['το', 'Πανεπιστήμιο', 'της', 'Αθήνας'], 'πανεπιστήμιο της', [1, 2]],
+    [['the', 'caf', 'near', 'the', 'café'], 'café', [4]],
+    [['私は', '東京タワー', 'です'], 'タワー', [1]],
+    [['ฉัน', 'ชอบ', 'กรุงเทพ'], 'กรุงเทพ', [2]],
+    [['𠮷野家', 'の', '牛丼'], '牛丼', [2]], // the first letter takes two UTF-16 units
+    [['I', '❤️', 'step', '1️⃣', 'now'], 'step 1 now', [2, 3, 4]],
+    [['今天', '你好', '世界'], '你好 世界', [1, 2]],
+    [['今天', '你好', '世界'], '你好世界', [1, 2]],
+    [['明日', '東京', 'に', '行', 'く'], '東京に行く', [1, 2, 3, 4]],
+    [['工人', '民主', '和', '人民'], '人民', [3]], // a hit inside words wins over one across them
+  ];
+  for (const [texts, query, expected] of cases) {
+    const found = session(texts);
+    const hit = await found.run('find_transcript', { query });
+    assert.deepStrictEqual([hit.wordStart, hit.wordCount], [expected[0], expected.length], `find_transcript: ${query}`);
+    const deleted = session(texts);
+    await deleted.run('delete_text', { query });
+    assert.deepStrictEqual(deleted.cut(), expected, `delete_text: ${query}`);
+  }
+
+  const fuzzy = await session(['明日', '東京', 'に', '行', 'く']).run('find_transcript', { query: '東京に行く', fuzzy: true });
+  assert.deepStrictEqual([fuzzy.matchCount, fuzzy.wordStart, fuzzy.wordCount], [1, 1, 4], 'fuzzy: the phrase, not each of its tokens');
+
+  const missing = session(['الحرب', 'العالمية', '1', 'و', '2']);
+  assert.strictEqual((await missing.run('delete_text', { query: 'الأولى 2' })).deleted, false, 'only the digit is in the transcript');
+  assert.deepStrictEqual(missing.cut(), []);
+
+  // clean_script: "ahí" (there) is a word; without its accent it would read as the filler "ah".
+  const fillers = session(['Um,', 'está', 'ahí', '嗯', 'uh']);
+  await fillers.run('clean_script', {});
+  assert.deepStrictEqual(fillers.cut(), [0, 3, 4], 'clean_script removes fillers only');
+}
+
 // retry_transcription 无 media src → 明确 error(不跑网络)
 {
   const noSrc: TimelineState = {
