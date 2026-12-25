@@ -175,6 +175,7 @@ class MetadataContainer extends EventTarget {
 
 class SyncPlayer {
   readonly seeks: number[] = [];
+  playing = false;
   private readonly frameListeners = new Set<FrameListener>();
   private readonly container: EventTarget | null;
 
@@ -184,6 +185,7 @@ class SyncPlayer {
 
   getContainerNode(): EventTarget | null { return this.container; }
   seekTo(frame: number): void { this.seeks.push(frame); }
+  isPlaying(): boolean { return this.playing; }
   addEventListener(_type: 'frameupdate', listener: FrameListener): void { this.frameListeners.add(listener); }
   removeEventListener(_type: 'frameupdate', listener: FrameListener): void { this.frameListeners.delete(listener); }
   emitFrame(frame: number): void {
@@ -221,6 +223,14 @@ const detachSecondSync = attachPlayheadMediaSync(
 );
 secondContainer.dispatchFromDescendant();
 assert.deepEqual(secondPlayer.seeks, [240], 'replacement players must synchronize independently');
+// PlayerRef.seekTo() pauses and resumes a playing Player, so media that loads
+// mid-playback (a premounted clip) must not trigger a re-seek.
+secondPlayer.playing = true;
+secondContainer.dispatchFromDescendant();
+assert.deepEqual(secondPlayer.seeks, [240], 'metadata loading during playback must not re-seek');
+secondPlayer.playing = false;
+secondContainer.dispatchFromDescendant();
+assert.deepEqual(secondPlayer.seeks, [240, 240], 'metadata loading after a pause must re-seek again');
 detachSecondSync();
 assert.doesNotThrow(() => attachPlayheadMediaSync(
   new SyncPlayer(null),
