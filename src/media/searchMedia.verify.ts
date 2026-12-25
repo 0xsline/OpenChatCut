@@ -51,6 +51,28 @@ assert.deepEqual(
 );
 assert.equal(spoken[0]?.sourceRevision, sourceRevisionOf(assets[0]!));
 
+// [transcript words, query, first and last word of the hit]; every word lasts 100 ms.
+const spokenCases: Array<[string[], string, number, number]> = [
+  [['وصل', 'هاتف', 'iPhone', '17،', 'اليوم'], 'iPhone 17', 2, 3],
+  [['انتهت', 'الحرب', 'العالمية', 'الثانية'], 'الحرب العالمية', 1, 2],
+  [['قال', 'شكراً', 'لكم'], 'شكرا لكم', 1, 2],
+  [['через', '17', 'секунд.'], '17 секунд', 1, 2],
+  [['यह', 'हिंदी', 'में', 'है'], 'हिंदी', 1, 1],
+  [['ฉัน', 'อยู่', 'กรุง', 'เทพ', 'ครับ'], 'กรุงเทพ', 2, 3],
+  [['これ', 'は', 'ひら', 'がな', 'です'], 'ひらがな', 2, 3],
+  [['-', 'Hello', 'world', 'again'], 'hello world', 1, 2],
+];
+for (const [texts, query, first, last] of spokenCases) {
+  const found = spokenMediaSearchHits(query, [{
+    ...assets[0]!, transcript: texts.map((text, i) => ({ text, start: i * 100, end: (i + 1) * 100 })),
+  }]);
+  assert.deepEqual(
+    found.map((hit) => [hit.sourceStartMs, hit.sourceEndMs]),
+    [[first * 100, (last + 1) * 100]],
+    `spoken search: ${query}`,
+  );
+}
+
 const visualUnsorted: VisualMediaSearchHit[] = [
   { ...visual[0]!, score: 0.4, sourceStartMs: 8_000, sourceEndMs: 9_000, sampleTimeMs: 8_500 },
   { ...visual[0]!, score: 0.9, sourceStartMs: 2_000, sourceEndMs: 3_000, sampleTimeMs: 2_500 },
