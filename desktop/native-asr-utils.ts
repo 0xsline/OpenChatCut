@@ -114,9 +114,11 @@ interface MutableChunk {
  * use spaces) starts a new chunk; continuations and trailing punctuation
  * extend the word before them.
  */
-function appendWhisperToken(chunks: MutableChunk[], rawText: string, start: number, end: number): void {
+function appendWhisperToken(chunks: MutableChunk[], rawText: string, start: number, rawEnd: number): void {
   const text = rawText.trim();
   if (!text) return;
+  // whisper.cpp VAD remapping can end a short word before it starts; the response validator would then drop the whole transcript.
+  const end = Math.max(start, rawEnd);
   const previous = chunks[chunks.length - 1];
   // `text[0]` tears surrogate pairs, and the CJK extension ranges are astral:
   // test the first code point.
