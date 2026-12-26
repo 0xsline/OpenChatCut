@@ -77,10 +77,15 @@ const HostReact = new Proxy(React, {
 // The only globals a template legitimately needs (verified across all 211), plus
 // framework-owned built-in components. `Scene3D` takes serializable props only:
 // templates never receive Three.js, module imports, DOM globals or a render loop.
-const WHITELIST: Record<string, unknown> = {
-  React: HostReact, useCurrentFrame, useVideoConfig, interpolate, interpolateColors,
-  spring, Easing, random, Img, Video, Audio, Sequence, AbsoluteFill, staticFile, Scene3D,
-};
+// Resolve live imports when compiling, after the module graph has initialized.
+// Production chunks can form a cycle through Remotion/Scene3D: eagerly copying
+// imported hooks here permanently captured undefined in some loading orders.
+function templateGlobals(): Record<string, unknown> {
+  return {
+    React: HostReact, useCurrentFrame, useVideoConfig, interpolate, interpolateColors,
+    spring, Easing, random, Img, Video, Audio, Sequence, AbsoluteFill, staticFile, Scene3D,
+  };
+}
 
 // Everything reachable that a template must NOT touch → shadowed to undefined.
 // NB: 'eval' and 'arguments' are reserved in strict mode and CANNOT be
@@ -144,8 +149,9 @@ function templateName(code: string): string {
 }
 
 function evaluateTemplate(transpiled: string, name: string): MgComponent {
-  const names = [...Object.keys(WHITELIST), ...SHADOW];
-  const values = [...Object.values(WHITELIST), ...SHADOW.map(() => undefined)];
+  const globals = templateGlobals();
+  const names = [...Object.keys(globals), ...SHADOW];
+  const values = [...Object.values(globals), ...SHADOW.map(() => undefined)];
   const factory = new Function(...names, `"use strict";\n${transpiled}\n;return ${name};`);
   return factory(...values) as MgComponent;
 }

@@ -2,6 +2,8 @@
 // Source: src/editor/types.ts UI label of top-level constant (the constant body remains in Chinese, and the usage package is t(label)).
 // The dynamic label v1 of undo historical/project data stored in reduce/store does not enter i18n (see the scanning rules).
 export default {
+  '预览渲染失败': 'Preview rendering failed',
+  '预览字体加载失败，正在使用系统回退字体。导出前请检查字体。': 'Preview fonts could not load. Using system fallback fonts. Check the fonts before exporting.',
   // ZOOM_SHAPE_LABELS
   '冲击': 'Punch',
   '推进拉回': 'Push & Pull Back',
