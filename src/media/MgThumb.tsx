@@ -7,6 +7,7 @@ import { Player, type PlayerRef } from '@remotion/player';
 import { prepareTemplate, type MgComponent } from '../template-host';
 import type { MediaAsset } from '../editor/types';
 import { Icon } from '../components/icons';
+import { PreviewRenderError } from '../components/preview/PreviewRenderError';
 import { motionGraphicPreviewFrame } from './mgPreview';
 
 interface MgThumbProps {
@@ -51,6 +52,7 @@ export function MgThumb({ asset, fps, active, posterSrc }: MgThumbProps) {
     <Player
       ref={playerRef}
       component={Template}
+      errorFallback={PreviewRenderError}
       inputProps={{ item: { props: asset.props ?? {}, width, height } }}
       durationInFrames={duration}
       compositionWidth={width}

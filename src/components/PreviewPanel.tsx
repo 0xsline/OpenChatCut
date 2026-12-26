@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { Player, Thumbnail, type CallbackListener, type PlayerRef } from '@remotion/player';
 import { theme, themeAlpha } from '../theme';
+import { PreviewRenderError } from './preview/PreviewRenderError';
 import { TimelineComposition } from '../editor/TimelineComposition';
 import type { SelectedPreviewStatus, SelectedPreviewStatusListener } from '../gl/previewAdapter';
 import {
@@ -363,6 +364,7 @@ export const PreviewPanel = memo(function PreviewPanel({
             <Player
               ref={playerRef}
               component={TimelineComposition}
+              errorFallback={PreviewRenderError}
               inputProps={playerInputProps}
               durationInFrames={duration}
               fps={state.fps}
@@ -387,6 +389,7 @@ export const PreviewPanel = memo(function PreviewPanel({
               <div className="cc-preview-hover-frame" aria-label={t('时间线悬停预览')}>
                 <Thumbnail
                   component={TimelineComposition}
+                  errorFallback={PreviewRenderError}
                   inputProps={thumbnailInputProps}
                   frameToDisplay={hoverPreviewFrame}
                   durationInFrames={duration}
