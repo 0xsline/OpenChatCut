@@ -4,7 +4,7 @@ import type { HarnessToolExecutionContext } from '../harness-context';
 import { webSearchSessionId } from './web-search-session';
 import type { MediaAsset } from '../../editor/types';
 
-// Web tools: keyless Keenable or Parallel search/page reads when the user opts in;
+// Web tools: opt-in Context.dev search or keyless Keenable/Parallel search and page reads;
 // otherwise saved Firecrawl keys retain Firecrawl behavior. Advanced scraping
 // stays Firecrawl-only.
 // Routes for the editor agent:
@@ -55,7 +55,8 @@ function configError(data: Record<string, unknown>): unknown | null {
     return {
       error: data.error ?? 'Firecrawl not configured',
       configured: false,
-      hint: 'Set FIRECRAWL_API_KEY in .env.local and restart Vite.',
+      hint: data.provider === 'contextdev' ? 'Set CONTEXT_DEV_API_KEY in Settings.'
+        : 'Set FIRECRAWL_API_KEY in .env.local and restart Vite.',
     };
   }
   if (data.ok === false || (data.error && data.ok !== true && !data.results && !data.pages && !data.links && !data.markdown)) {

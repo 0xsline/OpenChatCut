@@ -89,10 +89,6 @@ const falPage = (cap: 'image' | 'video'): SettingsVendorPage => ({
   ],
 });
 
-// Basic web research provider (web_search / web_browser). Parallel is the keyless
-// Search MCP compiled into the server; Firecrawl needs its API key. One select keeps
-// the value in the WEB_SEARCH_PROVIDER keystore slot, so a future provider (e.g.
-// Keenable) is one more option here and no wiring changes.
 export const WEB_SEARCH_PROVIDER_FIELD: SettingsField = {
   name: 'WEB_SEARCH_PROVIDER',
   label: '网页搜索提供商',
@@ -103,6 +99,7 @@ export const WEB_SEARCH_PROVIDER_FIELD: SettingsField = {
     { value: 'firecrawl', label: 'Firecrawl（需 Key）' },
     { value: 'parallel', label: 'Parallel（免 Key）' },
     { value: 'keenable', label: 'Keenable（免 Key）' },
+    { value: 'contextdev', label: 'Context.dev（仅搜索，需 Key）' },
     { value: 'disabled', label: '停用网页搜索' },
   ],
 };

@@ -708,6 +708,16 @@ selected provider. Anonymous access has per-IP quotas; provider errors are retur
 without switching providers. An optional `KEENABLE_API_KEY` only lifts Keenable's
 anonymous rate limits; Keenable works without it.
 
+For script references from selected publishers, choose **Context.dev** in web
+settings or set `WEB_SEARCH_PROVIDER=contextdev` and `CONTEXT_DEV_API_KEY`.
+Optionally set `CONTEXT_DEV_DOMAINS=example.org,example.com` to restrict results
+to [up to 100 domains](https://docs.context.dev/search/filters.md) and their
+subdomains. Only a search sends the query (up to 500 characters), result limit
+and optional domains to Context.dev. It returns links, titles, descriptions
+and available dates, not full pages. The local configuration check only checks
+key presence. A tool cannot override this search selection. Page reads require
+explicit `provider: "firecrawl"` and its own key.
+
 Leaving `WEB_SEARCH_PROVIDER` empty or setting `firecrawl` keeps Firecrawl, and
 `disabled` turns basic search and page reading off. A tool call can pick
 `provider: "firecrawl"`, and `"parallel"`/`"keenable"` only once that provider is
@@ -715,7 +725,7 @@ enabled. Search locale and time filters, screenshots, browser actions, structure
 extraction, full-page formats, mapping, crawling and batch scraping always need
 Firecrawl and its key.
 
-Related search and page-reading calls reuse an opaque conversation ID. Clearing
+Parallel and Keenable calls reuse an opaque conversation ID. Clearing
 the chat starts a new ID; the project ID and chat text are never used as that ID.
 
 ## Contributing
