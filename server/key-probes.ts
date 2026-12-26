@@ -237,6 +237,20 @@ const requestyProbe: ProbeDef = {
   },
 };
 
+/** TrustedRouter: the model list is public, so GET /key (401 for a bad key)
+ * checks the key before the list is read. */
+const trustedRouterLlmProbe = llmProbe('trustedrouter');
+const trustedRouterProbe: ProbeDef = {
+  ...trustedRouterLlmProbe,
+  run: async (get) => {
+    const root = resolveLlmBaseUrl('trustedrouter', get('LLM_TRUSTEDROUTER_BASE_URL'), AI_SDK_BASE_URL_FORMAT);
+    const checked = await fetchWithProxy(`${root}/key`, {
+      signal: t(), headers: bearer(get('LLM_TRUSTEDROUTER_API_KEY')), redirect: 'error', cache: 'no-store',
+    });
+    return checked.ok ? trustedRouterLlmProbe.run(get) : checked;
+  },
+};
+
 const cheaperInferenceProbe: ProbeDef = {
   ...llmProbe('cheaperinference'),
   models: parseTextModelCatalog,
@@ -262,6 +276,7 @@ export const PROBES: Record<string, ProbeDef> = {
     llmProbe(preset.id),
   ])),
   'llm/requesty': requestyProbe,
+  'llm/trustedrouter': trustedRouterProbe,
   'llm/cheaperinference': cheaperInferenceProbe,
   'llm/opper': opperProbe,
   'image/openai': {

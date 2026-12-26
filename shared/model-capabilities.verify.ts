@@ -78,6 +78,13 @@ assert.deepEqual(resolveModelCapabilities(identity('opper', 'gpt-5.4-mini')),
 assert.equal(resolveModelCapabilities(identity('opper', 'unknown-custom-model')).supportsTools.value, false,
   'unknown Opper models keep the conservative fallback');
 
+// TrustedRouter's models.dev entries give its default model editing tools.
+const trustedRouterDefault = resolveModelCapabilities(identity('trustedrouter', 'deepseek/deepseek-v4-flash'));
+assert.equal(trustedRouterDefault.supportsTools.value, true);
+assert.equal(trustedRouterDefault.supportsTools.source, 'catalog');
+assert.equal(trustedRouterDefault.contextWindowTokens.value, 1_048_576);
+assert.ok(listVisionModels('trustedrouter').includes('anthropic/claude-sonnet-5.5'));
+
 // Runcrate's hand-vendored catalog gives its default model editing tools.
 const runcrateDefault = resolveModelCapabilities(identity('runcrate', 'deepseek-ai/DeepSeek-V4.1-Flash'));
 assert.equal(runcrateDefault.supportsTools.value, true);

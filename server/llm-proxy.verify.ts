@@ -36,6 +36,7 @@ assert.equal(resolveLlmBaseUrl('api-route', ''), 'https://global.api-route.com/v
 assert.equal(resolveLlmBaseUrl('requesty', 'https://router.eu.requesty.ai/v1'), 'https://router.eu.requesty.ai/v1');
 assert.equal(resolveLlmBaseUrl('cheaperinference', ''), 'https://api.cheaperinference.com/v1');
 assert.equal(resolveLlmBaseUrl('opper', ''), 'https://api.opper.ai/v3/compat');
+assert.equal(resolveLlmBaseUrl('trustedrouter', ''), 'https://api.trustedrouter.com/v1');
 assert.equal(resolveLlmBaseUrl('runcrate', ''), 'https://api.runcrate.ai/v1');assert.equal(resolveLlmBaseUrl('gemini', ''), 'https://generativelanguage.googleapis.com/v1beta');
 assert.equal(resolveLlmBaseUrl('openai', 'https://api.openai.com', ''), 'https://api.openai.com/v1');
 assert.equal(resolveLlmBaseUrl('anthropic', 'https://relay.test/api', ''), 'https://relay.test/api/v1');
@@ -45,6 +46,7 @@ assert.equal(llmOperationPath('requesty'), '/chat/completions');
 assert.equal(llmOperationPath('api-route'), '/chat/completions');
 assert.equal(llmOperationPath('cheaperinference'), '/chat/completions');
 assert.equal(llmOperationPath('opper'), '/chat/completions');
+assert.equal(llmOperationPath('trustedrouter'), '/chat/completions');
 
 assert.equal(llmOperationPath('runcrate'), '/chat/completions');// ── llmHeaders: Inject upstream authentication according to the protocol (google=x-goog-api-key;anthropic=x-api-key; the rest Bearer) ──
 {
@@ -60,6 +62,7 @@ assert.equal(llmOperationPath('runcrate'), '/chat/completions');// ── llmHea
     LLM_API_ROUTE_API_KEY: 'api-route-1',
     LLM_CHEAPERINFERENCE_API_KEY: 'ci_live_1',
     LLM_OPPER_API_KEY: 'op-1',
+    LLM_TRUSTEDROUTER_API_KEY: 'tr-1',
     LLM_XAI_OAUTH_API_KEY: 'stale-oauth-token',
     LLM_RUNCRATE_API_KEY: 'rc-1',
     LLM_API_KEY: 'ak-1',
@@ -84,6 +87,8 @@ assert.equal(llmOperationPath('runcrate'), '/chat/completions');// ── llmHea
     'Cheaper Inference uses its own provider key as an OpenAI-compatible Bearer');
   assert.deepEqual(llmHeaders(reqFor('opper')), { authorization: 'Bearer op-1' },
     'Opper uses its own provider key as an OpenAI-compatible Bearer');
+  assert.deepEqual(llmHeaders(reqFor('trustedrouter')), { authorization: 'Bearer tr-1', 'x-title': 'OpenChatCut' },
+    'TrustedRouter uses its own provider key and gets the fixed app title');
   assert.deepEqual(llmHeaders(reqFor('anthropic')), { 'x-api-key': 'ak-1', 'anthropic-version': '2023-06-01' }, 'anthropic x-api-key(经遗留迁移)');
   assert.deepEqual(llmHeaders(reqFor('runcrate')), { authorization: 'Bearer rc-1' },
     'Runcrate uses its own provider key as an OpenAI-compatible Bearer');  assert.deepEqual(llmHeaders(reqFor('anthropic')), { 'x-api-key': 'ak-1', 'anthropic-version': '2023-06-01' }, 'anthropic x-api-key(经遗留迁移)');  assert.deepEqual(llmHeaders(reqFor('xai-oauth')), {}, 'xAI OAuth 不回退到可能失效的持久化 token');

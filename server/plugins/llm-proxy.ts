@@ -37,7 +37,10 @@ export function llmHeaders(req?: IncomingMessage): Record<string, string> {
   const protocol = protocolForProvider(config.provider);
   if (protocol === 'anthropic') return { 'x-api-key': config.apiKey, 'anthropic-version': '2023-06-01' };
   if (protocol === 'google') return { 'x-goog-api-key': config.apiKey };
-  return { authorization: `Bearer ${config.apiKey}` };
+  return {
+    authorization: `Bearer ${config.apiKey}`,
+    ...(config.provider === 'trustedrouter' ? { 'x-title': 'OpenChatCut' } : {}),
+  };
 }
 
 export function llmErrorMessage(status: number, req?: IncomingMessage): string {

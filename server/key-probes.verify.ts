@@ -267,6 +267,41 @@ assert.match(networkMessage(Object.assign(new Error('The operation was aborted d
   }
 }
 
+// 7d. TrustedRouter's model list is public: the key is checked on /key first, then only text models are listed.
+{
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; auth: string | null }> = [];
+  let keyStatus = 200;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    calls.push({ url, auth: new Headers(init?.headers).get('authorization') });
+    if (url.endsWith('/key')) return Response.json({ data: {} }, { status: keyStatus });
+    return Response.json({
+      data: [
+        { id: 'z-ai/glm-5.3', architecture: { output_modalities: ['text'] } },
+        { id: 'deepseek/deepseek-v4-flash', architecture: { output_modalities: ['text'] } },
+        { id: 'example/image-model', architecture: { output_modalities: ['image'] } },
+      ],
+    });
+  };
+  try {
+    const ok = await runProbe('llm/trustedrouter', { LLM_TRUSTEDROUTER_API_KEY: 'tr-test' });
+    assert.equal(ok.ok, true);
+    assert.deepEqual(ok.models, ['deepseek/deepseek-v4-flash', 'z-ai/glm-5.3']);
+    assert.deepEqual(calls, [
+      { url: 'https://api.trustedrouter.com/v1/key', auth: 'Bearer tr-test' },
+      { url: 'https://api.trustedrouter.com/v1/models', auth: 'Bearer tr-test' },
+    ]);
+    calls.length = 0;
+    keyStatus = 401;
+    const rejected = await runProbe('llm/trustedrouter', { LLM_TRUSTEDROUTER_API_KEY: 'tr-bad' });
+    assert.equal(rejected.ok, false);
+    assert.equal(calls.length, 1, 'a rejected key never reaches the public model list');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
 // 7e. Keenable tests without a key: the public path plus the app-identifier header;
 // an optional saved key switches to the authenticated path, which only lifts limits.
 {

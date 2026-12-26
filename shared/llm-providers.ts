@@ -172,6 +172,13 @@ export const LLM_PROVIDER_PRESETS = [
     baseUrl: 'https://api.runcrate.ai/v1',
     defaultModel: 'deepseek-ai/DeepSeek-V4.1-Flash',  },
   {
+    id: 'trustedrouter',
+    label: 'TrustedRouter',
+    protocol: 'openai-compatible',
+    baseUrl: 'https://api.trustedrouter.com/v1',
+    defaultModel: 'deepseek/deepseek-v4-flash',
+  },
+  {
     id: 'ollama',
     label: 'Ollama (Local)',
     protocol: 'openai-compatible',
