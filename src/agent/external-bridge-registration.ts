@@ -7,12 +7,14 @@ const EDITOR_REGISTRATION_CAPABILITY_HEADER = 'X-OpenChatCut-Editor-Registration
 export class EditorBridgeRequestError extends Error {
   readonly operation: string;
   readonly status: number;
+  readonly reloadRequired: boolean;
 
-  constructor(operation: string, status: number) {
+  constructor(operation: string, status: number, reloadRequired = false) {
     super(`${operation} failed: HTTP ${status}`);
     this.name = 'EditorBridgeRequestError';
     this.operation = operation;
     this.status = status;
+    this.reloadRequired = reloadRequired;
   }
 }
 
@@ -79,7 +81,10 @@ export async function registerEditorBridge(
     }),
     signal,
   });
-  if (!response.ok) throw new EditorBridgeRequestError('registration', response.status);
+  if (!response.ok) {
+    const details = await response.json().catch(() => null) as { reloadRequired?: boolean } | null;
+    throw new EditorBridgeRequestError('registration', response.status, details?.reloadRequired === true);
+  }
   const value: unknown = await response.json();
   if (!value || typeof value !== 'object') throw new Error('invalid editor registration response');
   const registration = value as Partial<{

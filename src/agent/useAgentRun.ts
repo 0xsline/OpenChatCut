@@ -137,9 +137,17 @@ async function landOperations(
     const afterDoc = replayActions(currentDoc, actions);
     // Everything is already there (a resumed run replaying its own landings).
     if (afterDoc === currentDoc) return currentDoc;
-    const saved = await persist(turn.projectId, afterDoc).catch(() => null);
+    let failure: unknown;
+    const saved = await persist(turn.projectId, afterDoc).catch((error: unknown) => {
+      failure = error;
+      return null;
+    });
     if (!saved?.saved) {
-      showRunError(turn, '无法保存工程，Agent 改动未应用。请检查本地存储后重试。');
+      const cause = saved?.error ?? failure;
+      const detail = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : '';
+      showRunError(turn, detail
+        ? `无法保存工程，Agent 改动未应用。原因：${detail}`
+        : '无法保存工程，Agent 改动未应用。请检查本地存储后重试。');
       return null;
     }
     const liveDoc = turn.state.ctxRef.current.getDoc();
