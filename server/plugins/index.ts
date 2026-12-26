@@ -398,6 +398,8 @@ export function serverPlugins(options: { projectStoreHttp?: boolean; confirmSkil
       get keenableApiKey() {
         return getKey("KEENABLE_API_KEY");
       },
+      get contextDevApiKey() { return getKey("CONTEXT_DEV_API_KEY"); },
+      get contextDevDomains() { return getKey("CONTEXT_DEV_DOMAINS"); },
     }),
     e2bPlugin({
       get apiKey() {

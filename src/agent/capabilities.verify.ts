@@ -144,6 +144,16 @@ applyLiveModels({ WEB_SEARCH_PROVIDER: 'parallel' });
 assert.match(capabilitiesPrompt(ALL_OFF), /explicitly use anonymous Parallel/);
 applyLiveModels({ WEB_SEARCH_PROVIDER: 'keenable' });
 assert.match(capabilitiesPrompt(ALL_OFF), /explicitly use Keenable without a search key/);
+applyLiveModels({ WEB_SEARCH_PROVIDER: 'contextdev' });
+applyLiveKeyStatus({});
+assert.match(capabilitiesPrompt(ALL_OFF), /needs CONTEXT_DEV_API_KEY/);
+applyLiveKeyStatus({ CONTEXT_DEV_API_KEY: { configured: true } });
+const searchOnly = capabilitiesPrompt({ ...ALL_OFF, web: true });
+assert.match(searchOnly, /Use Context.dev for web_search/);
+assert.match(searchOnly.split('⬜')[1]!, /Advanced web extraction/);
+assert.doesNotMatch(searchOnly, /web_search\/web_browser excerpts/);
+applyLiveKeyStatus({ CONTEXT_DEV_API_KEY: { configured: true }, FIRECRAWL_API_KEY: { configured: true } });
+assert.match(capabilitiesPrompt({ ...ALL_OFF, web: true }).split('⬜')[0]!, /Advanced web extraction/);
 applyLiveModels({});
 
 // ── stock routing names the tool's real argument and explains Firecrawl's fallback ──

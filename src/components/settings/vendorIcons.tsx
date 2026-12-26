@@ -45,7 +45,7 @@ export type VendorId =
   | 'freesound' | 'assemblyai' | 'deepgram' | 'groq' | 'cartesia' | 'e2b' | 'firecrawl' | 'r2'
   | 'localdisk' | 'localasr' | 'stepfun' | 'byteplus' | 'inworld' | 'fishaudio' | 'speechify' | 'wavespeed'
   | 'vision' | 'proxy' | 'atlas' | 'xai' | 'xai-oauth' | 'copilot' | 'ofox' | 'fal'
-  | 'uploadpost' | 'agnes' | 'keenable' | 'typesafe' | 'liquid' | 'cloudflare';
+  | 'uploadpost' | 'agnes' | 'keenable' | 'contextdev' | 'typesafe' | 'liquid' | 'cloudflare';
 
 interface SvgIcon {
   readonly svg: string;
@@ -117,6 +117,7 @@ const MONOGRAMS: Partial<Record<VendorId, { bg: string; mono: string; fg?: strin
   runcrate: { bg: '#111111', mono: 'RC', fg: '#f7f7f8' }, // Runcrate, no official SVG vendored yet
   agnes: { bg: '#6366F1', mono: 'Ag', fg: '#ffffff' },
   keenable: { bg: '#3B82F6', mono: 'Kn', fg: '#ffffff' },
+  contextdev: { bg: '#20252B', mono: 'Cd', fg: '#ffffff' },
 };
 interface VendorIconProps {
   vendor: VendorId;

@@ -31,7 +31,12 @@ type Middleware = (req: import('node:http').IncomingMessage, res: import('node:h
 const routes = new Map<string, Middleware>();
 let apiKey = '';
 let provider = '';
-const plugin = firecrawlPlugin({ get apiKey() { return apiKey; }, get searchProvider() { return provider; } });
+let contextKey = '';
+let contextDomains = '';
+const plugin = firecrawlPlugin({
+  get apiKey() { return apiKey; }, get searchProvider() { return provider; },
+  get contextDevApiKey() { return contextKey; }, get contextDevDomains() { return contextDomains; },
+});
 const configure = plugin.configureServer as (server: unknown) => void;
 configure({ config: { logger: { info() {}, error() {} } }, middlewares: {
   use(path: string, handler: Middleware) { routes.set(path, handler); },
@@ -54,6 +59,16 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
 } });
 const outgoing: { url: string; headers: Headers; message: Record<string, unknown> }[] = [];
 const keenableCalls: { url: string; headers: Headers; body: Record<string, unknown> }[] = [];
+const contextCalls: RequestInit[] = [];
+let contextResponse = () => Response.json({
+  results: [
+    { url: 'https://notexample.org' }, { url: 'https://example.org.attacker.test' },
+    { url: 'https://user@example.org' }, { url: 'javascript:void(0)' },
+    { url: 'https://example.org/echo', description: 'test-only-key' },
+    { url: 'https://docs.example.org/news', title: 'Release notes', description: 'Summary', published_at: '2026-10-30' },
+    { url: 'https://example.com/other', title: null, description: null },
+  ],
+});
 let responseMode: 'ok' | 'quota' | 'error' | 'invalid' | 'wait' = 'ok';
 let firecrawlRequests = 0;
 let observedAbort = false;
@@ -90,6 +105,10 @@ globalThis.fetch = async (input, init) => {
         content: '# Keenable page\n\nMarkdown body from Keenable.',
       }],
     });
+  }
+  if (url === 'https://api.context.dev/v1/search') {
+    contextCalls.push(init!);
+    return contextResponse();
   }
   assert.equal(url, 'https://search.parallel.ai/mcp');
   const headers = new Headers(init?.headers);
@@ -237,6 +256,54 @@ try {
   provider = '';
   assert.equal((await invoke('web_search', { query: 'keenable unselected', provider: 'keenable' })).success, false);
   assert.equal(keenableCalls.length, beforeKeenable, 'a tool call cannot enable Keenable on its own');
+  contextKey = 'test-only-key';
+  assert.equal((await invoke('web_search', { query: 'not selected', provider: 'contextdev' })).success, false);
+  provider = 'contextdev';
+  apiKey = 'saved-firecrawl-key';
+  contextKey = '';
+  const missing = await invoke('web_search', { query: 'missing key' });
+  assert.equal(missing.success, false);
+  assert.match(JSON.stringify(missing), /CONTEXT_DEV_API_KEY/);
+  contextKey = 'test-only-key';
+  contextDomains = 'https://example.org';
+  assert.equal((await invoke('web_search', { query: 'bad domains' })).success, false);
+  contextDomains = 'Example.org, example.com';
+  assert.equal((await invoke('web_search', { query: 'wrong provider', provider: 'firecrawl' })).success, false);
+  assert.equal((await invoke('web_search', { query: 'unsupported', lang: 'en' })).success, false);
+  assert.equal((await invoke('web_browser', { url: 'https://example.org' })).success, false);
+  assert.equal(contextCalls.length, 0);
+  const scoped = await invoke('web_search', { query: 'video references', limit: 3 });
+  assert.equal(scoped.success, true);
+  assert.equal(contextCalls.length, 1);
+  const request = contextCalls[0]!;
+  assert.equal(request.method, 'POST');
+  assert.equal(request.redirect, 'error');
+  assert.ok(request.signal instanceof AbortSignal);
+  assert.equal(new Headers(request.headers).get('Authorization'), 'Bearer test-only-key');
+  assert.deepEqual(JSON.parse(String(request.body)), {
+    query: 'video references', limit: 3, index: { id: 'web', includeDomains: ['example.org', 'example.com'] },
+  });
+  assert.deepEqual((scoped.result as { results: unknown[] }).results, [
+    { url: 'https://docs.example.org/news', title: 'Release notes', description: 'Summary', publishedAt: '2026-10-30' },
+    { url: 'https://example.com/other', title: 'example.com', description: '' },
+  ]);
+  contextDomains = '';
+  for (const fixture of [
+    () => new Response('test-only-key', { status: 429 }),
+    () => Response.redirect('https://other.example'),
+    () => Response.json({ error: 'test-only-key' }),
+    () => { throw new Error('test-only-key'); },
+  ]) {
+    contextResponse = fixture;
+    const before: number = contextCalls.length;
+    const failed = await invoke('web_search', { query: 'failure', provider: 'contextdev' });
+    assert.equal(failed.success, false);
+    assert.doesNotMatch(JSON.stringify(failed), /test-only-key/);
+    assert.equal(contextCalls.length, before + 1);
+    assert.deepEqual(JSON.parse(String(contextCalls.at(-1)!.body)).index, { id: 'web' });
+  }
+  assert.equal(firecrawlRequests, 1, 'scoped searches do not fall back or honor overrides');
+  apiKey = '';
   provider = 'parallel';
   const beforeRejected = outgoing.length;
   assert.equal((await invoke('web_browser', { url: 'file:///etc/passwd' })).success, false);

@@ -7,6 +7,7 @@
 import type { Plugin } from 'vite';
 import { parallelWebRequest } from './parallel-search.ts';
 import { keenableWebRequest } from './keenable-search.ts';
+import { contextDevSearch } from './contextdev-search.ts';
 import type { FirecrawlPluginOptions } from './firecrawl-shared.ts';
 import { notConfigured, readJsonBody, sendJson } from './firecrawl-shared.ts';
 import {
@@ -25,18 +26,23 @@ export function firecrawlPlugin(options: FirecrawlPluginOptions): Plugin {
     configureServer(server) {
       const log = (m: string) => server.config.logger.info(m);
       const key = options.apiKey;
-      // Parallel and Keenable are opt-in: only the user's WEB_SEARCH_PROVIDER
-      // setting enables them, so neither an unconfigured install nor a tool
-      // call sends queries there.
-      const providerFor = (body: Record<string, unknown>): string => {
+      // Only a saved setting can opt into a non-default provider.
+      const providers = ['parallel', 'keenable', 'firecrawl', 'contextdev'];
+      const providerFor = (body: Record<string, unknown>, operation: 'search' | 'fetch'): string => {
         const setting = options.searchProvider;
         if (setting === 'disabled') throw new Error('Web search and page reading are disabled.');
-        if (setting && setting !== 'parallel' && setting !== 'keenable' && setting !== 'firecrawl') {
-          throw new Error('WEB_SEARCH_PROVIDER must be parallel, keenable, firecrawl or disabled.');
+        if (setting && !providers.includes(setting)) {
+          throw new Error('WEB_SEARCH_PROVIDER must be parallel, keenable, contextdev, firecrawl or disabled.');
         }
         const requested = body.provider;
-        if (requested !== undefined && requested !== 'parallel' && requested !== 'keenable' && requested !== 'firecrawl') {
-          throw new Error('provider must be parallel, keenable or firecrawl.');
+        if (setting === 'contextdev' && operation === 'search' && requested !== undefined && requested !== setting) {
+          throw new Error('Do not override the configured Context.dev search provider.');
+        }
+        if (requested === 'contextdev' && setting !== 'contextdev') {
+          throw new Error('Context.dev is not enabled. Set WEB_SEARCH_PROVIDER=contextdev in Settings.');
+        }
+        if (requested !== undefined && (typeof requested !== 'string' || !providers.includes(requested))) {
+          throw new Error('provider must be parallel, keenable, contextdev or firecrawl.');
         }
         if (requested === 'parallel' && setting !== 'parallel') {
           throw new Error('Parallel is not enabled. The user can set WEB_SEARCH_PROVIDER=parallel to use it.');
@@ -46,28 +52,15 @@ export function firecrawlPlugin(options: FirecrawlPluginOptions): Plugin {
         }
         return String(requested || setting || 'firecrawl');
       };
-      const parallel = async (
+      const basic = async (
         res: import('node:http').ServerResponse,
+        provider: string,
         operation: 'search' | 'fetch',
         body: Record<string, unknown>,
       ) => {
-        const abort = new AbortController();
-        const cancel = () => { if (!res.writableEnded) abort.abort(); };
-        res.on('close', cancel);
-        const timeoutMs = operation === 'fetch' && typeof body.timeout === 'number' && Number.isFinite(body.timeout)
-          ? Math.max(1, Math.min(60_000, Math.round(body.timeout))) : 45_000;
-        const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(timeoutMs)]);
-        try {
-          sendJson(res, 200, await parallelWebRequest(operation, body, signal));
-        } finally {
-          res.off('close', cancel);
+        if (provider === 'contextdev' && operation === 'fetch') {
+          throw new Error('Context.dev is search-only. Page reads require provider="firecrawl" and FIRECRAWL_API_KEY.');
         }
-      };
-      const keenable = async (
-        res: import('node:http').ServerResponse,
-        operation: 'search' | 'fetch',
-        body: Record<string, unknown>,
-      ) => {
         const abort = new AbortController();
         const cancel = () => { if (!res.writableEnded) abort.abort(); };
         res.on('close', cancel);
@@ -75,7 +68,12 @@ export function firecrawlPlugin(options: FirecrawlPluginOptions): Plugin {
           ? Math.max(1, Math.min(60_000, Math.round(body.timeout))) : 45_000;
         const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(timeoutMs)]);
         try {
-          sendJson(res, 200, await keenableWebRequest(operation, body, signal, options.keenableApiKey));
+          const result = provider === 'contextdev'
+            ? await contextDevSearch(body, signal, options.contextDevApiKey, options.contextDevDomains)
+            : provider === 'keenable'
+              ? await keenableWebRequest(operation, body, signal, options.keenableApiKey)
+              : await parallelWebRequest(operation, body, signal);
+          sendJson(res, 200, result);
         } finally {
           res.off('close', cancel);
         }
@@ -88,9 +86,8 @@ export function firecrawlPlugin(options: FirecrawlPluginOptions): Plugin {
         }
         try {
           const body = (await readJsonBody(req)) as Record<string, unknown>;
-          const provider = providerFor(body);
-          if (provider === 'parallel') return await parallel(res, 'fetch', body);
-          if (provider === 'keenable') return await keenable(res, 'fetch', body);
+          const provider = providerFor(body, 'fetch');
+          if (provider !== 'firecrawl') return await basic(res, provider, 'fetch', body);
           if (notConfigured(res, options.apiKey)) return;
           await handleScrape(options.apiKey, body, res, log);
         } catch (error) {
@@ -107,9 +104,8 @@ export function firecrawlPlugin(options: FirecrawlPluginOptions): Plugin {
         }
         try {
           const body = (await readJsonBody(req)) as Record<string, unknown>;
-          const provider = providerFor(body);
-          if (provider === 'parallel') return await parallel(res, 'search', body);
-          if (provider === 'keenable') return await keenable(res, 'search', body);
+          const provider = providerFor(body, 'search');
+          if (provider !== 'firecrawl') return await basic(res, provider, 'search', body);
           if (notConfigured(res, options.apiKey)) return;
           await handleSearch(options.apiKey, body, res);
         } catch (error) {

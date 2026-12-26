@@ -11,6 +11,7 @@ export const WEB_TOOL_SCHEMAS: AgentToolSchema[] = [
     description: [
       'Read a web page through Firecrawl (requires its key), or as markdown when the user enabled a keyless provider (WEB_SEARCH_PROVIDER=parallel or keenable).',
       'Keenable and Parallel return page markdown/excerpts and an optional query; advanced formats/actions require provider=firecrawl.',
+      'When Context.dev search is selected, all page reads require explicit provider=firecrawl.',
       'formats: markdown (default), html, rawHtml, images, links, branding, summary, screenshot, videos.',
       'branding = native brand kit (colors/fonts/logo); summary = native page summary.',
       'screenshot is auto-saved to media pool as screenshotAssetId when possible.',
@@ -53,16 +54,16 @@ export const WEB_TOOL_SCHEMAS: AgentToolSchema[] = [
   {
     name: 'web_search',
     description: [
-      'Search the web through Firecrawl (requires its key), or a keyless provider when the user enabled it (WEB_SEARCH_PROVIDER=parallel or keenable).',
+      'Search with the configured provider: Firecrawl by default, Context.dev with optional source domains, or keyless Parallel or Keenable.',
       'Returns titles, URLs and descriptions; Firecrawl can also scrape markdown per hit, the keyless providers return source excerpts.',
-      'Use provider to override; country/lang/tbs filters require Firecrawl.',
+      'Omit provider when Context.dev is selected; it returns descriptions and available publication dates. Country/lang/tbs filters require Firecrawl.',
       'Use site: / filetype: operators in query when helpful. Prefer this to inventing URLs.',
       'Then web_browser a specific URL for deep scrape/screenshot.',
     ].join(' '),
     input_schema: {
       type: 'object',
       properties: {
-        provider: { type: 'string', enum: ['parallel', 'keenable', 'firecrawl'], description: 'Optional. "parallel"/"keenable" work only when the user enabled that WEB_SEARCH_PROVIDER; "firecrawl" requires a configured key.' },
+        provider: { type: 'string', enum: ['parallel', 'keenable', 'contextdev', 'firecrawl'], description: 'Optional. Non-default providers must match WEB_SEARCH_PROVIDER. Context.dev searches cannot be overridden.' },
         query: { type: 'string', description: 'Search query (supports operators like site:example.com).' },
         limit: { type: 'number', description: 'Max results 1–20 (default 5).' },
         country: { type: 'string', description: "ISO country e.g. 'US' (default US on Firecrawl)." },
