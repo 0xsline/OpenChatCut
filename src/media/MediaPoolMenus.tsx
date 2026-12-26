@@ -48,6 +48,7 @@ interface AssetMenuContext {
   addToChat?: (assets: MediaAsset[]) => void;
   transcribe: (assets: MediaAsset[]) => void;
   viewTranscript: (asset: MediaAsset) => void;
+  showLocation?: (asset: MediaAsset) => void;
 }
 
 interface BlankMenuContext {
@@ -110,6 +111,7 @@ function MediaAssetMenu({ asset: context }: Pick<MediaPoolMenusProps, 'asset'>) 
     asset={asset} position={context.position} fps={context.fps} folders={context.folders}
     missing={context.missing} confirmDelete={asset?.id === context.confirmDeleteId}
     canRelink={context.canRelink} canRemove={context.canRemove} onClose={close} onError={context.setError}
+    onShowLocation={context.showLocation ? () => { if (asset) context.showLocation?.(asset); } : undefined}
     onFavorite={() => { const favorite = assetMenuFavoriteValue(context.assets); if (context.onSetAssetsFavorite) context.onSetAssetsFavorite(context.assetIds, favorite); else context.assets.forEach((item) => context.onSetFavorite(item.id, favorite)); close(); }}
     onRename={() => { if (context.assets.length) context.rename(context.assets); context.rememberFocus(close); context.close(); }}
     onRelink={() => { if (asset) context.startRelink(asset.id); context.close(); }}

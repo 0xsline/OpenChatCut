@@ -1,5 +1,15 @@
 // EN dictionary (field fragmentation, key = Chinese original text). Data files are exempt from the upper limit of row count.
 export default {
+  "查看文件位置": "Show file location",
+  "文件位置": "File location",
+  "素材保存目录": "Media storage folder",
+  "生成和导入的文件保存在这里。": "Generated and imported files are stored here.",
+  "此素材是保存在工程里的动效代码，尚未生成独立视频文件。请先导出 MOV，或导出完整时间线视频。": "This asset is motion graphic code stored in the project. Export a MOV or the full timeline to create a standalone video file.",
+  "此素材尚未保存在本机目录，请先下载原文件。": "This asset is not stored locally. Download the original file first.",
+  "这是运行 OpenChatCut 的电脑上的目录。远程访问时，请下载文件到当前设备。": "This folder is on the computer running OpenChatCut. When accessing remotely, download files to your current device.",
+  "复制路径": "Copy path",
+  "在文件夹中显示": "Show in folder",
+
   // MediaPoolPanel toolbar
   '搜索素材': 'Search media',
   '搜索': 'Search',
