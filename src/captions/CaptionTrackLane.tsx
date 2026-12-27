@@ -19,6 +19,8 @@ import { CAPTION_CUE_TRANSLATION_LANGS, captionCueAgentSeed, captionCueText } fr
 import {
   appendCaptionClipboardToTrack, createCaptionTimelineClipboard, type CaptionTimelineClipboard,
 } from './captionTimelineClipboard';
+import type { TimelineFrameWindow } from '../components/timeline/timelineUtil';
+import { visibleCaptionCues } from './visibleCaptionCues';
 import { translateLines } from './translate';
 import { droppedFiles, hasExternalFiles } from '../media/externalFileDrop';
 import { manualCueTargets, useCaptionTrim, useCaptionMove, useCaptionSelectionMove, type ManualCueTarget, type CaptionCueMove } from './useCaptionCueGestures';
@@ -112,7 +114,7 @@ function CaptionCueBlock({
 }
 
 export function CaptionTrackLane({
-  state, captions, trackId, playheadFrame, px, rowHeight, hidden, locked, snapping, trackFromClientY,
+  state, captions, trackId, playheadFrame, px, visibleWindow, rowHeight, hidden, locked, snapping, trackFromClientY,
   selectedCaptions: controlledSelectedCaptions, selectedItemIds = [], selectionMovePreview = null,
   onSelectCaption, onSelectionMovePreview = () => {}, onMoveTimelineSelection = () => {},
   onUpdate, onMove, onDelete, onCopyCue, onPasteCue, onSeedChat,
@@ -120,6 +122,7 @@ export function CaptionTrackLane({
   onDropExternalFiles, frameFromClientX, onTrackContextMenu,
 }: {
   state: TimelineState; captions: CaptionsData | null; trackId: TrackId; playheadFrame: number; px: number;
+  visibleWindow?: TimelineFrameWindow;
   hidden: boolean; locked: boolean; snapping: boolean; rowHeight: number; trackFromClientY: (clientY: number) => TrackId;
   selectedCaptions?: CaptionSelectionRef[];
   selectedItemIds?: readonly string[];
@@ -183,6 +186,8 @@ export function CaptionTrackLane({
     return () => window.removeEventListener('pointerdown', closeMenu);
   }, [menu]);
   const pages = captions ? captionPages(captions, state.items, state.fps) : [];
+  const selectedCueIds = new Set(selectedCaptions.map((selection) => 'cueId' in selection ? selection.cueId : undefined).filter(Boolean));
+  const drawn = visibleCaptionCues(pages, state.fps, px, visibleWindow);
   const targets = manualCueTargets(captions);
   const trim = useCaptionTrim({ state, captions, trackId, playheadFrame, px, snapping, locked, onUpdate });
   const move = useCaptionMove({
@@ -303,6 +308,8 @@ export function CaptionTrackLane({
       }}>
       {!pages.length && <span className="cc-caption-track-empty">{t('字幕轨道为空')}</span>}
       {pages.map((page, index) => {
+        // A selected cue stays mounted, so a drag that scrolls the timeline is not interrupted.
+        if (!drawn.has(index) && !selectedCueIds.has(page.words[0]?.id)) return null;
         const target = page.words.length === 1 && page.words[0]?.id ? targets.get(page.words[0].id) : undefined;
         const cueId = target ? page.words[0]?.id : undefined;
         const key = target ? `${target.laneId}:${cueId ?? 'unresolved'}` : `${page.start}:${index}`;
