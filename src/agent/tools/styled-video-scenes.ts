@@ -15,7 +15,7 @@ export async function createStyledVideoScenes(args: Record<string, unknown>, _ct
   const style = selectedStyle(styleId);
   if (!style) return { error: 'Choose a valid styleId from the selected style.' };
   const sourceGroup = style.sourceGroup;
-  if (args.sourceGroup != null && String(args.sourceGroup) !== String(sourceGroup ?? '99style')) return { error: 'The selected source group does not match this style. Recreate the scene plan from the selected style.' };
+  if (args.sourceGroup != null && String(args.sourceGroup) !== String(sourceGroup ?? 'original-99')) return { error: 'The selected source group does not match this style. Recreate the scene plan from the selected style.' };
   if (!Array.isArray(args.scenes) || args.scenes.length < 1 || args.scenes.length > 12) return { error: 'Provide 1 to 12 scenes.' };
   const durationSeconds = Number(args.durationSeconds);
   if (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > 180) return { error: 'Provide the exact requested video duration in whole seconds (1 to 180).' };
@@ -43,7 +43,7 @@ scenes.push({ title, caption, visualDirection, narration, ...(soundCue ? { sound
   return {
     ok: true,
     styleId,
-    sourceGroup: sourceGroup ?? '99style',
+    sourceGroup: sourceGroup ?? 'original-99',
     sourceStyleId: style.sourceDetails && typeof style.sourceDetails === 'object' ? String((style.sourceDetails as Record<string, unknown>).id ?? styleId) : styleId,
     scenes,
     durationSeconds,
@@ -59,7 +59,7 @@ export async function renderStyledVideo(args: Record<string, unknown>, ctx: Agen
   const style = selectedStyle(styleId);
   if (!style) return { error: 'The selected style is invalid. Select a style again.' };
   const sourceGroup = style.sourceGroup;
-  if (args.sourceGroup != null && String(args.sourceGroup) !== String(sourceGroup ?? '99style')) return { error: 'The selected source group does not match this style. Recreate the scene plan before rendering.' };
+  if (args.sourceGroup != null && String(args.sourceGroup) !== String(sourceGroup ?? 'original-99')) return { error: 'The selected source group does not match this style. Recreate the scene plan before rendering.' };
   if (!Array.isArray(args.scenes) || args.scenes.length < 1 || args.scenes.length > 12) return { error: 'The scene plan is missing or invalid. Create the styled scenes first.' };
   const durationSeconds = Number(args.durationSeconds);
   if (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > 180) return { error: 'The exact requested duration is missing or invalid.' };
@@ -100,7 +100,7 @@ export async function renderStyledVideo(args: Record<string, unknown>, ctx: Agen
       response = await fetch('/generate/video-local', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ styleId, sourceGroup: sourceGroup ?? '99style', scenes }),
+        body: JSON.stringify({ styleId, sourceGroup: sourceGroup ?? 'original-99', scenes }),
         signal: renderController.signal,
       });
       result = await response.json() as typeof result;
@@ -139,14 +139,14 @@ export async function renderStyledVideo(args: Record<string, unknown>, ctx: Agen
       try {
         appendCreationLog(projectId, { jobId: crypto.randomUUID(), projectId, label: styleName + '.mp4', targetPath: result.url,
           phase: 'completed', startedAt, finishedAt, elapsedMs: finishedAt-startedAt,
-          detail: (sourceGroup ?? '99style') + ' · ' + styleId + ' · 16:9 · ' + result.durationSeconds + 's', renderEngine: 'local-code',
-          engineLabel: renderer + ' · ' + (sourceGroup ?? '99style') + ' style rules', outputSize: result.sizeBytes ?? null,
+          detail: (sourceGroup ?? 'original-99') + ' · ' + styleId + ' · 16:9 · ' + result.durationSeconds + 's', renderEngine: 'local-code',
+          engineLabel: renderer + ' · ' + (sourceGroup ?? 'original-99') + ' style rules', outputSize: result.sizeBytes ?? null,
           processedFrames: Math.round(result.durationSeconds * 30), totalFrames: Math.round(result.durationSeconds * 30),
           progressDetail: null, qaStatus: 'MP4 signature verified', error: null, costUsd: 0,
           costNote: 'Render trên VPS — không phát sinh phí API video' });
       } catch { /* A local history write must not hide a verified server result. */ }
     }
-    return { ok: true, status: 'completed', styleId, styleName, sourceGroup: sourceGroup ?? '99style', renderer,
+    return { ok: true, status: 'completed', styleId, styleName, sourceGroup: sourceGroup ?? 'original-99', renderer,
       downloadUrl: result.url, durationSeconds: result.durationSeconds,
       sizeBytes: result.sizeBytes ?? null,
       note: 'Verified MP4 saved in server Results. The project timeline was not changed.' };

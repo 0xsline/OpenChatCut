@@ -248,39 +248,33 @@ export function localVideoGenerationPlugin(): Plugin {
         try {
           const body = await readJsonBody(req);
           if (Array.isArray(body.scenes)) {
-            const requestedGroup = String(body.sourceGroup ?? '99style');
-            if (body.scenes.some((scene: any) => String(scene?.sourceGroup ?? '99style') !== requestedGroup)) {
+            const requestedGroup = String(body.sourceGroup ?? 'original-99');
+            if (body.scenes.some((scene: any) => String(scene?.sourceGroup ?? 'original-99') !== requestedGroup)) {
               send(res, 400, { error: 'Style source group does not match the scene plan' }); return;
             }
             const styleId = String(body.styleId ?? '');
             const scenes = validateStyledScenes(body.scenes);
-            if (requestedGroup === '99style') {
+            if (requestedGroup === 'original-99') {
               const result = await renderStyledScenes(scenes);
-              send(res, 200, { ok: true, renderer: 'OpenChatCut', ...result }); return;
+              send(res, 200, { ok: true, renderer: 'OpenChatCut original-99', ...result }); return;
             }
             if (!styleId) { send(res, 400, { error: 'Missing style id for native renderer.' }); return; }
             const duration = scenes.reduce((sum, scene) => sum + scene.seconds, 0);
-            if (requestedGroup === 'motion-pack') {
-              send(res, 503, { error: 'Motion Pack requires a GPU renderer; this VPS only provides CPU rendering.' });
-              return;
-            }
             try {
               const result = await renderNativeStyledScenes(styleId, requestedGroup, scenes, duration);
               send(res, 200, { ok: true, ...result }); return;
             } catch (nativeError) {
-              // Optional source renderers are not installed on every VPS.
-              // Preserve styleId/sourceGroup through the recipe-aware CPU SVG renderer.
-              const result = await renderStyledScenes(scenes);
+              // Never silently replace a selected source style with the generic SVG renderer.
+              // A successful response must mean the requested upstream renderer actually ran.
               const reason = nativeError instanceof Error ? nativeError.message : String(nativeError);
-              server.config.logger.warn(
-                '[generate:video-local] Native renderer unavailable; used CPU style fallback: ' + reason,
+              server.config.logger.error(
+                '[generate:video-local] Source style renderer failed: ' + reason,
               );
-              send(res, 200, {
-                ok: true,
-                renderer: 'OpenChatCut CPU style fallback',
-                fallback: true,
-                fallbackReason: 'Optional source renderer is unavailable on this VPS.',
-                ...result,
+              send(res, 503, {
+                ok: false,
+                error: 'The selected source-style renderer is unavailable or failed. No fallback video was generated.',
+                styleId,
+                sourceGroup: requestedGroup,
               });
               return;
             }

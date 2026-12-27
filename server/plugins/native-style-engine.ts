@@ -22,9 +22,10 @@ function selected(styleId: string): CatalogStyle {
 
 function run(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv = {}, timeoutMs = 12 * 60_000): Promise<void> {
   return new Promise((resolvePromise, rejectPromise) => {
-    const child = spawnMediaProcess(command, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'ignore', 'pipe'], detached: process.platform === 'linux' });
-    let stderr = '';
-    child.stderr?.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-4000); });
+    const child = spawnMediaProcess(command, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform === 'linux' });
+    let output = '';
+    child.stdout?.on('data', (chunk: Buffer) => { output = (output + chunk.toString()).slice(-4000); });
+    child.stderr?.on('data', (chunk: Buffer) => { output = (output + chunk.toString()).slice(-4000); });
     let timedOut = false;
     const signalTree = (signal: NodeJS.Signals) => {
       if (process.platform === 'linux' && child.pid) { try { process.kill(-child.pid, signal); return; } catch { /* fall back to the direct child */ } }
@@ -36,7 +37,7 @@ function run(command: string, args: string[], cwd: string, env: NodeJS.ProcessEn
       clearTimeout(timer);
       if (timedOut) rejectPromise(new Error(`${command} timed out after ${Math.round(timeoutMs / 1000)} seconds`));
       else if (code === 0) resolvePromise();
-      else rejectPromise(new Error(`${command} stopped with code ${code}: ${stderr.slice(-4000)}`));
+      else rejectPromise(new Error(`${command} stopped with code ${code}: ${output}`));
     });
   });
 }
@@ -59,58 +60,109 @@ async function publish(file: string, prefix: string): Promise<{ url: string; dur
   return { url: '/media/uploads/' + name, durationSeconds: Math.round((await probe(file)) * 100) / 100, sizeBytes: bytes.length };
 }
 
+async function burnSceneCaptions(input: string, scenes: Scene[], duration: number, work: string, prefix: string, loop = false) {
+  const font = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
+  await access(font);
+  let start = 0;
+  const filters: string[] = [];
+  for (const [index, scene] of scenes.entries()) {
+    const end = Math.min(duration, start + scene.seconds);
+    const file = join(work, `caption-${index}.txt`);
+    const words = scene.caption.replace(/\r?\n/g, ' ').trim().split(/\s+/);
+    const captionLines: string[] = [];
+    for (const word of words) {
+      const last = captionLines.length - 1;
+      // Keep overlays inside the safe area on both 720p and 1080p source renders;
+      // character-count 32 clipped long Vietnamese words in Motion Pack samples.
+      if (last < 0 || `${captionLines[last]} ${word}`.trim().length > 22) captionLines.push(word);
+      else captionLines[last] += ` ${word}`;
+    }
+    await writeFile(file, captionLines.join('\n'), 'utf8');
+    // Paths are generated under a colon-free temporary directory; drawtext reads UTF-8
+    // from a file so punctuation in customer captions never becomes filter syntax.
+    filters.push(`drawtext=fontfile=${font}:textfile=${file}:expansion=none:fontcolor=white:fontsize=h/27:borderw=3:bordercolor=black:x=(w-text_w)/2:y=h-text_h-48:enable='between(t\\,${start}\\,${end})'`);
+    start = end;
+  }
+  const output = join(work, `${prefix}-captions.mp4`);
+  await run(ffmpegBin(), [
+    '-nostdin','-v','error','-y', ...(loop ? ['-stream_loop','-1'] : []), '-i',input,
+    '-t',String(duration),'-vf',filters.join(','),'-map','0:v:0','-map','0:a:0?','-c:v','libx264','-preset','veryfast','-crf','24',
+    '-c:a','aac','-b:a','128k',
+    '-pix_fmt','yuv420p','-movflags','+faststart',output,
+  ], work);
+  return output;
+}
+
+async function addSceneNarration(input: string, scenes: Scene[], duration: number, work: string, prefix: string) {
+  const voices: Record<string, string> = { vi:'vi-vn-x-south', en:'en-us', zh:'zh', ja:'ja', ko:'ko', es:'es', fr:'fr', de:'de' };
+  const args = ['-nostdin','-v','error','-y','-i',input];
+  for (const [index, scene] of scenes.entries()) {
+    const voice = join(work, `${prefix}-narration-${index}.wav`);
+    await run('/usr/bin/espeak-ng',['-v',voices[scene.language ?? 'vi'] ?? voices.vi!,'-s','185','-a','150','-w',voice,scene.narration],work);
+    args.push('-i',voice);
+  }
+  const hasSourceAudio = await new Promise<boolean>((resolvePromise) => execFile(ffprobeBin(),
+    ['-v','error','-select_streams','a:0','-show_entries','stream=codec_type','-of','csv=p=0',input],
+    { timeout:30_000 }, (_error, stdout) => resolvePromise(String(stdout).trim().length > 0)));
+  let start = 0;
+  const filters: string[] = [];
+  for (const [index, scene] of scenes.entries()) {
+    const delay = Math.round(start * 1000);
+    filters.push(`[${index + 1}:a]adelay=${delay}|${delay},apad=whole_dur=${duration}[voice${index}]`);
+    start += scene.seconds;
+  }
+  const voiceInputs = scenes.map((_, index) => `[voice${index}]`).join('');
+  const mixInputs = hasSourceAudio ? `[0:a]volume=0.25[bed];${voiceInputs}[bed]` : voiceInputs;
+  const totalInputs = scenes.length + (hasSourceAudio ? 1 : 0);
+  filters.push(`${mixInputs}amix=inputs=${totalInputs}:duration=longest:normalize=0,alimiter=limit=0.95[a]`);
+  const output = join(work,`${prefix}-narrated.mp4`);
+  args.push('-filter_complex',filters.join(';'),'-map','0:v:0','-map','[a]','-t',String(duration),
+    '-c:v','copy','-c:a','aac','-b:a','128k','-movflags','+faststart',output);
+  await run(ffmpegBin(),args,work);
+  return output;
+}
+
+async function publishSourceSceneVideo(input: string, scenes: Scene[], duration: number, work: string, prefix: string, loop = false) {
+  const captioned = await burnSceneCaptions(input,scenes,duration,work,prefix,loop);
+  return publish(await addSceneNarration(captioned,scenes,duration,work,prefix),prefix);
+}
+
 async function renderArtMotion(style: CatalogStyle, scenes: Scene[], duration: number) {
   const root = join(PACKS, 'art-motion', 'scripts/engine');
   const work = await mkdtemp(join(tmpdir(), 'occ-art-motion-'));
   try {
     const details = style.sourceDetails ?? {};
-    const recipe = String(details.technique ?? details.motifAction ?? style.name).toLowerCase();
-    const grammar = /chart|finance|statistic|data/.test(recipe) ? 't3_finance_chart'
-      : /equation|math|physics|science|mechanism/.test(recipe) ? 'y1_kurzgesagt'
-      : /story|character|cave|history|portrait/.test(recipe) ? 'y4_storytime'
-      : /kinetic|type|poster|typography/.test(recipe) ? 'y5_kinetic_type' : 't2_keynote_ui';
-    const step = Math.max(1, duration / scenes.length);
-    const cues = scenes.map((scene, i) => ({
-      at: +(i * step).toFixed(3), kind: i === 0 ? 'title' : 'card', text: scene.title, sub: scene.caption,
-      data: { icon: ['layers','chart','clock','bolt','check','play'][i % 6] },
-    }));
-    const spec = { grammar, duration, fps: 30, width: 1920, height: 1080,
-      data: { eyebrow: style.name, title: scenes[0]?.title ?? style.name, subtitle: scenes[0]?.caption ?? '' },
-      cues, theme: { styleName: style.name, sourceStyleId: details.sourceStyleId ?? details.id ?? style.id } };
-    const specPath = join(work, 'clip.json'), output = join(work, 'render.mp4');
-    await writeFile(specPath, JSON.stringify(spec));
+    const sourceStyleId = String(details.sourceStyleId ?? details.id ?? '');
+    if (!/^[a-z0-9_]+$/.test(sourceStyleId)) throw new Error(`Art Motion source scene is missing for ${style.id}`);
+    const output = join(work, 'render.mp4');
     const uv = process.env.ART_MOTION_UV_BIN || (process.platform === 'linux' ? '/root/.local/bin/uv' : 'uv');
-    await run(uv, ['run','--with','playwright','python','render.py','--spec',specPath,'--out',output], root,
+    // Render the pinned upstream scene itself. The former adapter selected one of
+    // five generic grammars and therefore did not execute the selected style.
+    await run(uv, ['run','--with','playwright','python','render.py','--film','gallery','--solo',sourceStyleId,
+      '--no-counter','--from','0','--to',String(duration),'--fps','30','--out',output], root,
       { PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH || join(process.env.HOME || '/root','.cache/ms-playwright') });
-    return await publish(output, 'art-motion');
+    return await publishSourceSceneVideo(output,scenes,duration,work,'art-motion');
   } finally { await rm(work, { recursive: true, force: true }).catch(() => {}); }
 }
 
 async function renderOpenVideoHarness(style: CatalogStyle, scenes: Scene[], duration: number) {
-  const engine = join(PACKS, 'open-video-harness/engines/ClaudeAnimationBase');
+  const root = join(PACKS, 'open-video-harness');
   const work = await mkdtemp(join(tmpdir(), 'occ-open-video-harness-'));
   try {
-    await mkdir(join(work, 'src'), { recursive: true });
-    await writeFile(join(work, 'src/config.js'), `const PROJECT = { duration: ${duration}, bpm: 120, offset: 0 };\n`);
-    const data = JSON.stringify({ scenes, duration, styleName: style.name, style: style.sourceDetails ?? {} }).replaceAll('<', '\\u003c');
-    const html = `<!doctype html><meta charset="utf-8"><canvas id="c" width="1920" height="1080"></canvas><script>
-const PROJECT={duration:${duration},bpm:120,offset:0}; const DUR=${duration}, D=${data}, C=document.getElementById('c'), G=C.getContext('2d'), W=1920,H=1080;
-const pal=D.style.palette||{}, bg=pal.bg||'#121110', fg=pal.fg||'#f3eee6', accent=pal.accent||'#ffb347', extras=pal.extra||[];
-const family=(D.style.fonts&&D.style.fonts.display&&D.style.fonts.display[0])||'Arial';
-function wrap(text,max){const out=[];let line='';for(const word of String(text).split(/\\s+/)){const next=line?line+' '+word:word;if(G.measureText(next).width>max&&line){out.push(line);line=word}else line=next}if(line)out.push(line);return out.slice(0,4)}
-window.renderAt=(t,type='image/jpeg',quality=.93)=>{G.fillStyle=bg;G.fillRect(0,0,W,H);const idx=Math.min(D.scenes.length-1,Math.floor(t/(D.duration/D.scenes.length)));const s=D.scenes[idx], local=(t/(D.duration/D.scenes.length))-idx, ease=local<.2?local/.2:1;G.save();G.globalAlpha=Math.max(.35,Math.min(1,ease));G.translate((1-ease)*100,0);
-G.fillStyle=accent;G.fillRect(130,170,16,660);G.fillStyle=fg;G.font='700 62px '+JSON.stringify(family);G.textBaseline='top';wrap(s.title,1450).forEach((x,i)=>G.fillText(x,190,240+i*78));
-G.fillStyle=extras[0]||fg;G.globalAlpha=Math.max(.3,Math.min(1,ease))*.82;G.font='400 38px '+JSON.stringify(family);wrap(s.caption,1400).forEach((x,i)=>G.fillText(x,194,465+i*56));
-G.globalAlpha=1;G.fillStyle=accent;G.fillRect(190,820,Math.max(120,1500*local),8);G.fillStyle=fg;G.font='24px monospace';G.fillText(D.styleName+'  '+String(idx+1).padStart(2,'0')+'/'+String(D.scenes.length).padStart(2,'0'),190,875);
-G.restore();return C.toDataURL(type,quality)};
-window.ready=true;
-</script>`;
-    await writeFile(join(work, 'studio.html'), html);
-    await symlink(join(engine, 'node_modules'), join(work, 'node_modules'), 'dir');
-    const output = join(work, 'render.mp4');
-    await run(process.execPath, [join(engine, 'render.mjs'), '--clip', '--soft-gl', '--fps=30', '--out=' + output], work,
-      { CHROME_PATH: process.env.CHROME_PATH || '/usr/bin/google-chrome' }, 12 * 60_000);
-    return await publish(output, 'open-video');
+    const slug = String(style.sourceDetails?.slug ?? '');
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new Error(`OpenVideoHarness source slug is missing for ${style.id}`);
+    const source = join(root, 'styles', slug);
+    await access(join(source, 'swatch.js'));
+    await cp(source, join(work, slug), { recursive: true });
+    const sourceDir = join(work, slug);
+    const uv = process.env.OPEN_VIDEO_HARNESS_UV_BIN || (process.platform === 'linux' ? '/root/.local/bin/uv' : 'uv');
+    // Execute the selected upstream swatch and its source component. The former adapter drew
+    // one generic title-card canvas and ignored the 43 per-style source scenes entirely.
+    await run(uv, ['run','--with','playwright','python','tools/swatch_render.py',sourceDir,'--workers','1','--timeout','600'], root,
+      { PATH: `${dirname(uv)}:${process.env.PATH || ''}`,
+        PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH || join(process.env.HOME || '/root','.cache/ms-playwright') }, 12 * 60_000);
+    const native = join(sourceDir, 'media', 'swatch.mp4');
+    return { ...(await publishSourceSceneVideo(native,scenes,duration,work,'open-video',true)), sourceRenderer: `OpenVideoHarness/${slug}` };
   } finally { await rm(work, { recursive: true, force: true }).catch(() => {}); }
 }
 
@@ -141,14 +193,11 @@ export const NativeStyledFilm:React.FC=()=>{const f=useCurrentFrame();let k=0;wh
     await writeFile(join(work, 'src/films/index.ts'), `import type React from "react"; import { NativeStyledFilm } from "./native-style"; export type Film={id:string;component:React.FC;durationInFrames?:number;width?:number;height?:number}; export const FILMS:Film[]=[{id:"native-style",component:NativeStyledFilm,durationInFrames:${duration*30},width:1080,height:1350}];\n`);
     const output = join(work, 'render.mp4');
     await run(join(source, 'node_modules/.bin/remotion'), ['render','src/index.ts','native-style',output,'--codec=h264','--pixel-format=yuv420p','--crf=23','--muted','--scale=1'], work, {}, 12 * 60_000);
-    return await publish(output, 'animation-style');
+    return await publishSourceSceneVideo(output,scenes,duration,work,'animation-style');
   } finally { await rm(work, { recursive: true, force: true }).catch(() => {}); }
 }
 
 async function renderMotionPack(style: CatalogStyle, scenes: Scene[], duration: number) {
-  const gpuDevices = ['/dev/nvidia0', '/dev/dri/renderD128', '/dev/kfd'];
-  const gpuReady = await Promise.any(gpuDevices.map(async (device) => { await access(device); return device; })).catch(() => null);
-  if (!gpuReady) throw new Error('Motion Pack ch\u01b0a th\u1ec3 render hi\u1ec7u qu\u1ea3 b\u1eb1ng CPU tr\u00ean VPS n\u00e0y (WebGL llvmpipe). C\u1ea7n m\u00e1y d\u1ef1ng c\u00f3 GPU ho\u1eb7c m\u1ed9t b\u1ed9 render CPU ri\u00eang.');
   const root = join(PACKS, 'motion-pack'), work = await mkdtemp(join(tmpdir(), 'occ-motion-pack-'));
   try {
     const nativeLength = [10,15,30].find((n) => n >= duration);
@@ -158,7 +207,7 @@ async function renderMotionPack(style: CatalogStyle, scenes: Scene[], duration: 
     const captions=scenes.map(s=>s.caption), proof=scenes.slice(3).map(s=>({text:s.caption,source:'Nội dung khách cung cấp'}));
     const project={
       version:1,template:'ad',aspects:['16:9'],
-      brand:{name:(scenes[2]?.title||scenes[0]?.title||style.name).slice(0,40),accent:palette.accent||'#4a18ed',ink:palette.ink||'#111111',paper:palette.paper||'#f5f2ea',muted:palette.muted||'#5d5850',url:'',cta:(scenes.at(-1)?.caption||'Tìm hiểu thêm').slice(0,80)},
+      brand:{name:(scenes[2]?.title||scenes[0]?.title||style.name).slice(0,40),accent:palette.accent||'#4a18ed',ink:palette.ink||'#111111',paper:palette.paper||'#f5f2ea',muted:palette.muted||'#5d5850',url:'',cta:(scenes.at(-1)?.caption||'Tìm hiểu thêm').slice(0,40)},
       text:{headline:captions[0]||scenes[0]?.title||style.name,problem:captions.slice(1,3),product:scenes[2]?.caption||captions[2]||''},
       claims:proof,
       playbook:{format:'ad',style:String(d.id||style.id)},
@@ -176,19 +225,19 @@ async function renderMotionPack(style: CatalogStyle, scenes: Scene[], duration: 
     const native=join(work,'renders','ad-16x9.mp4'), output=join(work,'final.mp4');
     if (Math.abs(duration-nativeLength)>0.01) {
       await run(ffmpegBin(),['-nostdin','-v','error','-y','-i',native,'-t',String(duration),'-c:v','libx264','-preset','veryfast','-crf','24','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',output],work);
-      return await publish(output,'motion-pack');
+      return await publishSourceSceneVideo(output,scenes,duration,work,'motion-pack');
     }
-    return await publish(native,'motion-pack');
+    return await publishSourceSceneVideo(native,scenes,duration,work,'motion-pack');
   } finally { await rm(work,{recursive:true,force:true}).catch(()=>{}); }
 }
 
 export async function renderNativeStyledScenes(styleId: string, sourceGroup: string, input: unknown, duration: number) {
   const style=selected(styleId);
-  if ((style.sourceGroup??'99style')!==sourceGroup) throw new Error('Nhóm engine không khớp phong cách đã chọn.');
+  if ((style.sourceGroup??'original-99')!==sourceGroup) throw new Error('Nhóm engine không khớp phong cách đã chọn.');
   const scenes=input as Scene[];
   if (sourceGroup==='art-motion') return { ...await renderArtMotion(style,scenes,duration), renderer:'Art Motion' };
   if (sourceGroup==='open-video-harness') return { ...await renderOpenVideoHarness(style,scenes,duration), renderer:'OpenVideoHarness' };
   if (sourceGroup==='animation-styles') return { ...await renderAnimationStyles(style,scenes,duration), renderer:'Animation Styles' };
   if (sourceGroup==='motion-pack') return { ...await renderMotionPack(style,scenes,duration), renderer:'Motion Pack' };
-  throw new Error('99 Style uses the built-in OpenChatCut renderer.');
+  throw new Error('No source renderer is registered for this style group.');
 }

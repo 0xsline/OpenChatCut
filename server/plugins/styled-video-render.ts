@@ -15,7 +15,7 @@ const illustration = String(v?.illustration ?? ''), styleId = String(v?.styleId 
     const seconds = Number(v?.seconds);
     if (!title || title.length > 65 || !caption || caption.length > 125 || !visualDirection || visualDirection.length > 180 || !narration || narration.length > 220 || soundCue.length > 100 ||
         !Object.hasOwn(drawings, illustration) || !VIDEO_STYLES.some(s => s.id === styleId) ||
-        (sourceGroup != null && sourceGroup !== (('sourceGroup' in (VIDEO_STYLES.find(s => s.id === styleId) ?? {})) ? String((VIDEO_STYLES.find(s => s.id === styleId) as any).sourceGroup) : '99style')) ||
+        (sourceGroup != null && sourceGroup !== (('sourceGroup' in (VIDEO_STYLES.find(s => s.id === styleId) ?? {})) ? String((VIDEO_STYLES.find(s => s.id === styleId) as any).sourceGroup) : 'original-99')) ||
         !Number.isFinite(seconds) || seconds < 1 || seconds > 15) throw new Error('Invalid styled scene');
 return { title, caption, visualDirection, narration, ...(soundCue ? { soundCue } : {}), language, illustration, styleId, sourceGroup, seconds };
   });
