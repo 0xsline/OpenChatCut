@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { AbsoluteFill, Sequence, getRemotionEnvironment, useCurrentFrame } from 'remotion';
+import { previewWindowItems, previewWindowStep } from './previewWindow';
 import { CaptionsLayer } from '../captions/CaptionsLayer';
 import { GlTransition } from '../gl/GlTransition';
 import { ALL_FX, registerCustomFx } from '../gl/fx/effects';
@@ -120,7 +121,7 @@ function SelectedPreviewStatusReporter({ status, listener }: {
   return null;
 }
 
-function TimelineContent({ state, project, transparent, browserRenderer = false, selectedItemId, onSelectedPreviewStatus, sequenceLimits, forceMuted = false }: TimelineCompositionProps) {
+const TimelineContent = memo(function TimelineContent({ state, captionItems, project, transparent, browserRenderer = false, selectedItemId, onSelectedPreviewStatus, sequenceLimits, forceMuted = false }: TimelineCompositionProps & { captionItems?: TimelineItem[] }) {
   const [readyGlWindows, setReadyGlWindows] = useState<Set<string>>(() => new Set());
   const setGlWindowReady = useCallback((key: string, ready: boolean) => {
     setReadyGlWindows((current) => updateReadyGlWindows(current, key, ready));
@@ -403,12 +404,24 @@ function TimelineContent({ state, project, transparent, browserRenderer = false,
         />
       ))}
       {captionEntries.map(({ id, captions }) => captions?.enabled
-        ? <CaptionsLayer key={id} captions={captions} items={state.items} />
+        ? <CaptionsLayer key={id} captions={captions} items={captionItems ?? state.items} />
         : null)}
       {state.watermark?.enabled && state.watermark.text
         && <WatermarkLayer watermark={state.watermark} canvasH={state.height} />}
     </AbsoluteFill>
   );
+});
+
+/** The Player re-renders on every frame: only hand it the clips near the playhead,
+ *  so the cost does not grow with the length of the project. Export keeps them all. */
+function PreviewTimelineContent(props: TimelineCompositionProps) {
+  const { state, selectedItemId } = props;
+  const step = previewWindowStep(useCurrentFrame(), state.fps);
+  const windowed = useMemo(() => {
+    const items = previewWindowItems(state, step, selectedItemId);
+    return items === state.items ? state : { ...state, items };
+  }, [state, step, selectedItemId]);
+  return <TimelineContent {...props} state={windowed} captionItems={state.items} />;
 }
 
 export function TimelineComposition(props: TimelineCompositionProps) {
@@ -436,7 +449,9 @@ export function TimelineComposition(props: TimelineCompositionProps) {
   return (
     <ServerVideoDecoderContext.Provider value={videoDecoder}>
       <TimelineReadinessGate key={timelineReadinessKey(props.state, dependencies)} state={props.state} dependencies={dependencies}>
-        {() => <TimelineContent {...props} timelineId={timelineId} />}
+        {() => getRemotionEnvironment().isPlayer
+          ? <PreviewTimelineContent {...props} timelineId={timelineId} />
+          : <TimelineContent {...props} timelineId={timelineId} />}
       </TimelineReadinessGate>
     </ServerVideoDecoderContext.Provider>
   );
