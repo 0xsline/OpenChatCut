@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { AbsoluteFill, Sequence, getRemotionEnvironment, useCurrentFrame } from 'remotion';
+import { AbsoluteFill, Sequence, getRemotionEnvironment, useCurrentFrame, useRemotionEnvironment } from 'remotion';
 import { previewWindowItems, previewWindowStep } from './previewWindow';
 import { CaptionsLayer } from '../captions/CaptionsLayer';
 import { GlTransition } from '../gl/GlTransition';
@@ -425,6 +425,8 @@ function PreviewTimelineContent(props: TimelineCompositionProps) {
 }
 
 export function TimelineComposition(props: TimelineCompositionProps) {
+  // From context: the global flag stays set during an in-browser export.
+  const { isPlayer } = useRemotionEnvironment();
   const stateTimelineId = 'id' in props.state && typeof props.state.id === 'string' ? props.state.id : undefined;
   const timelineId = props.timelineId ?? stateTimelineId ?? props.project?.activeTimelineId;
   if (props.state.items.some((item) => item.kind === 'sequence') && (!props.project || !timelineId)) {
@@ -449,7 +451,7 @@ export function TimelineComposition(props: TimelineCompositionProps) {
   return (
     <ServerVideoDecoderContext.Provider value={videoDecoder}>
       <TimelineReadinessGate key={timelineReadinessKey(props.state, dependencies)} state={props.state} dependencies={dependencies}>
-        {() => getRemotionEnvironment().isPlayer
+        {() => isPlayer
           ? <PreviewTimelineContent {...props} timelineId={timelineId} />
           : <TimelineContent {...props} timelineId={timelineId} />}
       </TimelineReadinessGate>

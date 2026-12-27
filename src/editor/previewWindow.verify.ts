@@ -29,9 +29,16 @@ const groupKey = (step: number, id: string): string | undefined => continuousVid
   .find((group) => group.some((item) => item.id === id))?.map((item) => item.id).join();
 assert.equal(groupKey(3, 'r3'), groupKey(90, 'r90'));
 
-// Transition partners stay available far from the playhead.
-const far = previewWindowItems({ items: long, fps, transitions: [{ id: 't', trackId: 'V1', type: 'cross-dissolve', durationInFrames: 12, outgoingItemId: 'c1000', incomingItemId: 'c1001' }] }, 0);
-assert.ok(far.some((item) => item.id === 'c1000') && far.some((item) => item.id === 'c1001'));
-// So does the selected clip: its effect status is shown away from the playhead.
+assert.ok(previewWindowItems({ items: cut, fps }, 3).every((item) => item.id.startsWith('r')), 'the next run of the same source is not kept');
+
+// One recording with its silences cut out: clips touch but the source jumps, so each stands alone.
+const jumpCuts = Array.from({ length: 1000 }, (_, i) => clip(`j${i}`, 'V1', i * 150, 150, 'x', i * 200));
+assert.ok(previewWindowItems({ items: jumpCuts, fps }, 50).length <= 5);
+
+// A transition on every cut: both clips of the nearby ones stay, the others do not.
+const transitions = long.slice(1).map((item, i) => ({ id: `t${i}`, trackId: 'V1', type: 'cross-dissolve' as const, durationInFrames: 12, outgoingItemId: long[i]!.id, incomingItemId: item.id }));
+const dissolves = previewWindowItems({ items: long, fps, transitions }, 100).map((item) => item.id);
+assert.deepEqual(dissolves, ['c98', 'c99', 'c100', 'c101', 'c102']);
+// The selected clip stays: its effect status is shown away from the playhead.
 assert.ok(previewWindowItems({ items: long, fps }, 0, 'c900').some((item) => item.id === 'c900'));
-console.log('preview window: visible clips, stable runs, transition partners, selection passed');
+console.log('preview window: visible clips, stable runs, jump cuts, transition partners, selection passed');
