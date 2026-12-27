@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { TimelineState } from '../editor/types';
+import { buildCaptionPages } from './captionPages';
 import { CaptionTrackLane } from './CaptionTrackLane';
 import { newManualCaptions, newManualEntry } from './manualCaptions';
 import type { CaptionsData } from './types';
@@ -15,7 +16,7 @@ const drawn = (props: Partial<Parameters<typeof CaptionTrackLane>[0]>): string[]
   <CaptionTrackLane state={state} captions={captions} trackId="C1" playheadFrame={0} px={1.2} rowHeight={48}
     hidden={false} locked={false} snapping={false} trackFromClientY={() => 'C1'}
     onUpdate={noop} onMove={noop} onDelete={noop} {...props} />,
-).match(/title="cue \d+"/g) ?? [];
+).match(/title="cue [^"]*"/g) ?? [];
 
 const all = drawn({}).length;
 assert.equal(all, 3000, 'without a window the lane draws every cue');
@@ -26,4 +27,19 @@ const selected = drawn({
   selectedCaptions: [{ trackId: 'C1', kind: 'manual', laneId: entry.id, cueId: 'cue_2000' }],
 });
 assert.ok(selected.includes('title="cue 2000"'), 'the selected cue stays mounted outside the window');
-console.log('caption track lane: windowed cues and mounted selection passed');
+// At the zoom a project opens with, no caption of the window is missing.
+const DEFAULT_PX = 52 / (12 * 30);
+assert.equal(drawn({ px: DEFAULT_PX, visibleWindow: { startFrame: 0, endFrame: 7199 } }).length, 100);
+
+// Generated captions are selected by page: they stay mounted too.
+const generated: CaptionsData = { ...newManualCaptions(), sourceEntries: undefined, words };
+const pages = buildCaptionPages(generated, state.items, state.fps);
+const last = pages.at(-1)!;
+assert.ok(pages.length > 100 && !last.manual);
+const early = { captions: generated, visibleWindow: { startFrame: 0, endFrame: 1500 } };
+assert.equal(
+  drawn({ ...early, selectedCaptions: [{ trackId: 'C1', kind: 'single', pageId: last.id }] }).length,
+  drawn(early).length + 1,
+  'the selected generated caption stays mounted outside the window',
+);
+console.log('caption track lane: windowed cues, default zoom, mounted selection passed');

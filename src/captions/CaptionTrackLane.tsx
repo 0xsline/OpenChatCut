@@ -1,6 +1,6 @@
 import { useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { notifyTranslationReview } from './translation-review';
-import { captionPages } from './exportCaptions';
+import { buildCaptionPages } from './captionPages';
 import { timelineTrackIds, trackKind, type TimelineState, type TrackId } from '../editor/types';
 import type { CaptionPage, CaptionsData } from './types';
 import { theme, themeAlpha } from '../theme';
@@ -29,6 +29,10 @@ function cueText(words: Array<{ text: string }>): string {
   return words.map((word) => word.text.trim()).filter(Boolean).join(' ');
 }
 
+/** Identifies a cue in the trim and move gestures. */
+const cueGestureKey = (target: ManualCueTarget | undefined, page: CaptionPage, index: number): string =>
+  target ? `${target.laneId}:${target.index}` : `${page.start}:${index}`;
+
 function CaptionCueBlock({
   page, index, target, selectionRef, locked, selected, px, fps, moveOffsetY,
   selectionMovePreview, trim, move, selectionMove, onSelect, onDelete, onMenu,
@@ -44,7 +48,7 @@ function CaptionCueBlock({
   onMenu: (event: ReactMouseEvent, target: ManualCueTarget, selection: CaptionSelectionRef) => void;
 }) {
   const t = useT();
-  const key = target ? `${target.laneId}:${target.index}` : `${page.start}:${index}`;
+  const key = cueGestureKey(target, page, index);
   const timing = target && trim.drag?.key === key
     ? resizedManualCueTiming(target.words, target.index, trim.drag.edge, trim.drag.deltaFrames * 1000 / fps)
     : null;
@@ -185,8 +189,8 @@ export function CaptionTrackLane({
     window.addEventListener('pointerdown', closeMenu);
     return () => window.removeEventListener('pointerdown', closeMenu);
   }, [menu]);
-  const pages = captions ? captionPages(captions, state.items, state.fps) : [];
-  const selectedCueIds = new Set(selectedCaptions.map((selection) => 'cueId' in selection ? selection.cueId : undefined).filter(Boolean));
+  const pages = captions ? buildCaptionPages(captions, state.items, state.fps) : [];
+  const selectedKeys = new Set(selectedCaptions.map(captionSelectionKey));
   const drawn = visibleCaptionCues(pages, state.fps, px, visibleWindow);
   const targets = manualCueTargets(captions);
   const trim = useCaptionTrim({ state, captions, trackId, playheadFrame, px, snapping, locked, onUpdate });
@@ -307,11 +311,18 @@ export function CaptionTrackLane({
         onTrackContextMenu({ trackId, x: event.clientX, y: event.clientY, frame: frameFromClientX(event.clientX) });
       }}>
       {!pages.length && <span className="cc-caption-track-empty">{t('字幕轨道为空')}</span>}
-      {pages.map((page, index) => {
-        // A selected cue stays mounted, so a drag that scrolls the timeline is not interrupted.
-        if (!drawn.has(index) && !selectedCueIds.has(page.words[0]?.id)) return null;
+      {pages.map(({ id: pageId, page }, index) => {
         const target = page.words.length === 1 && page.words[0]?.id ? targets.get(page.words[0].id) : undefined;
         const cueId = target ? page.words[0]?.id : undefined;
+        if (!drawn.has(index)) {
+          // Selected and dragged cues stay mounted, so scrolling does not interrupt a gesture.
+          const gesture = cueGestureKey(target, page, index);
+          const selection: CaptionSelectionRef = target && cueId
+            ? { trackId, kind: 'manual', laneId: target.laneId, cueId }
+            : { trackId, kind: 'single', pageId };
+          if (trim.drag?.key !== gesture && move.drag?.key !== gesture
+            && !selectedKeys.has(captionSelectionKey(selection))) return null;
+        }
         const key = target ? `${target.laneId}:${cueId ?? 'unresolved'}` : `${page.start}:${index}`;
         const previewTarget = !target && captions
           ? findCaptionPreviewTarget(captions, state.items, state.fps, (page.start + page.end) / 2)
@@ -319,9 +330,7 @@ export function CaptionTrackLane({
         const selectionRef = target && cueId
           ? { trackId, kind: 'manual' as const, laneId: target.laneId, cueId }
           : previewTarget ? captionSelectionRef(trackId, previewTarget) : null;
-        const selected = selectedCaptions.some(
-          (selection) => captionSelectionKey(selection) === captionSelectionKey(selectionRef),
-        );
+        const selected = !!selectionRef && selectedKeys.has(captionSelectionKey(selectionRef));
         return <CaptionCueBlock key={key} page={page} index={index} target={target} selectionRef={selectionRef}
           locked={locked} selected={selected} px={px} fps={state.fps} moveOffsetY={moveOffsetY}
           selectionMovePreview={selectionMovePreview}
