@@ -740,4 +740,10 @@ export default {
   "工程库或迁移任务正在使用中，请完成当前操作后重试。": "The project store or relocation task is busy. Finish the current operation and retry.",
   "目录切换尚未恢复。请保留原目录与迁移记录，检查恢复状态后重试。": "Directory-switch recovery is incomplete. Keep the original folder and relocation records, then check recovery before retrying.",
   "存储迁移失败，原目录已保留。请检查目标目录和应用日志。": "Storage relocation failed; the original folder is retained. Check the destination folder and application logs.",
+  "小米 MiMo": "Xiaomi MiMo",
+  "小米 MiMo TTS": "Xiaomi MiMo TTS",
+  "默认 https://api.xiaomimimo.com/v1": "Default https://api.xiaomimimo.com/v1",
+  "Token Plan（tp- 开头）Key 请填 https://token-plan-cn.xiaomimimo.com/v1。": "Token Plan keys (starting with tp-) use https://token-plan-cn.xiaomimimo.com/v1 as the Base URL.",
+  "默认音色": "Default voice",
+  "内置音色：mimo_default、冰糖、茉莉、苏打、白桦、Mia、Chloe、Milo、Dean。voicedesign 模型用 instructions 描述音色；voiceclone 模型需在 voiceId 传入音频 data URL（data:audio/mpeg;base64,... 或 data:audio/wav;base64,...）。": "Built-in voices: mimo_default, 冰糖, 茉莉, 苏打, 白桦, Mia, Chloe, Milo, Dean. The voicedesign model describes the voice in instructions; the voiceclone model needs an audio data URL in voiceId (data:audio/mpeg;base64,... or data:audio/wav;base64,...).",
 } as Record<string, string>;

@@ -493,6 +493,12 @@ const overrides: Record<string, string> = {
   '该模型已于 {date} 停用': 'Questo modello è stato disattivato il {date}',
   '该模型将于 {date} 停用': 'Questo modello verrà disattivato il {date}',
   '建议改用 {model}': 'Usa {model} invece',
+  '小米 MiMo': 'Xiaomi MiMo',
+  '小米 MiMo TTS': 'Xiaomi MiMo TTS',
+  '默认 https://api.xiaomimimo.com/v1': 'Predefinito https://api.xiaomimimo.com/v1',
+  'Token Plan（tp- 开头）Key 请填 https://token-plan-cn.xiaomimimo.com/v1。': 'Le chiavi Token Plan (che iniziano con tp-) usano https://token-plan-cn.xiaomimimo.com/v1 come Base URL.',
+  '默认音色': 'Voce predefinita',
+  '内置音色：mimo_default、冰糖、茉莉、苏打、白桦、Mia、Chloe、Milo、Dean。voicedesign 模型用 instructions 描述音色；voiceclone 模型需在 voiceId 传入音频 data URL（data:audio/mpeg;base64,... 或 data:audio/wav;base64,...）。': 'Voci integrate: mimo_default, 冰糖, 茉莉, 苏打, 白桦, Mia, Chloe, Milo, Dean. Il modello voicedesign descrive la voce in instructions; il modello voiceclone richiede un data URL audio in voiceId (data:audio/mpeg;base64,... oppure data:audio/wav;base64,...).',
   ...itSettingsStorage,
 };
 

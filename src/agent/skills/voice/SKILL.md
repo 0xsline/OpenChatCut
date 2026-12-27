@@ -41,13 +41,15 @@ TTS is needed.
 Use `submit_voice` to create a TTS audio asset. The current MCP tool contract is:
 
 - `provider` is required. Configured choices may be `doubao`, `elevenlabs`,
-  `minimax`, `inworld`, `fishaudio`, `speechify`, `openai`, `gemini`,
+  `minimax`, `inworld`, `fishaudio`, `speechify`, `xiaomi`, `openai`, `gemini`,
   `mistral`, or `cartesia`. All providers are opt-in; use only providers shown
   as configured in the capabilities prompt.
 - `voiceId` is required, concrete, and provider-specific. The only exceptions are
-  deliberate MiniMax `timbreWeights` mixing, where `voiceId` must be empty, and
+  deliberate MiniMax `timbreWeights` mixing, where `voiceId` must be empty,
   Doubao when Settings → 配音 / TTS → 豆包 TTS has a default 音色 ID (the server
-  uses it when `voiceId` is omitted). Do not mix catalogs.
+  uses it when `voiceId` is omitted), and Xiaomi MiMo (saved default voice on
+  the preset model; `voicedesign` needs only `instructions`; `voiceclone` takes
+  an audio data URL in `voiceId`). Do not mix catalogs.
 - Doubao `voiceId` accepts either a curated alias from
   [references/voices.md](references/voices.md) or the exact Volcengine speaker
   ID the user supplies (for example `S_5wulnA7i2` or
@@ -65,6 +67,14 @@ Use `submit_voice` to create a TTS audio asset. The current MCP tool contract is
 - Inworld, Fish Audio, and Speechify accept only `voiceId` plus optional
   `modelId`. Do not pass expressive, speed, language, or output controls to
   these providers.
+- Xiaomi MiMo TTS accepts only `voiceId`, `modelId`, and `instructions`.
+  `mimo-v2.5-tts` (default) uses the built-in voices `mimo_default` (default),
+  `冰糖`, `茉莉`, `苏打`, `白桦`, `Mia`, `Chloe`, `Milo`, `Dean`; optional
+  `instructions` adjusts delivery. `mimo-v2.5-tts-voicedesign` requires
+  `instructions` as a natural-language voice description (omit `voiceId`).
+  `mimo-v2.5-tts-voiceclone` requires `voiceId` to be an audio data URL
+  (`data:audio/mpeg;base64,...` or `data:audio/wav;base64,...`). It outputs WAV;
+  do not pass speed, language, or other provider controls.
 - `submit_voice` creates an audio asset only. Timeline placement, replacement,
   trimming, and alignment happen later with timeline tools.
 - For long narration, multiple `submit_voice` calls can be useful: split at
@@ -186,6 +196,10 @@ For Doubao, ElevenLabs, or MiniMax, read
 submitting an option. Use it as the only source for curated preset IDs,
 provider choice, display labels, tags, and bundled sample URLs. Do not create
 voice options from memory, translated names, or broad user descriptions.
+
+Xiaomi MiMo built-in voices are listed in [references/voices.md](references/voices.md)
+but have no bundled sample URLs; offer them by name/ID and confirm the exact ID
+before `submit_voice`.
 
 For Inworld, Fish Audio, Speechify, OpenAI, Gemini, Mistral, or Cartesia, do not
 offer an invented audition list or sample URL. Ask the user for the concrete
@@ -372,14 +386,14 @@ submit_sound({
 
 | Field | Description | Notes |
 | --- | --- | --- |
-| `provider` | `doubao`, `elevenlabs`, `minimax`, `inworld`, `fishaudio`, `speechify`, `openai`, `gemini`, `mistral`, or `cartesia` | Required; configured choices only |
+| `provider` | `doubao`, `elevenlabs`, `minimax`, `inworld`, `fishaudio`, `speechify`, `xiaomi`, `openai`, `gemini`, `mistral`, or `cartesia` | Required; configured choices only |
 | `text` | Text to synthesize | Required |
-| `voiceId` | Concrete provider-specific voice ID | Required except MiniMax timbre mix |
-| `modelId` | Provider model override | ElevenLabs, Inworld, Fish Audio, Speechify, OpenAI, Gemini, Mistral, Cartesia |
+| `voiceId` | Concrete provider-specific voice ID | Required except MiniMax timbre mix, Doubao/Xiaomi saved default, Xiaomi voicedesign |
+| `modelId` | Provider model override | ElevenLabs, Inworld, Fish Audio, Speechify, Xiaomi MiMo, OpenAI, Gemini, Mistral, Cartesia |
 | `speed` | Speech speed | ElevenLabs, MiniMax, OpenAI, Cartesia |
 | `languageCode` | Language hint/code | ElevenLabs, Cartesia |
 | `outputFormat` | Provider-supported output format | ElevenLabs, OpenAI, Gemini, Mistral, Cartesia |
-| `instructions` | Natural-language delivery direction | OpenAI, Gemini |
+| `instructions` | Natural-language delivery direction / voice description | OpenAI, Gemini, Xiaomi MiMo (required for voicedesign) |
 | `speedRatio` | Speech speed | Doubao only |
 | `loudnessRatio` | Loudness | Doubao only |
 | `pitch` | Pitch | Doubao (native `pitch_rate`), MiniMax (native) |
@@ -401,11 +415,12 @@ list, display labels, tags, and sample URLs.
 
 ### Voice IDs are provider-specific — do NOT mix them
 
-The curated catalog contains separate Doubao, ElevenLabs, and MiniMax IDs.
-`vivi` / `dayi` are only Doubao; `mark` / `amelia` / `james` are only
-ElevenLabs; `female-yujie` is only MiniMax. Inworld, Fish Audio, Speechify,
-OpenAI, Gemini, Mistral, and Cartesia require a concrete provider-specific ID
-confirmed by the user and have no bundled OpenChatCut samples.
+The curated catalog contains separate Doubao, ElevenLabs, MiniMax, and Xiaomi
+MiMo IDs. `vivi` / `dayi` are only Doubao; `mark` / `amelia` / `james` are only
+ElevenLabs; `female-yujie` is only MiniMax; `mimo_default` / `冰糖` / `茉莉` are
+only Xiaomi MiMo. Inworld, Fish Audio, Speechify, OpenAI, Gemini, Mistral, and
+Cartesia require a concrete provider-specific ID confirmed by the user and have
+no bundled OpenChatCut samples.
 
 Provider choice:
 
@@ -424,8 +439,8 @@ Provider choice:
    concrete provider-specific ID confirmed by the user.
 3. Never recommend or render a curated TTS option before checking
    [references/voices.md](references/voices.md).
-4. Never invent presets or sample URLs for Inworld, Fish Audio, Speechify,
-   OpenAI, Gemini, Mistral, or Cartesia.
+4. Never invent presets or sample URLs for Xiaomi MiMo (no bundled samples),
+   Inworld, Fish Audio, Speechify, OpenAI, Gemini, Mistral, or Cartesia.
 5. Never pass provider-specific fields to a provider that does not support them.
 6. Never claim stable age, regional accent, pronunciation dictionary, or exact
    duration controls unless the selected provider exposes them.

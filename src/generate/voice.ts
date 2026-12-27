@@ -8,6 +8,7 @@ export type VoiceProvider =
   | 'inworld'
   | 'fishaudio'
   | 'speechify'
+  | 'xiaomi'
   | 'openai'
   | 'gemini'
   | 'mistral'
@@ -90,7 +91,7 @@ export async function submitVoice(args: SubmitVoiceArgs, state: TimelineState): 
   const text = args.text.trim();
   const voiceId = args.voiceId.trim();
   if (!text) throw new Error('text is required');
-  if (!voiceId && !args.timbreWeights?.length && args.provider !== 'doubao') {
+  if (!voiceId && !args.timbreWeights?.length && args.provider !== 'doubao' && args.provider !== 'xiaomi') {
     throw new Error('voiceId is required unless MiniMax timbreWeights are provided');
   }
   const response = await fetch('/generate/voice', {

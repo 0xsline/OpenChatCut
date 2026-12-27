@@ -1459,7 +1459,7 @@
     },
     {
       "name": "submit_voice",
-      "description": "Generate one TTS audio asset with ElevenLabs, Doubao, MiniMax, Inworld, Fish Audio, Speechify, OpenAI, Gemini, Mistral, or Cartesia. Creates a media-pool asset only; it does not place or replace timeline items. Confirm a configured provider and concrete provider-specific voice; MiniMax timbreWeights may mix voices with an empty voiceId.",
+      "description": "Generate one TTS audio asset with ElevenLabs, Doubao, MiniMax, Inworld, Fish Audio, Speechify, Xiaomi MiMo, OpenAI, Gemini, Mistral, or Cartesia. Creates a media-pool asset only; it does not place or replace timeline items. Confirm a configured provider and concrete provider-specific voice; MiniMax timbreWeights may mix voices with an empty voiceId.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -1472,6 +1472,7 @@
               "inworld",
               "fishaudio",
               "speechify",
+              "xiaomi",
               "openai",
               "gemini",
               "mistral",
@@ -1486,11 +1487,11 @@
           },
           "voiceId": {
             "type": "string",
-            "description": "Concrete provider-specific voice ID confirmed by the user. Required except MiniMax timbreWeights mixing and Doubao when a default speaker ID is saved in Settings. For Doubao, pass the exact Volcengine speaker ID verbatim (for example S_5wulnA7i2 or zh_female_vv_uranus_bigtts); it is sent unchanged as references[].speaker. Do not invent a preset or reuse an ID from another provider."
+            "description": "Concrete provider-specific voice ID confirmed by the user. Required except MiniMax timbreWeights mixing, Doubao when a default speaker ID is saved in Settings, and Xiaomi MiMo (saved default voice; voicedesign uses instructions only; voiceclone takes an audio data URL such as data:audio/mpeg;base64,...). For Doubao, pass the exact Volcengine speaker ID verbatim (for example S_5wulnA7i2 or zh_female_vv_uranus_bigtts); it is sent unchanged as references[].speaker. Do not invent a preset or reuse an ID from another provider."
           },
           "modelId": {
             "type": "string",
-            "description": "ElevenLabs, Inworld, Fish Audio, Speechify, OpenAI, Gemini, Mistral, or Cartesia only. Omit to use the configured model."
+            "description": "ElevenLabs, Inworld, Fish Audio, Speechify, Xiaomi MiMo, OpenAI, Gemini, Mistral, or Cartesia only. Omit to use the configured model."
           },
           "stability": {
             "type": "number",
@@ -1536,7 +1537,7 @@
           },
           "instructions": {
             "type": "string",
-            "description": "OpenAI or Gemini only. Optional natural-language delivery instructions; send only when requested and supported by the configured model."
+            "description": "OpenAI, Gemini, or Xiaomi MiMo only. Optional natural-language delivery instructions; for Xiaomi MiMo voicedesign this is the required voice description (user message), and for the preset model it is an optional style instruction. Send only when requested and supported by the configured model."
           },
           "optimizeStreamingLatency": {
             "type": "integer",

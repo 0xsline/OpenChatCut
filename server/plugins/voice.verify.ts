@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { doubaoVoice, minimaxVoiceBody, minimaxVoiceResult } from './voice-providers.ts';
+import { doubaoVoice, minimaxVoiceBody, minimaxVoiceResult, resolveXiaomiVoice, xiaomiVoice } from './voice-providers.ts';
 import { validateVoiceRequest } from './voice.ts';
 import { generateAiVoice } from './voice-ai-sdk.ts';
 import type { VoiceOptions } from './voice-types.ts';
@@ -143,6 +143,7 @@ const aiOptions: VoiceOptions = {
   inworldBaseUrl: '', inworldApiKey: '', inworldModel: '',
   fishAudioBaseUrl: '', fishAudioApiKey: '', fishAudioModel: '',
   speechifyBaseUrl: '', speechifyApiKey: '', speechifyModel: '',
+  xiaomiBaseUrl: '', xiaomiApiKey: '', xiaomiModel: '', xiaomiVoiceId: '',
   ai: {
     openaiBaseUrl: 'https://api.openai.test',
     openaiApiKey: 'openai-test-key',
@@ -188,6 +189,89 @@ const doubaoOptions: VoiceOptions = {
   }
 }
 
+const xiaomiDefault = validateVoiceRequest({ provider: 'xiaomi', text: '你好' });
+assert.equal(xiaomiDefault.provider, 'xiaomi');
+assert.equal(xiaomiDefault.outputFormat, 'wav');
+assert.equal(xiaomiDefault.sampleRate, 24_000);
+assert.throws(
+  () => validateVoiceRequest({ provider: 'xiaomi', text: '你好', voiceId: 'mimo_default', speed: 1 }),
+  /Xiaomi MiMo TTS only accepts text, voiceId, modelId, and instructions/,
+);
+assert.equal(resolveXiaomiVoice('bingtang'), '冰糖');
+assert.equal(resolveXiaomiVoice('Mia'), 'Mia');
+assert.equal(resolveXiaomiVoice('custom-voice'), 'custom-voice');
+
+const xiaomiOptions: VoiceOptions = {
+  ...aiOptions,
+  xiaomiBaseUrl: 'https://xiaomi.test/v1/',
+  xiaomiApiKey: 'xiaomi-key',
+  xiaomiModel: 'mimo-v2.5-tts',
+  xiaomiVoiceId: '',
+};
+interface XiaomiBody {
+  model?: string;
+  messages?: Array<{ role?: string; content?: string }>;
+  audio?: { format?: string; voice?: string };
+  stream?: boolean;
+}
+{
+  const originalXiaomiFetch = globalThis.fetch;
+  const requests: Array<{ url: string; auth: string | null; body: XiaomiBody }> = [];
+  globalThis.fetch = async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const headers = new Headers(init?.headers);
+    requests.push({ url, auth: headers.get('authorization'), body: JSON.parse(String(init?.body ?? '{}')) as XiaomiBody });
+    return Response.json({ choices: [{ message: { audio: { data: Buffer.from('xiaomi-audio').toString('base64') } } }] });
+  };
+  try {
+    const preset = validateVoiceRequest({ provider: 'xiaomi', text: '你好', voiceId: 'bingtang', instructions: '温柔一点' });
+    assert.equal((await xiaomiVoice(xiaomiOptions, preset)).toString(), 'xiaomi-audio');
+    await xiaomiVoice(xiaomiOptions, xiaomiDefault);
+    await xiaomiVoice({ ...xiaomiOptions, xiaomiVoiceId: 'Mia' }, xiaomiDefault);
+    assert.equal(requests[0]!.url, 'https://xiaomi.test/v1/chat/completions');
+    assert.equal(requests[0]!.auth, 'Bearer xiaomi-key');
+    assert.equal(requests[0]!.body.model, 'mimo-v2.5-tts');
+    assert.equal(requests[0]!.body.stream, false);
+    assert.deepEqual(requests[0]!.body.audio, { format: 'wav', voice: '冰糖' });
+    assert.deepEqual(requests[0]!.body.messages, [
+      { role: 'user', content: '温柔一点' },
+      { role: 'assistant', content: '你好' },
+    ]);
+    assert.equal(requests[1]!.body.audio?.voice, 'mimo_default', 'default voice fills an omitted voiceId');
+    assert.equal(requests[1]!.body.messages?.length, 1, 'no user message without instructions');
+    assert.equal(requests[2]!.body.audio?.voice, 'Mia', 'Settings default voice fills an omitted voiceId');
+
+    const design = validateVoiceRequest({
+      provider: 'xiaomi', text: '欢迎回来', modelId: 'mimo-v2.5-tts-voicedesign', instructions: '低沉磁性的中年男声',
+    });
+    await xiaomiVoice(xiaomiOptions, design);
+    const designBody = requests[3]!.body;
+    assert.equal(designBody.model, 'mimo-v2.5-tts-voicedesign');
+    assert.equal(designBody.audio?.voice, undefined, 'voicedesign omits voice');
+    assert.deepEqual(designBody.messages, [
+      { role: 'user', content: '低沉磁性的中年男声' },
+      { role: 'assistant', content: '欢迎回来' },
+    ]);
+    const noInstructions = validateVoiceRequest({ provider: 'xiaomi', text: 'x', modelId: 'mimo-v2.5-tts-voicedesign' });
+    await assert.rejects(() => xiaomiVoice(xiaomiOptions, noInstructions), /voice design requires instructions/);
+
+    const clone = validateVoiceRequest({
+      provider: 'xiaomi', text: '克隆声音', voiceId: 'data:audio/mpeg;base64,SUQz', modelId: 'mimo-v2.5-tts-voiceclone',
+    });
+    await xiaomiVoice(xiaomiOptions, clone);
+    assert.equal(requests[4]!.body.audio?.voice, 'data:audio/mpeg;base64,SUQz');
+    assert.equal(requests[4]!.body.model, 'mimo-v2.5-tts-voiceclone');
+    const badClone = validateVoiceRequest({
+      provider: 'xiaomi', text: '克隆声音', voiceId: 'not-a-data-url', modelId: 'mimo-v2.5-tts-voiceclone',
+    });
+    await assert.rejects(() => xiaomiVoice(xiaomiOptions, badClone), /voice clone requires voiceId to be an audio data URL/);
+    await assert.rejects(() => xiaomiVoice({ ...xiaomiOptions, xiaomiApiKey: '' }, validateVoiceRequest({ provider: 'xiaomi', text: 'x' })),
+      /Xiaomi MiMo TTS is not configured/);
+  } finally {
+    globalThis.fetch = originalXiaomiFetch;
+  }
+}
+
 const openAiRequest = validateVoiceRequest({
   provider: 'openai',
   text: 'Hello from OpenChatCut',
@@ -221,4 +305,4 @@ try {
   globalThis.fetch = originalFetch;
 }
 
-console.log('voice.verify: ok (provider validation + OpenAI AI SDK request)');
+console.log('voice.verify: ok (provider validation + Xiaomi MiMo TTS + OpenAI AI SDK request)');

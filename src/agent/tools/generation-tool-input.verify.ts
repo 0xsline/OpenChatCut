@@ -224,6 +224,23 @@ const speechifyVoice = buildSubmitVoiceArgs({
 assert.equal(speechifyVoice.modelId, 'simba-english');
 assert.equal(speechifyVoice.volume, undefined, 'Speechify must not receive MiniMax controls');
 
+const xiaomiVoice = buildSubmitVoiceArgs({
+  provider: 'xiaomi', text: '你好', voiceId: '冰糖', modelId: 'mimo-v2.5-tts',
+  instructions: '温柔一点', speed: 1, stability: 0.5, subtitleEnable: true,
+});
+assert.equal(xiaomiVoice.provider, 'xiaomi');
+assert.equal(xiaomiVoice.voiceId, '冰糖');
+assert.equal(xiaomiVoice.modelId, 'mimo-v2.5-tts');
+assert.equal(xiaomiVoice.instructions, '温柔一点');
+assert.equal(xiaomiVoice.speed, undefined, 'Xiaomi MiMo must not receive MiniMax/OpenAI controls');
+assert.equal(xiaomiVoice.stability, undefined, 'Xiaomi MiMo must not receive ElevenLabs controls');
+assert.equal(xiaomiVoice.subtitleEnable, undefined, 'Xiaomi MiMo must not receive MiniMax subtitle controls');
+const xiaomiVoiceDesign = buildSubmitVoiceArgs({
+  provider: 'xiaomi', text: '欢迎回来', modelId: 'mimo-v2.5-tts-voicedesign', instructions: '低沉男声',
+});
+assert.equal(xiaomiVoiceDesign.voiceId, '');
+assert.equal(xiaomiVoiceDesign.instructions, '低沉男声');
+
 const genericVoiceInput = {
   text: 'Configured provider voice',
   voiceId: 'confirmed-provider-voice-id',

@@ -3,7 +3,7 @@ import type { Plugin } from 'vite';
 
 import { generateAiVoice, isAiVoiceProvider } from './voice-ai-sdk.ts';
 import { saveVoiceAudio, saveVoiceSubtitle } from './voice-media.ts';
-import { doubaoVoice, elevenLabsVoice, fishAudioVoice, inworldVoice, minimaxVoice, speechifyVoice } from './voice-providers.ts';
+import { doubaoVoice, elevenLabsVoice, fishAudioVoice, inworldVoice, minimaxVoice, speechifyVoice, xiaomiVoice } from './voice-providers.ts';
 import type { VoiceOptions, VoiceProvider, VoiceRequest } from './voice-types.ts';
 import { validateVoiceRequest } from './voice-validation.ts';
 
@@ -15,7 +15,8 @@ async function readJson(req: IncomingMessage): Promise<VoiceRequest> {
   for await (const chunk of req) {
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += bytes.length;
-    if (total > 1_000_000) throw new Error('request body too large');
+    // Xiaomi MiMo voice clone accepts an audio data URL in voiceId (base64 ≤ 10MB).
+    if (total > 12_000_000) throw new Error('request body too large');
     chunks.push(bytes);
   }
   return JSON.parse(Buffer.concat(chunks).toString('utf8')) as VoiceRequest;
@@ -33,6 +34,7 @@ function audioDescriptor(provider: VoiceProvider, outputFormat: string, audioFor
     return { codec, sampleRate: Number(rate) };
   }
   if (provider === 'minimax') return { codec: audioFormat, sampleRate };
+  if (provider === 'xiaomi') return { codec: 'wav', sampleRate: 24_000 };
   return { codec: 'mp3', sampleRate: 24_000 };
 }
 
@@ -60,6 +62,7 @@ export function voiceGenerationPlugin(options: VoiceOptions): Plugin {
           else if (input.provider === 'doubao') bytes = await doubaoVoice(options, input);
           else if (input.provider === 'inworld') bytes = await inworldVoice(options, input);
           else if (input.provider === 'fishaudio') bytes = await fishAudioVoice(options, input);
+          else if (input.provider === 'xiaomi') bytes = await xiaomiVoice(options, input);
           else bytes = await speechifyVoice(options, input);
           const audio = audioDescriptor(input.provider, input.outputFormat, input.audioFormat, input.sampleRate);
           const saved = await saveVoiceAudio(bytes, audio.codec, audio.sampleRate);

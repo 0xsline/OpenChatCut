@@ -312,6 +312,13 @@ export const PROBES: Record<string, ProbeDef> = {
     },
     postCheck: doubaoPostCheck,
   },
+  // Xiaomi MiMo TTS: OpenAI-compatible Listen Models endpoint, zero-cost auth probe.
+  'voice/xiaomi': {
+    needs: [['XIAOMI_TTS_API_KEY']],
+    run: (get) => fetch(`${base(get, 'XIAOMI_TTS_BASE_URL', 'https://api.xiaomimimo.com/v1')}/models`, {
+      signal: t(), headers: bearer(get('XIAOMI_TTS_API_KEY')),
+    }),
+  },
   'voice/minimax': minimaxProbe,
   'voice/inworld': {
     needs: [['INWORLD_TTS_API_KEY']],
