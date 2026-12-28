@@ -27,7 +27,7 @@ const selected = drawn({
   selectedCaptions: [{ trackId: 'C1', kind: 'manual', laneId: entry.id, cueId: 'cue_2000' }],
 });
 assert.ok(selected.includes('title="cue 2000"'), 'the selected cue stays mounted outside the window');
-// At the zoom a project opens with, no caption of the window is missing.
+// At the zoom an empty project opens with, no caption of the window is missing.
 const DEFAULT_PX = 52 / (12 * 30);
 assert.equal(drawn({ px: DEFAULT_PX, visibleWindow: { startFrame: 0, endFrame: 7199 } }).length, 100);
 
