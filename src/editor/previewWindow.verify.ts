@@ -41,4 +41,12 @@ const dissolves = previewWindowItems({ items: long, fps, transitions }, 100).map
 assert.deepEqual(dissolves, ['c98', 'c99', 'c100', 'c101', 'c102']);
 // The selected clip stays: its effect status is shown away from the playhead.
 assert.ok(previewWindowItems({ items: long, fps }, 0, 'c900').some((item) => item.id === 'c900'));
+// So does the clip it dissolves into, which the transition looks up by id.
+assert.ok(previewWindowItems({ items: long, fps, transitions }, 0, 'c900').some((item) => item.id === 'c901'));
+// An audio transition splits a continuous run: the far half is not kept.
+const crossfade = [{ id: 'x', trackId: 'V1', type: 'audio-cross-fade' as const, durationInFrames: 12, outgoingItemId: 'r99', incomingItemId: 'r100' }];
+assert.equal(previewWindowItems({ items: run, fps, transitions: crossfade }, 3).length, 100);
+// The window applies from 150 clips on.
+assert.equal(previewWindowItems({ items: long.slice(0, 149), fps }, 0).length, 149);
+assert.ok(previewWindowItems({ items: long.slice(0, 150), fps }, 0).length <= 5);
 console.log('preview window: visible clips, stable runs, jump cuts, transition partners, selection passed');
