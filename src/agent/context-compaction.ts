@@ -34,7 +34,6 @@ const STALE_TOOL_RESULT_MIN_CHARS = 2_000;
 /** Single-message rescue: parts above this size are elided even inside the recent tail. */
 const RESCUE_PART_MIN_CHARS = 8_000;
 
-
 export interface AgentContextUsage {
   readonly inputTokens: number;
   /** Latest model input, when inputTokens is a cumulative counter. */

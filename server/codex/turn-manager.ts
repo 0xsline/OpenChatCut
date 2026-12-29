@@ -2,18 +2,10 @@ import { frameMime } from '../../shared/observation-grid.ts';
 import { canReadMedia, mediaInstructions, mediaTool } from './media.ts';
 import { mediaReply, mediaTarget, openMediaRead } from '../listening/media-delivery.ts';
 import { ON_DEMAND_TOOL, registerCodexTools, type ToolRegistration } from './tool-discovery.ts';
-import type {
-  CodexToolResultRequest,
-  CodexTurnRequest,
-  CodexTurnStreamEvent,
-} from '../../shared/codex-agent.ts';
+import type { CodexToolResultRequest, CodexTurnRequest, CodexTurnStreamEvent } from '../../shared/codex-agent.ts';
 import {
-  CODEX_DISABLED_FEATURES,
-  CodexAppServerClient,
-  CodexRpcError,
-  CodexTimeoutError,
-  type CodexNotification,
-  type CodexServerRequest,
+  CODEX_DISABLED_FEATURES, CodexAppServerClient, CodexRpcError, CodexTimeoutError,
+  type CodexNotification, type CodexServerRequest,
 } from './app-server.ts';
 
 const THREAD_START_TIMEOUT_MS = 20_000;
@@ -63,9 +55,7 @@ function tokenCount(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
-function contextUsageEvent(
-  params: Record<string, unknown>,
-): Extract<CodexTurnStreamEvent, { type: 'context-usage' }> | null {
+function contextUsageEvent(params: Record<string, unknown>): Extract<CodexTurnStreamEvent, { type: 'context-usage' }> | null {
   const usage = object(params.tokenUsage);
   const total = object(usage?.total);
   // The app-server total includes every tool round. Only the latest prompt
@@ -99,13 +89,7 @@ function sessionError(error: unknown): string {
   return 'Codex app-server stopped before the turn completed.';
 }
 
-/**
- * Surface a user-facing message from a codex `error` notification. The codex
- * app-server sends `{ error: { message, codexErrorInfo, ... }, willRetry }`;
- * the previous code dropped that detail behind a generic "Try again.", which
- * left users unable to act (e.g. an OpenAI usage-limit). Translate the common
- * fatal reasons into actionable Chinese copy and keep the original detail.
- */
+/** Explain fatal Codex errors in Chinese and preserve the server's message for troubleshooting. */
 function codexErrorNotificationSummary(params: Record<string, unknown>): string {
   const err = object(params.error);
   const detail = typeof err?.message === 'string' ? err.message.trim().slice(0, ERROR_SUMMARY_LIMIT) : '';
@@ -256,12 +240,7 @@ export class CodexTurnManager {
     return this.sessions.has(requestId);
   }
 
-  async run(
-    client: CodexAppServerClient,
-    request: CodexTurnRequest,
-    emit: StreamSink,
-    signal: AbortSignal,
-  ): Promise<void> {
+  async run(client: CodexAppServerClient, request: CodexTurnRequest, emit: StreamSink, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted();
     if (this.sessions.has(request.requestId)) throw new Error('requestId is already active');
     const session = createSession(request, client, emit);

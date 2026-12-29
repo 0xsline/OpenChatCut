@@ -3,24 +3,14 @@ import { existsSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  app,
-  BrowserWindow,
-  dialog,
-  ipcMain,
-  Menu,
-  screen,
-  shell,
-  type OpenDialogOptions,
-  type SaveDialogOptions,
+  app, BrowserWindow, dialog, ipcMain, Menu, screen, shell,
+  type OpenDialogOptions, type SaveDialogOptions,
 } from 'electron';
 import { buildTextContextMenuTemplate } from './context-menu.ts';
 import { startEmbeddedServer } from './embedded-server.ts';
 import type { ConfirmSkillExecution } from '../server/plugins/skill-exec.ts';
 import { createTransparentMovProxy, importLocalMedia } from '../server/local-media-import.ts';
-import {
-  createLocalMediaImportHandler,
-  LOCAL_MEDIA_IMPORT_CHANNEL,
-} from './local-media-bridge.ts';
+import { createLocalMediaImportHandler, LOCAL_MEDIA_IMPORT_CHANNEL } from './local-media-bridge.ts';
 import { installProjectStoreIpc } from './project-store-ipc.ts';
 import { installEditorAuthIpc } from './editor-auth-ipc.ts';
 import { installDesktopUpdateIpc } from './update-ipc.ts';
@@ -28,10 +18,7 @@ import { supportsDirectDesktopUpdates } from './update-service.ts';
 import { installDesktopInferenceIpc } from './native-inference-ipc.ts';
 import { detectDesktopHardwareProfile } from './native-hardware-profile.ts';
 import { installDirectoryWatchIpc } from './directory-watch-ipc.ts';
-import {
-  AGENT_IMPORT_ROOTS_KEY,
-  importAgentPathsWithGrant,
-} from '../server/local-path-import.ts';
+import { AGENT_IMPORT_ROOTS_KEY, importAgentPathsWithGrant } from '../server/local-path-import.ts';
 import { getKey, setKeys } from '../server/keystore.ts';
 import { AGENT_PATH_IMPORT_CHANNEL } from '../shared/directory-import.ts';
 import { AGENT_LOCAL_MEDIA_CHANNEL } from '../shared/agent-local-media.ts';
@@ -60,10 +47,7 @@ import { applyDesktopWindowFrame, desktopWindowFrameOptions } from './window-fra
 import { applyResponsiveWindowScale, DESKTOP_UI_SCALE_MAX, DESKTOP_UI_SCALE_MIN, installResponsiveWindowScale, parseUserUiScale } from './window-scale.ts';
 import { migrateUiScaleBase } from './ui-scale-migration.ts';
 import { resolveInitialDesktopWindowBounds } from './window-scale.ts';
-import {
-  createExportDirectoryGrant,
-  type ExportDirectoryGrantDescriptor,
-} from '../server/export-destinations.ts';
+import { createExportDirectoryGrant, type ExportDirectoryGrantDescriptor } from '../server/export-destinations.ts';
 import { resolveExportRevealTarget } from './export-reveal.ts';
 import {
   persistExportDirectory,
