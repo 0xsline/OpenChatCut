@@ -206,10 +206,20 @@ for (const [localId, upstreamId] of Object.entries(PROVIDERS)) {
   );
 }
 
+// HopBase has no models.dev entry. These Chat Completions IDs match OpenAI
+// and use the same limits (hop-base.com/en/docs/protocols/openai-sdk).
+// Keep the list explicit since availability depends on the key's groups.
+const hopbase = Object.fromEntries(
+  ['gpt-5.6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra'].map((id) => {
+    if (!providers.openai[id]) throw new Error(`Missing OpenAI model for HopBase: ${id}`);
+    return [id, providers.openai[id]];
+  }),
+);
+
 const catalog = {
   version: 1,
   source: SOURCE_URL,
-  providers: { ...providers, byteplus: BYTEPLUS_MODELS, runcrate: RUNCRATE_MODELS },
+  providers: { ...providers, byteplus: BYTEPLUS_MODELS, runcrate: RUNCRATE_MODELS, hopbase },
 };
 await mkdir(dirname(OUTPUT_PATH), { recursive: true });
 await writeFile(OUTPUT_PATH, `${JSON.stringify(catalog, null, 2)}\n`, 'utf8');

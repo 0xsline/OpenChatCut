@@ -172,6 +172,13 @@ export const LLM_PROVIDER_PRESETS = [
     baseUrl: 'https://api.runcrate.ai/v1',
     defaultModel: 'deepseek-ai/DeepSeek-V4.1-Flash',  },
   {
+    id: 'hopbase',
+    label: 'HopBase',
+    protocol: 'openai-compatible',
+    baseUrl: 'https://api.hop-base.com/v1',
+    defaultModel: 'gpt-5.6-sol',
+  },
+  {
     id: 'ollama',
     label: 'Ollama (Local)',
     protocol: 'openai-compatible',

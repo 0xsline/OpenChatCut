@@ -247,6 +247,35 @@ assert.match(networkMessage(Object.assign(new Error('The operation was aborted d
   }
 }
 
+// HopBase lists only models available to the supplied key.
+{
+  const originalFetch = globalThis.fetch;
+  const calls: Array<[string, string, string | null]> = [];
+  globalThis.fetch = async (input, init) => {
+    const auth = new Headers(init?.headers).get('authorization');
+    calls.push([init?.method ?? 'GET', String(input), auth]);
+    if (auth !== 'Bearer hb-test') return Response.json({ error: { code: 'invalid_api_key' } }, { status: 401 });
+    return Response.json({ data: [{ id: 'gpt-5.6-sol' }, { id: 'gpt-image-2' }, { id: 'gpt-5.6-luna' }] });
+  };
+  try {
+    const missing = await runProbe('llm/hopbase', { LLM_HOPBASE_API_KEY: '', LLM_OPENAI_API_KEY: 'other' });
+    assert.equal(missing.ok, false);
+    assert.equal(calls.length, 0);
+    const rejected = await runProbe('llm/hopbase', { LLM_HOPBASE_API_KEY: 'invalid' });
+    assert.equal(rejected.ok, false);
+    assert.equal(rejected.status, 401);
+    const ok = await runProbe('llm/hopbase', { LLM_HOPBASE_API_KEY: 'hb-test' });
+    assert.equal(ok.ok, true);
+    assert.deepEqual(ok.models, ['gpt-5.6-luna', 'gpt-5.6-sol']);
+    assert.deepEqual(calls, [
+      ['GET', 'https://api.hop-base.com/v1/models', 'Bearer invalid'],
+      ['GET', 'https://api.hop-base.com/v1/models', 'Bearer hb-test'],
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
 // 7d. Runcrate uses the generic OpenAI-compatible probe: Bearer key on /models.
 {
   const originalFetch = globalThis.fetch;

@@ -8,7 +8,7 @@ import {
 } from './llm-config.ts';
 import { proxyMiddleware } from './proxy.ts';
 import { llmProxyPlugin, llmProviderForRequest } from './plugins/llm-proxy.ts';
-import { LLM_PROVIDER_PRESETS, normalizeLlmProvider } from '../shared/llm-providers.ts';
+import { LLM_PROVIDER_PRESETS, normalizeLlmProvider, protocolForProvider } from '../shared/llm-providers.ts';
 
 async function listen(server: Server): Promise<number> {
   await new Promise<void>((resolve, reject) => {
@@ -36,6 +36,8 @@ assert.equal(resolveLlmBaseUrl('api-route', ''), 'https://global.api-route.com/v
 assert.equal(resolveLlmBaseUrl('requesty', 'https://router.eu.requesty.ai/v1'), 'https://router.eu.requesty.ai/v1');
 assert.equal(resolveLlmBaseUrl('cheaperinference', ''), 'https://api.cheaperinference.com/v1');
 assert.equal(resolveLlmBaseUrl('opper', ''), 'https://api.opper.ai/v3/compat');
+assert.equal(protocolForProvider('hopbase'), 'openai-compatible');
+assert.equal(resolveLlmBaseUrl('hopbase', ''), 'https://api.hop-base.com/v1');
 assert.equal(resolveLlmBaseUrl('runcrate', ''), 'https://api.runcrate.ai/v1');assert.equal(resolveLlmBaseUrl('gemini', ''), 'https://generativelanguage.googleapis.com/v1beta');
 assert.equal(resolveLlmBaseUrl('openai', 'https://api.openai.com', ''), 'https://api.openai.com/v1');
 assert.equal(resolveLlmBaseUrl('anthropic', 'https://relay.test/api', ''), 'https://relay.test/api/v1');
@@ -46,10 +48,14 @@ assert.equal(llmOperationPath('api-route'), '/chat/completions');
 assert.equal(llmOperationPath('cheaperinference'), '/chat/completions');
 assert.equal(llmOperationPath('opper'), '/chat/completions');
 
+assert.equal(llmOperationPath('hopbase'), '/chat/completions');
 assert.equal(llmOperationPath('runcrate'), '/chat/completions');// ── llmHeaders: Inject upstream authentication according to the protocol (google=x-goog-api-key;anthropic=x-api-key; the rest Bearer) ──
 {
   const { KEY_NAMES, seedKeystore } = await import('./keystore.ts');
   const { llmErrorMessage, llmHeaders } = await import('./plugins/llm-proxy.ts');
+  assert.deepEqual(KEY_NAMES.filter(name => name.startsWith('LLM_HOPBASE_')).sort(), [
+    'LLM_HOPBASE_API_KEY', 'LLM_HOPBASE_BASE_URL', 'LLM_HOPBASE_MODEL',
+  ]);
   seedKeystore({
     ...Object.fromEntries(KEY_NAMES.map((name) => [name, ''])),
     LLM_PROVIDER: 'anthropic',
@@ -61,6 +67,7 @@ assert.equal(llmOperationPath('runcrate'), '/chat/completions');// ── llmHea
     LLM_CHEAPERINFERENCE_API_KEY: 'ci_live_1',
     LLM_OPPER_API_KEY: 'op-1',
     LLM_XAI_OAUTH_API_KEY: 'stale-oauth-token',
+    LLM_HOPBASE_API_KEY: 'hb-test',
     LLM_RUNCRATE_API_KEY: 'rc-1',
     LLM_API_KEY: 'ak-1',
   } as Record<string, string>);
@@ -85,6 +92,8 @@ assert.equal(llmOperationPath('runcrate'), '/chat/completions');// ── llmHea
   assert.deepEqual(llmHeaders(reqFor('opper')), { authorization: 'Bearer op-1' },
     'Opper uses its own provider key as an OpenAI-compatible Bearer');
   assert.deepEqual(llmHeaders(reqFor('anthropic')), { 'x-api-key': 'ak-1', 'anthropic-version': '2023-06-01' }, 'anthropic x-api-key(经遗留迁移)');
+  assert.equal(llmProviderForRequest(reqFor('hopbase')), 'hopbase');
+  assert.deepEqual(llmHeaders(reqFor('hopbase')), { authorization: 'Bearer hb-test' });
   assert.deepEqual(llmHeaders(reqFor('runcrate')), { authorization: 'Bearer rc-1' },
     'Runcrate uses its own provider key as an OpenAI-compatible Bearer');  assert.deepEqual(llmHeaders(reqFor('anthropic')), { 'x-api-key': 'ak-1', 'anthropic-version': '2023-06-01' }, 'anthropic x-api-key(经遗留迁移)');  assert.deepEqual(llmHeaders(reqFor('xai-oauth')), {}, 'xAI OAuth 不回退到可能失效的持久化 token');
   assert.match(llmErrorMessage(401, reqFor('gemini')), /Gemini.*设置.*API Key/, '认证错误给设置入口');

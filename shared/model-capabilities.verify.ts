@@ -78,6 +78,17 @@ assert.deepEqual(resolveModelCapabilities(identity('opper', 'gpt-5.4-mini')),
 assert.equal(resolveModelCapabilities(identity('opper', 'unknown-custom-model')).supportsTools.value, false,
   'unknown Opper models keep the conservative fallback');
 
+const hopbaseDefault = resolveModelCapabilities(identity('hopbase', 'gpt-5.6-sol'));
+assert.equal(hopbaseDefault.supportsTools.value, true);
+assert.equal(hopbaseDefault.supportsTools.source, 'catalog');
+assert.equal(hopbaseDefault.supportsImages.value, true);
+assert.equal(hopbaseDefault.supportsReasoning.value, true);
+assert.equal(hopbaseDefault.contextWindowTokens.value, 1_050_000);
+assert.equal(hopbaseDefault.maxOutputTokens.value, 128_000);
+assert.ok(bundledChatModels('hopbase').includes('gpt-5.6-terra'));
+assert.ok(listVisionModels('hopbase').includes('gpt-5.6-luna'));
+assert.equal(resolveModelCapabilities(identity('hopbase', 'unknown-custom-model')).supportsTools.value, false);
+
 // Runcrate's hand-vendored catalog gives its default model editing tools.
 const runcrateDefault = resolveModelCapabilities(identity('runcrate', 'deepseek-ai/DeepSeek-V4.1-Flash'));
 assert.equal(runcrateDefault.supportsTools.value, true);
