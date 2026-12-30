@@ -126,7 +126,11 @@ function MediaSource({ item, trim, fit, elRef, decoder, onVideoFrame }: {
   if (decoder === 'webcodecs') {
     return <MediaVideo src={item.src!} trimBefore={trim} playbackRate={item.playbackRate ?? 1} muted headless onVideoFrame={onVideoFrame} />;
   }
-  return <Video ref={elRef as React.MutableRefObject<HTMLVideoElement | null>} src={item.src!} trimBefore={trim} playbackRate={item.playbackRate ?? 1} muted style={style} />;
+  // A late texture can trail the playhead for the entire transition under Remotion's
+  // default tolerance. Resync just this muted input without stalling the Player.
+  return <Video ref={elRef as React.MutableRefObject<HTMLVideoElement | null>} src={item.src!}
+    trimBefore={trim} playbackRate={item.playbackRate ?? 1} muted style={style}
+    acceptableTimeShiftInSeconds={0.1} pauseWhenBuffering={false} />;
 }
 
 export function GlTransition({ type, direction, L, windowStart, outgoing, incoming, trimOut, trimIn, width, height, fit, outgoingBackgroundFill = false, incomingBackgroundFill = false, customFrag, customUniforms, previewTargetId, onPreviewStatus, onReadyChange }: GlTransitionProps) {

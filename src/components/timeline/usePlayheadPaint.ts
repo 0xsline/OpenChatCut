@@ -70,6 +70,7 @@ function audioOutputLatencySeconds(): number {
 interface MediaMetadataSyncPlayer {
   getContainerNode(): EventTarget | null;
   seekTo(frame: number): void;
+  isPlaying(): boolean;
 }
 
 function attachMediaMetadataSync(
@@ -79,7 +80,11 @@ function attachMediaMetadataSync(
   const target = player?.getContainerNode() ?? null;
   if (!player || !target) return () => undefined;
   const options = { capture: true };
-  const onLoadedMetadata = () => player.seekTo(getDesiredFrame());
+  // PlayerRef.seekTo() pauses a playing Player and then resumes it, so media that
+  // loads mid-playback would stutter it; the Player syncs that media itself.
+  const onLoadedMetadata = () => {
+    if (!player.isPlaying()) player.seekTo(getDesiredFrame());
+  };
   target.addEventListener('loadedmetadata', onLoadedMetadata, options);
   return () => target.removeEventListener('loadedmetadata', onLoadedMetadata, options);
 }
