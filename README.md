@@ -74,15 +74,28 @@
 ---
 ## Sponsors
 
+<!-- Sponsor slot 2 -->
 <p align="center">
-  <a href="https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=openchatcut"><img src="assets/readme-pic/ofox-logo.svg" width="300" alt="OfoxAI" /></a>
+  <a href="https://hiapi.ai/invite/openchatcut?utm_source=github&utm_medium=sponsor&utm_campaign=openchatcut&utm_content=readme_en">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/readme-pic/hiapi-logo-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="assets/readme-pic/hiapi-logo-light.svg" />
+      <img src="assets/readme-pic/hiapi-logo-light.svg" width="240" alt="HiAPI" />
+    </picture>
+  </a>
 </p>
 
-**OfoxAI: Text, image, and video AI in one platform**
+**HiAPI — One API key and hosted MCP for 150+ video, image, audio and language models**
 
-OfoxAI is a unified API platform for text, image, and video AI, with video models from the Seedance, MiniMax (Hailuo), and Wan families. Choose models for AI applications, agents, creative ideation, image generation, and video assets through one platform.
+Generate assets for OpenChatCut, Agent Skills and Remotion with one API key or **15 hosted MCP tools** (`https://mcp.hiapi.sh/mcp`). Pay as you go with no subscription. HiAPI automatically refunds credits for failed tasks and provides permanent CDN links for generated assets.
 
-[Explore OfoxAI models and APIs →](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=openchatcut)
+- **Video** — At 480p, Seedance 2.0-mini costs &#36;0.0177/s without a reference video. Kling 4.5 Preview costs &#36;0.0631/s and HappyWan costs &#36;0.031/s at the same resolution. Seedance 2.6, Veo 3.1 and MiniMax H3 are also available.
+- **Images** — At 1K, Seedream 5.5 starts at &#36;0.0156/image and Nano Banana 3 at &#36;0.0286/image. HiAPI also supports GPT Image 2.6.
+- **Scripts, voice and music** — Write scripts with Claude, GPT, Gemini or DeepSeek, then generate voiceovers with ElevenLabs and music with MiniMax Music.
+
+🎁 Get **200 free credits** at signup. Use the OpenChatCut link for **5% extra** on your first top-up, in addition to the standard bonus of up to 12%.
+
+[Explore HiAPI models, pricing & MCP →](https://hiapi.ai/invite/openchatcut?utm_source=github&utm_medium=sponsor&utm_campaign=openchatcut&utm_content=readme_en)
 
 <br />
 
@@ -695,6 +708,16 @@ selected provider. Anonymous access has per-IP quotas; provider errors are retur
 without switching providers. An optional `KEENABLE_API_KEY` only lifts Keenable's
 anonymous rate limits; Keenable works without it.
 
+For script references from selected publishers, choose **Context.dev** in web
+settings or set `WEB_SEARCH_PROVIDER=contextdev` and `CONTEXT_DEV_API_KEY`.
+Optionally set `CONTEXT_DEV_DOMAINS=example.org,example.com` to restrict results
+to [up to 100 domains](https://docs.context.dev/search/filters.md) and their
+subdomains. Only a search sends the query (up to 500 characters), result limit
+and optional domains to Context.dev. It returns links, titles, descriptions
+and available dates, not full pages. The local configuration check only checks
+key presence. A tool cannot override this search selection. Page reads require
+explicit `provider: "firecrawl"` and its own key.
+
 Leaving `WEB_SEARCH_PROVIDER` empty or setting `firecrawl` keeps Firecrawl, and
 `disabled` turns basic search and page reading off. A tool call can pick
 `provider: "firecrawl"`, and `"parallel"`/`"keenable"` only once that provider is
@@ -702,7 +725,7 @@ enabled. Search locale and time filters, screenshots, browser actions, structure
 extraction, full-page formats, mapping, crawling and batch scraping always need
 Firecrawl and its key.
 
-Related search and page-reading calls reuse an opaque conversation ID. Clearing
+Parallel and Keenable calls reuse an opaque conversation ID. Clearing
 the chat starts a new ID; the project ID and chat text are never used as that ID.
 
 ## Contributing

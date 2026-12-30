@@ -74,15 +74,28 @@
 ---
 ## 赞助商
 
+<!-- Sponsor slot 2 -->
 <p align="center">
-  <a href="https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=openchatcut"><img src="assets/readme-pic/ofox-logo.svg" width="300" alt="OfoxAI" /></a>
+  <a href="https://hiapi.ai/invite/openchatcut?utm_source=github&utm_medium=sponsor&utm_campaign=openchatcut&utm_content=readme_zh">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/readme-pic/hiapi-logo-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="assets/readme-pic/hiapi-logo-light.svg" />
+      <img src="assets/readme-pic/hiapi-logo-light.svg" width="240" alt="HiAPI" />
+    </picture>
+  </a>
 </p>
 
-**OfoxAI：一个平台，连接文本、图像与视频 AI**
+**HiAPI — 用一个 API Key 和托管 MCP 调用 150+ 视频、图像、音频与语言模型**
 
-OfoxAI 是统一的 AI API 平台，汇集文本、图像和视频模型，支持 Seedance、MiniMax（海螺）、Wan 等视频模型系列。从 AI 应用与智能体开发，到创意构思、图像生成和视频素材制作，通过一个平台选择适合的模型。
+通过一个 API Key 或 **15 个托管 MCP 工具**（`https://mcp.hiapi.sh/mcp`），为 OpenChatCut 多轨时间线、Agent Skills 和 Remotion 项目生成素材。HiAPI 按量计费，无需订阅。任务失败时自动退还预扣积分，生成的素材自带永久 CDN 直链。
 
-[探索 OfoxAI 模型与 API →](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=openchatcut)
+- **视频生成** — 以 480p 为例，Seedance 2.0-mini 不使用参考视频时为 &#36;0.0177/秒，Kling 4.5 Preview 为 &#36;0.0631/秒，HappyWan 为 &#36;0.031/秒。另支持 Seedance 2.6、Veo 3.1 和 MiniMax H3。
+- **图像生成** — 以 1K 为例，Seedream 5.5 低至 &#36;0.0156/张，Nano Banana 3 低至 &#36;0.0286/张。另支持 GPT Image 2.6。
+- **脚本与音频** — 用 Claude、GPT、Gemini 或 DeepSeek 写脚本，用 ElevenLabs 配音，用 MiniMax Music 配乐。
+
+🎁 新用户注册即送 **200 积分**。通过 OpenChatCut 专属链接注册，首充除常规加赠（最高 12%）外，**额外再送 5%**。
+
+[立即体验 HiAPI 模型与 MCP →](https://hiapi.ai/invite/openchatcut?utm_source=github&utm_medium=sponsor&utm_campaign=openchatcut&utm_content=readme_zh)
 
 <br />
 
@@ -681,10 +694,17 @@ Markdown 摘要，网页阅读返回 Markdown 正文；Parallel 搜索返回来�
 服务商报错时不会自动切换到其他服务商。可选填 `KEENABLE_API_KEY` 仅用于提升 Keenable 的匿名限流，
 不填也能使用。
 
+如需为视频脚本查找指定发布者的资料，可在网页搜索设置中选择 **Context.dev**，或设置
+`WEB_SEARCH_PROVIDER=contextdev` 和独立的 `CONTEXT_DEV_API_KEY`。可选设置
+`CONTEXT_DEV_DOMAINS=example.org,example.com`，将结果限定在[最多 100 个域名](https://docs.context.dev/search/filters.md)
+及其子域名内。仅在搜索时向 Context.dev 发送查询（最多 500 字符）、数量和可选域名列表。
+返回标题、链接、摘要和可用的发布日期，不包含全文。本地配置检查只确认是否已填写密钥。
+工具不能覆盖此搜索选择。阅读网页需显式使用 `provider: "firecrawl"` 和它自己的密钥。
+
 `WEB_SEARCH_PROVIDER` 留空或设为 `firecrawl` 时使用 Firecrawl，设为 `disabled` 会关闭基础搜索与网页阅读。
 工具调用可以显式选择 `provider: "firecrawl"`；只有启用对应服务商后才能选择 `"parallel"` / `"keenable"`。
 搜索地区/语言/时间过滤、截图、浏览器动作、结构化提取、完整页面格式、站点映射、爬取和批量抓取
-始终需要 Firecrawl Key。相关搜索与网页阅读共用不透明的会话 ID；清空聊天后生成新 ID，
+始终需要 Firecrawl Key。Parallel 和 Keenable 的相关搜索与网页阅读共用不透明的会话 ID；清空聊天后生成新 ID，
 不会使用工程 ID 或聊天文本作为会话 ID。
 
 ## 贡献

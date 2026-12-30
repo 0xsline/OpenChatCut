@@ -276,6 +276,84 @@ const varState: TimelineState = {
   assert.ok(noAsset.error, 'unknown asset errors');
 }
 
+// Phrases match in every script, and a phrase never shrinks to its ASCII or Chinese part.
+{
+  const session = (texts: string[]) => {
+    const transcript = texts.map((text, i) => ({ text, start: i * 200, end: (i + 1) * 200, speaker: 'A' }));
+    const d = makeDraft(docFromTimeline({
+      fps: 30, width: 1920, height: 1080, selectedId: null,
+      items: [{ id: 'clip', track: 'A1', startFrame: 0, durationInFrames: texts.length * 6, name: 'vo', kind: 'audio', src: '/vo.mp3', transcript }],
+    }));
+    const c: AgentContext = { commands: d.commands, getState: d.getState, getDoc: d.getDoc, getCreativeMode: () => null, templates: [], audio: [] };
+    const run = (name: string, args: Record<string, unknown>) => execTranscriptTool(name, { track: 'A1', ...args }, c) as Promise<Record<string, unknown>>;
+    return { run, cut: () => d.getState().items[0]!.deletedWordIdx ?? [] };
+  };
+
+  // [transcript words, query, indices of the words that must be cut]
+  const cases: Array<[string[], string, number[]]> = [
+    [['في', '2', 'أيار', 'انتهت', 'الحرب', 'العالمية', '2،'], 'الحرب العالمية 2', [4, 5, 6]],
+    [['قال', 'شكراً', 'لكم'], 'شكرا', [1]],
+    [['через', '5', 'минут', 'и', '17', 'секунд.'], '17 секунд', [4, 5]],
+    [['यह', 'हिंदी', 'में', 'है'], 'हिंदी में', [1, 2]],
+    [['το', 'Πανεπιστήμιο', 'της', 'Αθήνας'], 'πανεπιστήμιο της', [1, 2]],
+    [['the', 'caf', 'near', 'the', 'café'], 'café', [4]],
+    [['私は', '東京タワー', 'です'], '東京タワー', [1]],
+    [['ฉัน', 'ชอบ', 'กรุงเทพ'], 'กรุงเทพ', [2]],
+    [['𠮷野家', 'の', '牛丼'], '牛丼', [2]], // the first letter takes two UTF-16 units
+    [['I', '❤️', 'step', '1️⃣', 'now'], 'step 1 now', [2, 3, 4]],
+    [['今天', '你好', '世界'], '你好 世界', [1, 2]],
+    [['今天', '你好', '世界'], '你好世界', [1, 2]],
+    [['明日', '東京', 'に', '行', 'く'], '東京に行く', [1, 2, 3, 4]],
+    [['工人', '民主', '和', '人民'], '人民', [3]], // a hit inside words wins over one across them
+    [['工人', '人', '人'], '人人', [1, 2]], // the safe match overlaps a rejected one
+    [['你好，', '世界！'], '你好世界', [0, 1]],
+    [['𠮷野', '家'], '𠮷野家', [0, 1]],
+  ];
+  for (const [texts, query, expected] of cases) {
+    const found = session(texts);
+    const hit = await found.run('find_transcript', { query });
+    assert.deepStrictEqual([hit.wordStart, hit.wordCount], [expected[0], expected.length], `find_transcript: ${query}`);
+    const deleted = session(texts);
+    await deleted.run('delete_text', { query });
+    assert.deepStrictEqual(deleted.cut(), expected, `delete_text: ${query}`);
+  }
+
+  // ASR words are the smallest timed units. A partial match must never cut extra speech.
+  const unsafe: Array<[string[], string]> = [
+    [['工人', '民主'], '人民'],
+    [['中国人', '民银行'], '中国人民'],
+    [['工人', '民'], '人民'],
+    [['工人', '民主'], '人 民'],
+    [['𠮷野', '家'], '野家'],
+  ];
+  for (const [texts, query] of unsafe) {
+    const s = session(texts);
+    assert.strictEqual((await s.run('delete_text', { query })).deleted, false, `must reject partial cut: ${query}`);
+    assert.deepStrictEqual(s.cut(), [], `no words deleted: ${query}`);
+    assert.strictEqual((await s.run('find_transcript', { query })).found, false, `no cross-word fragment: ${query}`);
+  }
+  for (const [text, query] of [['東京タワー', 'タワー'], ['scatter', 'cat'], ['17', '7']] as const) {
+    const s = session([text]);
+    assert.strictEqual((await s.run('find_transcript', { query })).found, true, 'lookup can locate a substring');
+    assert.strictEqual((await s.run('delete_text', { query })).deleted, false, 'a substring cannot delete its enclosing word');
+    assert.deepStrictEqual(s.cut(), []);
+  }
+
+  const fuzzy = await session(['明日', '東京', 'に', '行', 'く']).run('find_transcript', { query: '東京に行く', fuzzy: true });
+  assert.deepStrictEqual([fuzzy.matchCount, fuzzy.wordStart, fuzzy.wordCount], [1, 1, 4], 'fuzzy: the phrase, not each of its tokens');
+  const fragment = await session(['中国人', '民银行']).run('find_transcript', { query: '中国人民', fuzzy: true });
+  assert.strictEqual(fragment.found, false, 'fuzzy lookup must not return just one fragment of an unspaced phrase');
+
+  const missing = session(['الحرب', 'العالمية', '1', 'و', '2']);
+  assert.strictEqual((await missing.run('delete_text', { query: 'الأولى 2' })).deleted, false, 'only the digit is in the transcript');
+  assert.deepStrictEqual(missing.cut(), []);
+
+  // clean_script: "ahí" (there) is a word; without its accent it would read as the filler "ah".
+  const fillers = session(['Um,', 'está', 'ahí', '嗯', 'uh']);
+  await fillers.run('clean_script', {});
+  assert.deepStrictEqual(fillers.cut(), [0, 3, 4], 'clean_script removes fillers only');
+}
+
 // retry_transcription 无 media src → 明确 error(不跑网络)
 {
   const noSrc: TimelineState = {

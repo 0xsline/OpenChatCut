@@ -1,6 +1,7 @@
 import type { AgentContext } from '../context';
 import { resolveTrackId, trackAlias, type TimelineItem, type TimelineState } from '../../editor/types';
 import { itemEditOpts, itemWindow, keptSegments, type EditOpts } from '../../transcript/edit';
+import { NO_SPACE_SCRIPT, normalizeTranscriptText } from '../../transcript/normalize';
 import { hasOperationalTranscript, msToFrame, type TranscriptWord } from '../../transcript/types';
 
 // find_transcript — Parameter surface: query (required) + asset / track / fuzzy /
@@ -18,27 +19,13 @@ const MAX_LIMIT = 100;
 const FUZZY_MAX_SKIP = 3;
 
 export function normalize(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9一-鿿]+/g, ' ').trim();
+  return normalizeTranscriptText(s, ' ').trim();
 }
 
-/** Locate a phrase in a word list; returns the first covering [start, start+count) run. */
+/** Edits can only address whole timed words, even when a lookup can locate a substring. */
 export function findPhrase(words: TranscriptWord[], query: string): { start: number; count: number } | null {
-  const q = normalize(query);
-  if (!q) return null;
-  let joined = '';
-  const charWord: number[] = [];
-  words.forEach((w, i) => {
-    const t = normalize(w.text);
-    if (!t) return;
-    if (joined) { joined += ' '; charWord.push(-1); }
-    for (const ch of t) { joined += ch; charWord.push(i); }
-  });
-  const pos = joined.indexOf(q);
-  if (pos < 0) return null;
-  const s = charWord[pos];
-  const e = charWord[pos + q.length - 1];
-  if (s === undefined || e === undefined || s < 0 || e < 0) return null;
-  return { start: s, count: e - s + 1 };
+  const [match] = contiguousMatches(searchView(words), query, 1, 'edit');
+  return match ? { start: match.from, count: match.to - match.from + 1 } : null;
 }
 
 // ── word → timeline frame mapping (the same set of keptSegments mathematics as the TimelineComposition playback layer)──
@@ -69,6 +56,7 @@ export function makeWordFrameMapper(item: TimelineItem, fps: number): (gi: numbe
 
 interface SearchWord { gi: number; text: string; norm: string; start: number; end: number }
 interface MatchPos { from: number; to: number } // positions in the SearchWord view
+type MatchMode = 'lookup' | 'edit';
 
 function searchView(words: TranscriptWord[], deleted?: Set<number>): SearchWord[] {
   const out: SearchWord[] = [];
@@ -80,23 +68,41 @@ function searchView(words: TranscriptWord[], deleted?: Set<number>): SearchWord[
 }
 
 /** Default matching: case/punctuation/whitespace insensitive consecutive matching, returns all (non-overlapping) hits. */
-function contiguousMatches(view: SearchWord[], query: string, limit: number): MatchPos[] {
+function contiguousMatches(view: SearchWord[], query: string, limit: number, mode: MatchMode = 'lookup'): MatchPos[] {
   const q = normalize(query);
   if (!q) return [];
+  const matches = joinedMatches(view.map((w) => w.norm), q, ' ', limit, mode);
+  if (matches.length || !NO_SPACE_SCRIPT.test(q)) return matches;
+  // 東京に行く is one phrase but several ASR tokens, so spaces cannot decide the match here.
+  const compact = (text: string): string => text.replaceAll(' ', '');
+  return joinedMatches(view.map((w) => compact(w.norm)), compact(q), '', limit, mode);
+}
+
+/** Find `query` in the joined words and map every hit back to the words it covers. */
+function joinedMatches(parts: string[], query: string, separator: string, limit: number, mode: MatchMode): MatchPos[] {
   let joined = '';
-  const charPos: number[] = [];
-  view.forEach((w, pos) => {
-    if (!w.norm) return;
-    if (joined) { joined += ' '; charPos.push(-1); }
-    for (const ch of w.norm) { joined += ch; charPos.push(pos); }
+  const charPos: number[] = []; // word position of each UTF-16 unit, like the indexes of indexOf
+  parts.forEach((part, pos) => {
+    if (!part) return;
+    if (joined && separator) { joined += separator; charPos.push(-1); }
+    joined += part;
+    for (let i = 0; i < part.length; i++) charPos.push(pos);
   });
   const out: MatchPos[] = [];
-  let idx = joined.indexOf(q);
+  let idx = joined.indexOf(query);
   while (idx >= 0 && out.length < limit) {
-    const s = charPos[idx];
-    const e = charPos[idx + q.length - 1];
-    if (s !== undefined && e !== undefined && s >= 0 && e >= 0) out.push({ from: s, to: e });
-    idx = joined.indexOf(q, idx + q.length);
+    const end = idx + query.length;
+    const from = charPos[idx]!;
+    const to = charPos[end - 1]!;
+    // Joining 工人 and 民主 creates 人民 inside two words. Neither word can be cut in part.
+    const wholeWords = charPos[idx - 1] !== from && charPos[end] !== to;
+    if (wholeWords || (mode === 'lookup' && from === to)) {
+      out.push({ from, to });
+      idx = joined.indexOf(query, end);
+    } else {
+      // A valid match can overlap the rejected fragment.
+      idx = joined.indexOf(query, idx + 1);
+    }
   }
   return out;
 }
@@ -105,6 +111,10 @@ function contiguousMatches(view: SearchWord[], query: string, limit: number): Ma
 function fuzzyMatches(view: SearchWord[], query: string, limit: number): MatchPos[] {
   const tokens = normalize(query).split(' ').filter(Boolean);
   if (!tokens.length) return [];
+  // Without spaces the whole phrase is one token, and every piece of it would match on its own.
+  if (tokens.length === 1 && NO_SPACE_SCRIPT.test(tokens[0]!)) {
+    return contiguousMatches(view, query, limit);
+  }
   const matchTok = (w: SearchWord, tok: string): boolean =>
     !!w.norm && (w.norm === tok || (tok.length > 1 && (w.norm.includes(tok) || tok.includes(w.norm))));
   const out: MatchPos[] = [];

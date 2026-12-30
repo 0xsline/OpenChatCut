@@ -40,12 +40,8 @@ import { readLocalTextFile } from '../server/agent-local-text.ts';
 import { browseLocalMedia } from '../server/agent-local-media.ts';
 import { modelCachePath } from '../shared/model-cache-path.ts';
 import { isTranscriptWindowPayload, TRANSCRIPT_WINDOW_CHANNELS, type TranscriptWindowPayload } from '../shared/transcript-window.ts';
-import {
-  assertTrustedDesktopSenderUrl,
-  resolveDesktopDevOrigin,
-  resolveDesktopPageUrlDecision,
-} from './page-origin.ts';
-import type { DesktopPageUrlDecision, DesktopPageUrlSurface } from './page-origin.ts';
+import { assertTrustedDesktopSenderUrl, resolveDesktopDevOrigin } from './page-origin.ts';
+import { installDesktopPageGuards } from './page-guards.ts';
 import { preparePackagedRuntime } from './packaged-runtime.ts';
 import {
   describeMissingRuntimeAssets,
@@ -112,13 +108,6 @@ function trustedDesktopHandler(
   };
 }
 
-function handOffExternalUrl(decision: DesktopPageUrlDecision): void {
-  if (decision.action !== 'open-external') return;
-  void shell.openExternal(decision.url).catch((error: unknown) => {
-    console.error('[desktop] failed to open external URL:', error);
-  });
-}
-
 function agentImportPickerDefaultPath(requestedPath: string): string {
   try {
     return existsSync(requestedPath) && statSync(requestedPath).isDirectory()
@@ -127,26 +116,6 @@ function agentImportPickerDefaultPath(requestedPath: string): string {
   } catch {
     return dirname(requestedPath);
   }
-}
-
-function installDesktopPageGuards(win: BrowserWindow, trustedOrigin: string): void {
-  const guardNavigation = (surface: Extract<DesktopPageUrlSurface, 'navigation' | 'redirect'>) => (
-    event: { preventDefault(): void },
-    requestedUrl: string,
-  ): void => {
-    const decision = resolveDesktopPageUrlDecision(requestedUrl, trustedOrigin, surface);
-    if (decision.action === 'allow') return;
-    event.preventDefault();
-    handOffExternalUrl(decision);
-  };
-
-  win.webContents.on('will-navigate', guardNavigation('navigation'));
-  win.webContents.on('will-redirect', guardNavigation('redirect'));
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    const decision = resolveDesktopPageUrlDecision(url, trustedOrigin, 'popup');
-    handOffExternalUrl(decision);
-    return { action: 'deny' };
-  });
 }
 
 function registerDesktopHandlers(trustedOrigin: string): void {

@@ -23,6 +23,7 @@ import {
   type AgentTurn,
 } from './useAgentRun';
 import type { AgentHookState } from './useAgentState';
+import type { DisplayMessage } from './agent-session';
 import type { ProjectSaveResult } from '../persist/projectStoreCoordinators';
 
 const denoise = (src: string | null) => buildOperation(
@@ -350,6 +351,23 @@ async function verifyPersistentAutoApplyFence(): Promise<void> {
   });
   assert.equal(failed, false);
   assert.deepEqual(failedOrder, ['save']);
+
+  for (const rejected of [false, true]) {
+    const messages: DisplayMessage[] = [];
+    const turn = persistentTurn([]);
+    turn.state.setMessages = (update) => {
+      const next = typeof update === 'function' ? update(messages) : update;
+      messages.push(...next);
+    };
+    const error = new Error('工程编辑权尚未注册，工程未保存');
+    const landed = await commitPersistentOperations(turn, async () => {
+      if (rejected) throw error;
+      return { ...saveResult(false), error };
+    });
+    assert.equal(landed, false);
+    assert.ok(messages.some((message) => message.role === 'error' && message.text.includes(error.message)),
+      'save failures retain their actual cause in the visible Agent error');
+  }
 
   const stoppedOrder: string[] = [];
   const controller = new AbortController();

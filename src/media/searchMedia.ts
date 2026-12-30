@@ -1,6 +1,7 @@
 import type { MediaAsset } from '../editor/types';
 import { sourceRevisionOf } from '../editor/mediaSourceRevision';
 import type { SemanticMatch } from './semantic-search/types';
+import { NO_SPACE_SCRIPT, normalizeTranscriptText } from '../transcript/normalize';
 import { hasOperationalTranscript, type TranscriptWord } from '../transcript/types';
 
 interface MediaSearchHitBase {
@@ -37,9 +38,6 @@ type SearchableAsset = MediaAsset & {
   transcriptSourceRevision?: string;
 };
 
-const normalizeText = (value: string): string => (
-  value.toLowerCase().replace(/[^a-z0-9\u3400-\u9fff]+/g, '')
-);
 const clampScore = (score: number): number => (
   Number.isFinite(score) ? Math.max(0, Math.min(1, score)) : 0
 );
@@ -87,13 +85,13 @@ function transcriptMatches(words: readonly TranscriptWord[], query: string, limi
   end: number;
   text: string;
 }> {
-  const normalizedQuery = normalizeText(query);
+  const normalizedQuery = normalizeTranscriptText(query);
   if (!normalizedQuery) return [];
   const results: Array<{ start: number; end: number; text: string }> = [];
-  // Chinese ASR tokens can cover whole sentences. Search across and inside tokens locally;
+  // ASR tokens of these scripts can cover whole sentences. Search across and inside tokens locally;
   // timestamps still come from the enclosing words, never guessed character offsets.
-  if (/[\u3400-\u9fff]/u.test(normalizedQuery)) {
-    const parts = words.map(word => normalizeText(word.text));
+  if (NO_SPACE_SCRIPT.test(normalizedQuery)) {
+    const parts = words.map(word => normalizeTranscriptText(word.text));
     const text = parts.join('');
     let first = 0, offset = 0;
     while (first < words.length && results.length < limit) {
@@ -112,7 +110,8 @@ function transcriptMatches(words: readonly TranscriptWord[], query: string, limi
   for (let start = 0; start < words.length && results.length < limit; start += 1) {
     let normalized = '';
     for (let end = start; end < words.length; end += 1) {
-      normalized += normalizeText(words[end]!.text);
+      normalized += normalizeTranscriptText(words[end]!.text);
+      if (!normalized) break; // A hit starts at its first spoken word, not at punctuation before it.
       if (!normalizedQuery.startsWith(normalized)) break;
       if (normalized !== normalizedQuery) continue;
       results.push({

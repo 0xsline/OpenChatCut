@@ -4,7 +4,7 @@
 // Security invariant: The result only contains ok / message / status / latencyMs, and never echoes any key value;
 // The provider's error copy is flattened and truncated before entering the message. Align the endpoints and authentication headers of each provider call one by one
 // (Doubao audio-generation X-Api-Key / MiniMax base_resp / Gemini x-goog-api-key...).
-import { proxyDispatcher } from './outbound-proxy.ts';
+import { fetchWithProxy } from './key-probe-fetch.ts';
 import { parseChatModels, readModelPages } from './llm-model-directory.ts';
 import { getKey, KEY_NAMES, type KeyName } from './keystore.ts';
 import { r2Probe } from './r2.ts';
@@ -39,39 +39,7 @@ import { falProbe, jevProbe, localAsrProbe } from './key-probe-media.ts';
 export { classifyStatus, networkMessage, parseModelCatalog, sanitizeProbeText as sanitize, type ProbeResult } from './key-probe-result.ts';
 export { doubaoPostCheck, minimaxPostCheck } from './key-probe-result.ts';
 export { runDataDirProbe, runProxyProbe } from './key-probe-local.ts';
-// Proxy-aware fetch: attaches the configured outbound proxy (keystore
-// PROXY_URL or HTTPS_PROXY/HTTP_PROXY env) via undici dispatcher.
-type FetchInit = Parameters<typeof fetch>[1] & { dispatcher?: unknown };
-
-// Probes send REAL stored credentials to a user/agent-settable base URL.
-// Loopback and private hosts stay allowed (local models and LAN gateways are
-// legitimate), but cloud metadata / link-local targets and credential-bearing
-// or non-http(s) URLs never are — those only appear in SSRF exfil attempts.
-export function probeUrlError(url: RequestInfo | URL): string | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(String(url));
-  } catch {
-    return '探测地址不是合法 URL';
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return `探测地址协议不支持:${parsed.protocol}`;
-  }
-  if (parsed.username || parsed.password) return '探测地址不允许携带内嵌凭据';
-  const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  if (/^169\.254\.\d{1,3}\.\d{1,3}$/.test(host) || host.startsWith('fe80:')
-    || host === 'metadata.google.internal') {
-    return '探测地址指向云元数据/链路本地网段,已拒绝';
-  }
-  return null;
-}
-
-const fetchWithProxy = (url: RequestInfo | URL, init?: FetchInit): Promise<Response> => {
-  const unsafe = probeUrlError(url);
-  if (unsafe) return Promise.reject(new Error(unsafe));
-  return fetch(url, { ...init, dispatcher: proxyDispatcher() } as RequestInit);
-};
-
+export { probeUrlError } from './key-probe-fetch.ts';
 
 type Get = (name: KeyName) => string;
 
@@ -312,6 +280,13 @@ export const PROBES: Record<string, ProbeDef> = {
     },
     postCheck: doubaoPostCheck,
   },
+  // Xiaomi MiMo TTS: OpenAI-compatible Listen Models endpoint, zero-cost auth probe.
+  'voice/xiaomi': {
+    needs: [['XIAOMI_TTS_API_KEY']],
+    run: (get) => fetch(`${base(get, 'XIAOMI_TTS_BASE_URL', 'https://api.xiaomimimo.com/v1')}/models`, {
+      signal: t(), headers: bearer(get('XIAOMI_TTS_API_KEY')),
+    }),
+  },
   'voice/minimax': minimaxProbe,
   'voice/inworld': {
     needs: [['INWORLD_TTS_API_KEY']],
@@ -422,7 +397,7 @@ export const PROBES: Record<string, ProbeDef> = {
       signal: t(), headers: bearer(get('FIRECRAWL_API_KEY')),
     }),
   },
-  // Keenable needs no account; see key-probes-keenable.ts.
+  'web/contextdev': { ...jevProbe, needs: [['CONTEXT_DEV_API_KEY']] },
   'web/keenable': keenableProbe,
   // Read-only account endpoint; a fake key is a stable 401. Upload-Post keys
   // use the `Apikey` scheme, not `Bearer`.

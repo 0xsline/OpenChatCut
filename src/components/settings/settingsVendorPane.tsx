@@ -253,7 +253,7 @@ export function TestConnectionRow({ page, ctx }: { page: SettingsVendorPage; ctx
 
   const discoversModels = page.fields.some((field) => field.discoverableModel);
   const isProxy = page.key === 'agent/proxy';
-  const localCheck = page.key.startsWith('jev/');
+  const localCheck = page.key.startsWith('jev/') || page.key === 'web/contextdev';
   return (
     <div style={testRow}>
       <button type="button" onClick={() => { void test(); }} disabled={busy}

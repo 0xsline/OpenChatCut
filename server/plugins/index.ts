@@ -15,6 +15,7 @@ import { uploadPostPlugin } from "./upload-post.ts";
 import { exportMediaSourcesPlugin } from "./export-media-sources.ts";
 import { exportStagePlugin } from "./export-stage.ts";
 import { uploadPlugin } from "./upload.ts";
+import { mediaLocationPlugin } from './media-location.ts';
 import { mobileUploadPlugin } from "./mobile-upload.ts";
 import { uploadMultipartPlugin } from "./upload-multipart.ts";
 import { extractAudioPlugin } from "./extract-audio.ts";
@@ -98,6 +99,7 @@ export function serverPlugins(options: { projectStoreHttp?: boolean; confirmSkil
     uploadMultipartPlugin(),
     uploadPlugin(),
     mobileUploadPlugin(),
+    mediaLocationPlugin(),
     extractAudioPlugin(),
     hfProxyPlugin(),
     asrModelsPlugin(),
@@ -236,6 +238,18 @@ export function serverPlugins(options: { projectStoreHttp?: boolean; confirmSkil
       },
       get speechifyModel() {
         return getKey("SPEECHIFY_TTS_MODEL") || "simba-multilingual";
+      },
+      get xiaomiBaseUrl() {
+        return getKey("XIAOMI_TTS_BASE_URL") || "https://api.xiaomimimo.com/v1";
+      },
+      get xiaomiApiKey() {
+        return getKey("XIAOMI_TTS_API_KEY");
+      },
+      get xiaomiModel() {
+        return getKey("XIAOMI_TTS_MODEL") || "mimo-v2.5-tts";
+      },
+      get xiaomiVoiceId() {
+        return getKey("XIAOMI_TTS_VOICE_ID");
       },
       ai: aiVoiceOptions(),
     }),
@@ -398,6 +412,8 @@ export function serverPlugins(options: { projectStoreHttp?: boolean; confirmSkil
       get keenableApiKey() {
         return getKey("KEENABLE_API_KEY");
       },
+      get contextDevApiKey() { return getKey("CONTEXT_DEV_API_KEY"); },
+      get contextDevDomains() { return getKey("CONTEXT_DEV_DOMAINS"); },
     }),
     e2bPlugin({
       get apiKey() {

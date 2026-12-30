@@ -1,5 +1,6 @@
 import { msToFrame, type TranscriptWord, type TranscriptVariant } from './types';
 import { sourceFramesToTimelineFrames, sourceWindowForTimelineRange } from '../editor/sourceLimit';
+import { normalizeTranscriptText } from './normalize';
 import { wordSegmentLookup } from './wordSegments';
 
 // Transcript-based editing: deleting a word removes its audible source range.
@@ -389,7 +390,7 @@ export function splitClipTranscript(
 const FILLER = new Set(['um', 'umm', 'uh', 'uhh', 'uhm', 'er', 'erm', 'ah', 'hmm', 'mmm', '嗯', '呃', '啊', '唔', '额']);
 
 export function isFiller(text: string): boolean {
-  const t = text.toLowerCase().replace(/[^a-z一-鿿]/g, '');
+  const t = normalizeTranscriptText(text);
   return t.length > 0 && FILLER.has(t);
 }
 

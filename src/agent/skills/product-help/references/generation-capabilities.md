@@ -32,16 +32,19 @@ Short map of cloud generation tools → providers. Use this when guiding setup o
 | `doubao` | CN curated voices plus any user-supplied speaker ID; seed-audio-1.0 via `/api/v3/tts/create`; speedRatio, loudnessRatio, native pitch_rate |
 | `elevenlabs` | Curated multilingual voices; complete voice settings, continuity/dictionaries, seed, normalization, logging/latency and official output formats |
 | `minimax` | Curated system voices; voice/audio settings, language/normalization, pronunciation, timbre mix, voice modify/effects, subtitles |
+| `xiaomi` | Xiaomi MiMo TTS via OpenAI-compatible `/chat/completions`; `mimo-v2.5-tts` built-in voices (default `mimo_default`), `mimo-v2.5-tts-voicedesign` (voice described in `instructions`), `mimo-v2.5-tts-voiceclone` (audio data URL in `voiceId`); WAV output |
 | `inworld`, `fishaudio`, `speechify` | Account/provider voice ID plus optional model ID only; no bundled OpenChatCut samples |
 | `openai` | AI SDK speech; configured model defaults to `gpt-4o-mini-tts`; model/speed/output/instructions |
 | `gemini` | AI SDK speech; configured model defaults to `gemini-3.8-flash-tts`; model/output/instructions |
 | `mistral` | AI SDK speech; configured model defaults to `voxtral-mini-tts-2603`; model/output |
 | `cartesia` | AI SDK speech; configured model defaults to `sonic-3`; model/speed/language/output |
 
-Every provider is opt-in and requires a concrete provider-specific `voiceId`.
-Only Doubao, ElevenLabs, and MiniMax have curated choices in the voice skill;
-never invent samples for the other providers. `submit_voice` creates a media-pool
-asset only and does not place it on the timeline.
+Every provider is opt-in and requires a concrete provider-specific `voiceId`
+(Xiaomi MiMo may use its saved default voice, `voicedesign`, or a voiceclone
+data URL). Only Doubao, ElevenLabs, MiniMax, and Xiaomi MiMo have curated
+choices in the voice skill; Xiaomi MiMo has no bundled samples, and never invent
+samples for the other providers. `submit_voice` creates a media-pool asset only
+and does not place it on the timeline.
 
 ## Transcription · `transcribe_track`
 

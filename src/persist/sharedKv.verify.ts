@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { kvDel, kvGet, kvGetFresh, kvKeys, kvRemoteMode, kvSet, resetSharedKvMemory } from './sharedKv';
+import { installBrowserProjectOwnership } from './projectStoreTransport';
 import { mergeProjectEntries } from '../../server/plugins/project-store-entries';
 import { CURRENT_PROJECT_VERSION } from '../../shared/project-version';
 import { loadProjectForEditing, migrateProjectDoc } from './projectStore';
@@ -39,6 +40,8 @@ function asyncRequest<T>(read: () => T): IDBRequest<T> {
   return request;
 }
 
+let rejectCacheWrite: (key: string) => boolean = () => false;
+
 function fakeIndexedDb(values: Map<string, unknown>): IDBFactory {
   const db = {
     createObjectStore: () => ({} as IDBObjectStore),
@@ -53,6 +56,7 @@ function fakeIndexedDb(values: Map<string, unknown>): IDBFactory {
         get: (key: IDBValidKey) => asyncRequest(() => values.get(String(key))),
         getAllKeys: () => asyncRequest(() => [...values.keys()]),
         put: (value: unknown, key?: IDBValidKey) => {
+          if (rejectCacheWrite(String(key))) throw new DOMException('Browser cache quota exceeded', 'QuotaExceededError');
           values.set(String(key), value);
           complete();
           return {} as IDBRequest<IDBValidKey>;
@@ -278,6 +282,60 @@ try {
   await kvSet('authorized-setting', 'shared');
   assert.equal(local.get('authorized-setting'), 'shared', 'authorized remote write updates IndexedDB');
   assert.equal(remoteEntries['authorized-setting'], 'shared', 'authorized remote write reaches the shared store');
+
+  // The server database is authoritative. A failed browser cache write must
+  // not turn a committed save into an Agent failure, or poison initialization.
+  {
+    local.clear();
+    local.set(MIGRATION_KEY, true);
+    resetSharedKvMemory();
+    const originalDoc = { ...(v1 as object), name: 'Before cached write' };
+    remoteEntries['project:cache-success'] = originalDoc;
+    let writes = 0;
+    let rejectServer = false;
+    installGlobal('window', { openChatCutDesktop: { projectStore: async (request: unknown) => {
+      const input = request as { operation: string; key: string; value: unknown };
+      if (input.operation === 'entry') return { found: Object.hasOwn(remoteEntries, input.key), value: remoteEntries[input.key] };
+      if (input.operation === 'project-document-write') {
+        if (rejectServer) throw Object.assign(new Error('invalid project document'), { status: 400 });
+        writes++;
+        remoteEntries[input.key] = input.value;
+        return { accepted: true, found: true, value: input.value, currentRevision: 'saved-revision', ownershipEpoch: 1 };
+      }
+      throw new Error(`unexpected diagnostic request ${input.operation}`);
+    } } });
+    // Even the initial index-cache write can exceed the browser quota.
+    rejectCacheWrite = (key) => key === 'projects' || key === MIGRATION_KEY;
+    assert.deepEqual(await kvGet('projects'), remoteEntries.projects,
+      'browser cache failure must not reject every later save through readyPromise');
+    assert.equal(kvRemoteMode(), 'remote');
+    rejectCacheWrite = () => false;
+    await kvGet('project:cache-success');
+    installBrowserProjectOwnership({ projectId: 'cache-success', ownerId: 'cache-owner', epoch: 1,
+      baseRevision: 'original-revision', registrationCapability: 'test-capability' });
+    const updated = { ...originalDoc, name: 'Committed audio asset' };
+    rejectCacheWrite = (key) => key === 'project:cache-success';
+    await kvSet('project:cache-success', updated);
+    assert.equal(writes, 1);
+    assert.deepEqual(remoteEntries['project:cache-success'], updated, 'server save succeeds');
+    assert.deepEqual(await kvGet('project:cache-success'), updated, 'committed document remains readable');
+    assert.equal(kvRemoteMode(), 'remote', 'cache failure must not silently switch future saves to local storage');
+    rejectCacheWrite = () => false;
+    rejectServer = true;
+    await assert.rejects(kvSet('project:cache-success', { invalid: true }), /invalid project document/);
+    assert.equal(kvRemoteMode(), 'remote', 'a rejected document is not a disconnected server');
+    await assert.rejects(kvSet('project:cache-success', { invalid: true }), /invalid project document/,
+      'retry must not silently report a local-only save after server validation failed');
+    assert.equal(writes, 1, 'rejected writes never modify the authoritative document');
+  }
+
+  // Without a server commit, browser storage failure must remain a save error.
+  installGlobal('window', {});
+  installGlobal('location', { protocol: 'file:', hash: '', pathname: '/', search: '' });
+  resetSharedKvMemory();
+  rejectCacheWrite = (key) => key === 'project:offline-cache-full';
+  await assert.rejects(kvSet('project:offline-cache-full', { unsaved: true }), /quota exceeded/);
+  rejectCacheWrite = () => false;
 
   // Desktop IPC bridge exists but the store keeps failing (issue #63):
   // bootstrap fails, yet reads and project-document writes must degrade to

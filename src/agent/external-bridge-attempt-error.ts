@@ -16,6 +16,9 @@ export function handleExternalBridgeAttemptError(
   // other window" message on a single 409 only produces an alarming flash.
   // Swallow 409 and let the retry loop recover silently.
   if (error instanceof EditorBridgeRequestError && error.status === 409) {
+    if (error.reloadRequired && !signal.aborted) {
+      onError('工程已在其他页面发生变化，编辑连接未能注册。请先备份未保存改动，再重新打开工程。');
+    }
     return false;
   }
   if (!signal.aborted) onError(errorMessage(error));

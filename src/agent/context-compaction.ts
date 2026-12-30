@@ -3,10 +3,7 @@ import type { ProviderOptions } from '@ai-sdk/provider-utils';
 import { redactTextForAgentRuntime } from './runtime-artifact';
 import { contentTokens, estimateContextTokens, estimateTextTokens, safeJson, serializeMessagesForSummary, type ContentPart } from './context-messages';
 export { countContextMedia, estimateContextTokens, estimateTextTokens, MODEL_MEDIA_TOKEN_ESTIMATE, serializeMessagesForPrompt, serializeMessagesForSummary } from './context-messages';
-import {
-  formatContextCheckpointMessage,
-  type ContextCheckpointLinkage,
-} from './context-checkpoint';
+import { formatContextCheckpointMessage, type ContextCheckpointLinkage } from './context-checkpoint';
 export {
   ContextIntegrityError,
   parseContextCheckpointMarker,
@@ -33,7 +30,6 @@ const STALE_TOOL_RESULT_AGE = 6;
 const STALE_TOOL_RESULT_MIN_CHARS = 2_000;
 /** Single-message rescue: parts above this size are elided even inside the recent tail. */
 const RESCUE_PART_MIN_CHARS = 8_000;
-
 
 export interface AgentContextUsage {
   readonly inputTokens: number;
@@ -78,7 +74,6 @@ export interface AgentContextCheckpoint extends ContextCheckpointLinkage {
   readonly modelId?: string;
   readonly contextWindowTokens?: number;
 }
-
 
 export interface ContextPreparation {
   readonly messages: ModelMessage[];
@@ -184,7 +179,6 @@ export function rescueOversizedTail(messages: readonly ModelMessage[]): ModelMes
   return droppedImages > 0 ? tier2 : null;
 }
 
-
 export interface ActiveModelRoundBudgetInput {
   readonly messages: readonly ModelMessage[];
   readonly system: string;
@@ -228,7 +222,6 @@ export function effectiveOutputTokenBudget(
   const inputAware = Math.max(MIN_OUTPUT_TOKEN_FLOOR, contextWindowTokens - estimatedInputTokens - reserve);
   return Math.min(legacy, inputAware);
 }
-
 
 const IDENTIFIER_PATTERN = /\b(?:operationId|assetId|itemId|clipId|trackId|jobId|proposalId|editSessionId|toolCallId)\b["']?\s*[:=]\s*["']?([A-Za-z0-9._:/-]{3,160})/gi;
 const MEDIA_PATH_PATTERN = /\/media\/uploads\/[A-Za-z0-9._%/-]+/g;
@@ -308,9 +301,6 @@ async function createCheckpoint(
   };
 }
 
-
-
-
 function recentMessageStart(
   messages: readonly ModelMessage[],
   targetTokens: number,
@@ -378,7 +368,6 @@ function compactionTriggerFraction(previous?: AgentContextUsage): number {
     : DEFAULT_COMPACTION_TRIGGER_FRACTION;
 }
 
-
 function checkpointMessage(
   checkpoint: AgentContextCheckpoint,
   providerOptions?: ProviderOptions,
@@ -426,7 +415,6 @@ function compactionBudget(options: ContextPreparationOptions): {
     ),
   };
 }
-
 
 /** The retained tail has no earlier turns to summarize or tool results to trim. */
 export class NoCompactableHistoryError extends Error {

@@ -29,7 +29,7 @@ Video codec options are `h264` (MP4, default) and `vp8` (WebM). Video frame-rate
 
 ## Background jobs
 
-Keep the returned `renderId` for status checks. Use `saveToMediaPool:true` for requested copies and workflows that require automatic materialization. Call `track_export` with that id, action `wait` and timeoutSeconds 20 once. On `waitExpired`, report the job still running and finish the turn. Check later with action `status`. For a completed job, return the provided download URL. Never resubmit a running or completed job simply to get status. For a previous synchronous export use `read_export_history` if needed.
+Keep the returned `renderId` for status checks. Use `saveToMediaPool:true` when the user requests a copy or the active workflow explicitly defaults to automatic materialization. Skip automatic rendering when the user asks for drafts only. Call `track_export` with that id, action `wait` and timeoutSeconds 20 once. On `waitExpired`, report the job still running and finish the turn. Check later with action `status`. For a completed job, return the provided download URL. Never resubmit a running or completed job simply to get status. For a previous synchronous export use `read_export_history` if needed.
 
 ## Other formats
 
