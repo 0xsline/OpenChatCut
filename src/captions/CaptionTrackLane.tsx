@@ -1,6 +1,6 @@
 import { useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { notifyTranslationReview } from './translation-review';
-import { captionPages } from './exportCaptions';
+import { buildCaptionPages } from './captionPages';
 import { timelineTrackIds, trackKind, type TimelineState, type TrackId } from '../editor/types';
 import type { CaptionPage, CaptionsData } from './types';
 import { theme, themeAlpha } from '../theme';
@@ -19,6 +19,8 @@ import { CAPTION_CUE_TRANSLATION_LANGS, captionCueAgentSeed, captionCueText } fr
 import {
   appendCaptionClipboardToTrack, createCaptionTimelineClipboard, type CaptionTimelineClipboard,
 } from './captionTimelineClipboard';
+import type { TimelineFrameWindow } from '../components/timeline/timelineUtil';
+import { visibleCaptionCues } from './visibleCaptionCues';
 import { translateLines } from './translate';
 import { droppedFiles, hasExternalFiles } from '../media/externalFileDrop';
 import { manualCueTargets, useCaptionTrim, useCaptionMove, useCaptionSelectionMove, type ManualCueTarget, type CaptionCueMove } from './useCaptionCueGestures';
@@ -27,9 +29,13 @@ function cueText(words: Array<{ text: string }>): string {
   return words.map((word) => word.text.trim()).filter(Boolean).join(' ');
 }
 
+/** Identifies a cue in the trim and move gestures. */
+const cueGestureKey = (target: ManualCueTarget | undefined, page: CaptionPage, index: number): string =>
+  target ? `${target.laneId}:${target.index}` : `${page.start}:${index}`;
+
 function CaptionCueBlock({
   page, index, target, selectionRef, locked, selected, px, fps, moveOffsetY,
-  selectionMovePreview, trim, move, selectionMove, onSelect, onDelete, onMenu,
+  selectionMovePreview, trim, move, selectionMove, onSelect, onDelete, onMenu, onFocusCue,
 }: {
   page: CaptionPage; index: number; target?: ManualCueTarget; selectionRef: CaptionSelectionRef | null;
   locked: boolean; selected: boolean; px: number; fps: number;
@@ -40,9 +46,10 @@ function CaptionCueBlock({
   onSelect: (selection: CaptionSelectionRef | null, options?: CaptionSelectOptions) => void;
   onDelete: (target: ManualCueTarget) => void;
   onMenu: (event: ReactMouseEvent, target: ManualCueTarget, selection: CaptionSelectionRef) => void;
+  onFocusCue: (key: string) => void;
 }) {
   const t = useT();
-  const key = target ? `${target.laneId}:${target.index}` : `${page.start}:${index}`;
+  const key = cueGestureKey(target, page, index);
   const timing = target && trim.drag?.key === key
     ? resizedManualCueTiming(target.words, target.index, trim.drag.edge, trim.drag.deltaFrames * 1000 / fps)
     : null;
@@ -72,7 +79,7 @@ function CaptionCueBlock({
   /> : null;
   return (
     <div className={`cc-caption-track-cue${selected ? ' selected' : ''}`} data-caption-selection-owner="timeline-cue"
-      title={text} tabIndex={selectionRef && !locked ? 0 : undefined}
+      title={text} tabIndex={selectionRef && !locked ? 0 : undefined} onFocus={() => onFocusCue(key)}
       style={{ left: startFrame * px, width: Math.max(18, durationFrames * px),
         transform: move.drag?.key === key && moveOffsetY ? `translate3d(0, ${moveOffsetY}px, 0)` : undefined,
         zIndex: move.drag?.key === key || selectionMoveFrames ? 10 : undefined }}
@@ -112,7 +119,7 @@ function CaptionCueBlock({
 }
 
 export function CaptionTrackLane({
-  state, captions, trackId, playheadFrame, px, rowHeight, hidden, locked, snapping, trackFromClientY,
+  state, captions, trackId, playheadFrame, px, visibleWindow, rowHeight, hidden, locked, snapping, trackFromClientY,
   selectedCaptions: controlledSelectedCaptions, selectedItemIds = [], selectionMovePreview = null,
   onSelectCaption, onSelectionMovePreview = () => {}, onMoveTimelineSelection = () => {},
   onUpdate, onMove, onDelete, onCopyCue, onPasteCue, onSeedChat,
@@ -120,6 +127,7 @@ export function CaptionTrackLane({
   onDropExternalFiles, frameFromClientX, onTrackContextMenu,
 }: {
   state: TimelineState; captions: CaptionsData | null; trackId: TrackId; playheadFrame: number; px: number;
+  visibleWindow?: TimelineFrameWindow;
   hidden: boolean; locked: boolean; snapping: boolean; rowHeight: number; trackFromClientY: (clientY: number) => TrackId;
   selectedCaptions?: CaptionSelectionRef[];
   selectedItemIds?: readonly string[];
@@ -144,6 +152,7 @@ export function CaptionTrackLane({
   onTrackContextMenu?: (menu: { trackId: TrackId; x: number; y: number; frame: number }) => void;
 }) {
   const t = useT();
+  const [focusedCue, setFocusedCue] = useState<string | null>(null);
   const [localSelections, setLocalSelections] = useState<CaptionSelectionRef[]>([]);
   const selectedCaptions = controlledSelectedCaptions ?? localSelections;
   const selectCaption = (selection: CaptionSelectionRef | null, options?: CaptionSelectOptions) => {
@@ -182,7 +191,9 @@ export function CaptionTrackLane({
     window.addEventListener('pointerdown', closeMenu);
     return () => window.removeEventListener('pointerdown', closeMenu);
   }, [menu]);
-  const pages = captions ? captionPages(captions, state.items, state.fps) : [];
+  const pages = captions ? buildCaptionPages(captions, state.items, state.fps) : [];
+  const selectedKeys = new Set(selectedCaptions.map(captionSelectionKey));
+  const drawn = visibleCaptionCues(pages, state.fps, px, visibleWindow);
   const targets = manualCueTargets(captions);
   const trim = useCaptionTrim({ state, captions, trackId, playheadFrame, px, snapping, locked, onUpdate });
   const move = useCaptionMove({
@@ -302,9 +313,18 @@ export function CaptionTrackLane({
         onTrackContextMenu({ trackId, x: event.clientX, y: event.clientY, frame: frameFromClientX(event.clientX) });
       }}>
       {!pages.length && <span className="cc-caption-track-empty">{t('字幕轨道为空')}</span>}
-      {pages.map((page, index) => {
+      {pages.map(({ id: pageId, page }, index) => {
         const target = page.words.length === 1 && page.words[0]?.id ? targets.get(page.words[0].id) : undefined;
         const cueId = target ? page.words[0]?.id : undefined;
+        if (!drawn.has(index)) {
+          // Selected, focused and dragged cues stay mounted, so scrolling interrupts neither a gesture nor the keyboard.
+          const gesture = cueGestureKey(target, page, index);
+          const selection: CaptionSelectionRef = target && cueId
+            ? { trackId, kind: 'manual', laneId: target.laneId, cueId }
+            : { trackId, kind: 'single', pageId };
+          if (focusedCue !== gesture && trim.drag?.key !== gesture && move.drag?.key !== gesture
+            && !selectedKeys.has(captionSelectionKey(selection))) return null;
+        }
         const key = target ? `${target.laneId}:${cueId ?? 'unresolved'}` : `${page.start}:${index}`;
         const previewTarget = !target && captions
           ? findCaptionPreviewTarget(captions, state.items, state.fps, (page.start + page.end) / 2)
@@ -312,13 +332,11 @@ export function CaptionTrackLane({
         const selectionRef = target && cueId
           ? { trackId, kind: 'manual' as const, laneId: target.laneId, cueId }
           : previewTarget ? captionSelectionRef(trackId, previewTarget) : null;
-        const selected = selectedCaptions.some(
-          (selection) => captionSelectionKey(selection) === captionSelectionKey(selectionRef),
-        );
+        const selected = !!selectionRef && selectedKeys.has(captionSelectionKey(selectionRef));
         return <CaptionCueBlock key={key} page={page} index={index} target={target} selectionRef={selectionRef}
           locked={locked} selected={selected} px={px} fps={state.fps} moveOffsetY={moveOffsetY}
           selectionMovePreview={selectionMovePreview}
-          trim={trim} move={move} selectionMove={selectionMove} onSelect={selectCaption} onDelete={remove}
+          trim={trim} move={move} selectionMove={selectionMove} onSelect={selectCaption} onDelete={remove} onFocusCue={setFocusedCue}
           onMenu={(event, cue, selection) => {
             setTranslationOpen(false);
             setMenuError(null);
