@@ -48,6 +48,6 @@ export function MediaLocationDialog({ asset, fps, onClose }: { asset?: MediaAsse
         {asset && <AssetExportButton asset={asset} fps={fps} onError={setError} />}
       </div>
     </>}
-    {error && <p role="alert" style={{ color: '#fca5a5' }}>{error}</p>}
+    {error && <p role="alert" style={{ color: '#fca5a5' }}>{t(error)}</p>}
   </MediaListDialog>;
 }
