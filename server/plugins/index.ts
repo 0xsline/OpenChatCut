@@ -15,6 +15,7 @@ import { uploadPostPlugin } from "./upload-post.ts";
 import { exportMediaSourcesPlugin } from "./export-media-sources.ts";
 import { exportStagePlugin } from "./export-stage.ts";
 import { uploadPlugin } from "./upload.ts";
+import { mediaLocationPlugin } from './media-location.ts';
 import { mobileUploadPlugin } from "./mobile-upload.ts";
 import { uploadMultipartPlugin } from "./upload-multipart.ts";
 import { extractAudioPlugin } from "./extract-audio.ts";
@@ -98,6 +99,7 @@ export function serverPlugins(options: { projectStoreHttp?: boolean; confirmSkil
     uploadMultipartPlugin(),
     uploadPlugin(),
     mobileUploadPlugin(),
+    mediaLocationPlugin(),
     extractAudioPlugin(),
     hfProxyPlugin(),
     asrModelsPlugin(),

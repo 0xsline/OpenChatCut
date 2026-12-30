@@ -22,6 +22,7 @@ import {
 import { MediaPoolGrid, type MediaGridEntry } from './MediaPoolGrid';
 import { useAssetMenu, type AssetMenuPosition } from './useAssetMenu';
 import { assetMenuSelectionIds, batchAssetRename } from './assetMenuSelection';
+import { MediaLocationDialog } from './MediaLocationDialog';
 import { MediaPoolMenus } from './MediaPoolMenus';
 import { PoolTranscriptViewer } from './TranscriptViewerDialog';
 import { useTranscriptViewer } from './useTranscriptViewer';
@@ -72,6 +73,7 @@ export function MediaPoolPanel({
   const t = useT();
   const musicAnalysis = useMusicAnalysisCards(assets);
   const [error, setError] = useState<string | null>(null);
+  const [locationAsset, setLocationAsset] = useState<MediaAsset | null | undefined>(undefined);
   const fileImport = useMediaPoolFileImport({ onImport, onMoveAssets, onCreateFolder, setError, t });
   const {
     inputRef, busy, setBusy, uploadRatio, scanProgress, normalizationStatus, cancelImport, canPickDirectory,
@@ -387,6 +389,8 @@ export function MediaPoolPanel({
       </div>}
       {(error ?? directoryImportError) && <div className="cc-media-error">{error ?? directoryImportError}</div>}
       {busy && <div className="cc-media-status">{t('正在导入素材…')}</div>}
+      <div className="cc-media-export-guide"><button type="button" className="cc-media-location-trigger" onClick={() => setLocationAsset(null)}>{t('素材保存目录')}</button></div>
+      {locationAsset !== undefined && <MediaLocationDialog asset={locationAsset ?? undefined} fps={fps} onClose={() => setLocationAsset(undefined)} />}
       {assets.length > 0 && <div className="cc-media-export-guide">{t('点击素材右上角“⋯”：图片、视频和音频可下载原文件，MG 可导出透明 MOV。')}</div>}
 
       <MediaPoolGrid
@@ -443,6 +447,7 @@ export function MediaPoolPanel({
           viewTranscript: (asset) => openTranscriptViewer(asset.id),
           move: onMoveAssets, addToTimeline: onAddAssetsToTimeline, addAsset: onAddAsset,
           addToChat: onAddAssetsToChat,
+          showLocation: (asset) => { setLocationAsset(asset); closeAssetMenu(); },
         }}
         blank={{
           position: blankMenuPos, clipboard: assetClipboard, visibleIds, selected,
