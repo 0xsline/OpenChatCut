@@ -7,7 +7,7 @@ import { submitSubtitleExport, type SubmitSubtitleExportArgs } from '../../gener
 import { submitMediaExport, type SubmitMediaExportArgs } from '../../generate/media-export';
 import { trackGenerationProgress } from '../../generate/progress';
 import { submitVideo, type VideoGenerationSubmission } from '../../generate/video';
-import { submitVoice } from '../../generate/voice';
+import { displayVoiceId, submitVoice } from '../../generate/voice';
 import { timelineToFcpxml, type NleFormat } from '../../export/fcpxml';
 import { fcpxmlMediaLocations } from '../../export/exportMediaSources';
 import { recordExport } from '../../persist/exportHistoryStore';
@@ -68,7 +68,7 @@ const submitVoiceHandler: Handler = async (args, ctx) => {
   const asset = await submitVoice(input, ctx.getState());
   addAsset(ctx, asset);
   return {
-    ok: true, provider: input.provider, voiceId: input.voiceId, assetId: asset.id,
+    ok: true, provider: input.provider, voiceId: displayVoiceId(input), assetId: asset.id,
     name: asset.name, src: asset.src, subtitlePath: asset.props?.minimaxSubtitlePath, addedTo: 'media-pool',
   };
 };

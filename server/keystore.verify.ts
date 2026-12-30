@@ -81,7 +81,7 @@ assert.ok(!out2.includes('E2B_API_KEY') && out2.includes('LLM_API_KEY=x'), 'clea
 assert.ok(out2.endsWith('\n') && !out2.endsWith('\n\n'), 'exactly one trailing newline');
 
 // ── generation-service BASE_URLs are whitelisted and writable via the merge path ──
-const BASE_URL_NAMES = ['ELEVENLABS_BASE_URL', 'DOUBAO_TTS_BASE_URL', 'MUREKA_BASE_URL', 'SEEDANCE_BASE_URL', 'KLING_BASE_URL'] as const;
+const BASE_URL_NAMES = ['ELEVENLABS_BASE_URL', 'DOUBAO_TTS_BASE_URL', 'MUREKA_BASE_URL', 'SEEDANCE_BASE_URL', 'KLING_BASE_URL', 'XIAOMI_TTS_BASE_URL'] as const;
 for (const name of BASE_URL_NAMES) {
   assert.ok((KEY_NAMES as readonly string[]).includes(name), `${name} is whitelisted (settable via POST /api/keys)`);
 }
@@ -212,7 +212,7 @@ const MODEL_ROUTING_NAMES = [
   'WAVESPEED_IMAGE_MODEL', 'BYTEPLUS_IMAGE_MODEL', 'BYTEPLUS_VIDEO_MODEL',
   'XAI_IMAGE_MODEL', 'XAI_VIDEO_MODEL', 'OFOX_VIDEO_MODEL',
   'AGNES_IMAGE_BASE_URL', 'AGNES_IMAGE_MODEL', 'AGNES_VIDEO_BASE_URL', 'AGNES_VIDEO_MODEL',
-  'INWORLD_TTS_MODEL', 'FISHAUDIO_TTS_MODEL', 'SPEECHIFY_TTS_MODEL',
+  'INWORLD_TTS_MODEL', 'FISHAUDIO_TTS_MODEL', 'SPEECHIFY_TTS_MODEL', 'XIAOMI_TTS_MODEL', 'XIAOMI_TTS_VOICE_ID',
   'PREFERRED_IMAGE_VENDOR', 'PREFERRED_VOICE_VENDOR', 'PREFERRED_VIDEO_VENDOR', 'PREFERRED_MUSIC_VENDOR',
   'PREFERRED_TRANSCRIPTION_PROVIDER', 'TRANSCRIPTION_LANGUAGE', 'TRANSCRIPTION_DIARIZATION', 'AUTO_TRANSCRIBE_INGEST', 'UI_SCALE', 'UI_SCALE_BASE', 'UI_LOCALE',
   'LOCAL_ASR_MODEL', // On-device ASR model tier: '' | tiny | base | small | medium
@@ -243,6 +243,14 @@ assert.deepStrictEqual(
   new Set(NON_SECRET_NAMES), EXPECTED_NON_SECRET,
   'NON_SECRET_NAMES = explicit routing/config names plus per-vendor Base URL/model only',
 );
+
+const cloneSample = 'data:audio/wav;base64,UklGRg==';
+seedKeystore({ ...isolatedSeed, XIAOMI_TTS_VOICE_ID: cloneSample });
+assert.equal(getKey('XIAOMI_TTS_VOICE_ID'), '', 'ignore audio in the default voice slot on startup');
+assert.ok(!JSON.stringify(keyStatus()).includes(cloneSample), 'keep voice samples out of settings responses');
+await assert.rejects(setKeys({ XIAOMI_TTS_VOICE_ID: cloneSample }), /built-in voice/);
+seedKeystore({ ...isolatedSeed, XIAOMI_TTS_VOICE_ID: '冰糖' });
+assert.equal(keyStatus().models.XIAOMI_TTS_VOICE_ID, '冰糖');
 
 // seed one SECRET + one non-secret on top of the state above (seeds accumulate in-process)
 seedKeystore({ ...isolatedSeed, LLM_API_KEY: 'sec-x', MINIMAX_TTS_MODEL: 'speech-2.8-hd', WEB_SEARCH_PROVIDER: 'disabled' } as Record<string, string>);

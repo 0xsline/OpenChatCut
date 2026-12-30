@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added / 新增
 
+- **小米 MiMo TTS 配音** — 新增 `xiaomi` 配音供应商：支持 `mimo-v2.5-tts` 内置音色（`mimo_default` / 冰糖 / 茉莉 / 苏打 / 白桦 / Mia / Chloe / Milo / Dean）、`mimo-v2.5-tts-voicedesign` 用 `instructions` 描述音色、`mimo-v2.5-tts-voiceclone` 用音频 data URL 克隆；兼容 Token Plan（`tp-`）Base URL，并在设置面板、Agent 能力提示、工具 schema 与技能文档中接入（#205）。
+  Xiaomi MiMo TTS voice provider (`xiaomi`): built-in voices on `mimo-v2.5-tts`, voice design via `instructions`, and voice cloning via an audio data URL; Token Plan base URLs supported, wired into Settings, agent capabilities, tool schemas and skill docs (#205).
 - **AI 审片 (Cut Review)** — 新增内置 `cut-review` 工作流：用画面抽帧、音频试听（`listen_media`）与 `verify_export` 技术 QA，按时间线锚点输出有证据的审片报告，并可把修复落成最小编辑操作。支持可配置抽帧频率/分辨率与切点检查（#317, #318, #319）。
   Built-in `cut-review` workflow: evidence-based review with configurable frame sampling, optional audio listening (`listen_media`), export QA and time-anchored findings; merges the vision/audio tooling from #317–#319.
 - **生成式局部改片** — `submit_video` 新增 `mode: "edit"`：按源素材/片段与时间范围调用 Fal 的 Kling O3 Edit 或 Wan 2.7 Edit，结果作为候选 take 入库，不覆盖原素材。来源信息保留在资产 props 中。

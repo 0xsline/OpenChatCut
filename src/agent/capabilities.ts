@@ -1,5 +1,6 @@
 import { DECISIONS, decisionModel, decisionService } from '../../shared/decision';
 import { FAL_MODELS } from '../../shared/fal-models';
+import { isXiaomiVoiceId, XIAOMI_TTS_DEFAULT_MODEL } from '../../shared/media-provider-params';
 // Which key-gated capabilities are actually configured. The booleans are computed
 // SERVER-SIDE in config/vite.config.ts (from .env.local) and injected via `define` as
 // __CONFIGURED_CAPS__ — BOOLEANS ONLY, never any key value reaches the browser.
@@ -110,6 +111,7 @@ const CAP_PROVIDERS: Partial<Record<CapabilityKey, ProviderRow[]>> = {
     { label: 'Inworld', arg: 'inworld', argKey: 'provider', need: [['INWORLD_TTS_API_KEY']] },
     { label: 'Fish Audio', arg: 'fishaudio', argKey: 'provider', need: [['FISHAUDIO_TTS_API_KEY']] },
     { label: 'Speechify', arg: 'speechify', argKey: 'provider', need: [['SPEECHIFY_TTS_API_KEY']] },
+    { label: 'Xiaomi MiMo', arg: 'xiaomi', argKey: 'provider', need: [['XIAOMI_TTS_API_KEY']] },
     { label: 'OpenAI', arg: 'openai', argKey: 'provider', need: [['OPENAI_API_KEY']] },
     { label: 'Gemini', arg: 'gemini', argKey: 'provider', need: [['GEMINI_API_KEY']] },
     { label: 'Mistral Voxtral', arg: 'mistral', argKey: 'provider', need: [['LLM_MISTRAL_API_KEY']] },
@@ -195,6 +197,16 @@ function doubaoSpeakerSuffix(): string {
     : '';
 }
 
+function xiaomiVoiceSuffix(): string {
+  if (!liveKeys?.XIAOMI_TTS_API_KEY?.configured) return '';
+  const model = liveModels?.XIAOMI_TTS_MODEL;
+  if (model && model !== XIAOMI_TTS_DEFAULT_MODEL) return '';
+  const voice = (liveModels?.XIAOMI_TTS_VOICE_ID ?? '').trim();
+  return isXiaomiVoiceId(voice)
+    ? `\nXiaomi MiMo default voice ID: ${voice}. For provider=xiaomi pass it verbatim as voiceId unless the user explicitly names another voice.`
+    : '';
+}
+
 /**
  * Firecrawl also fills visual stock searches: stock.ts asks it for images when
  * the official image platforms return nothing, and for pixabay video when that
@@ -262,7 +274,7 @@ export function capabilitiesPrompt(
   }
   return `\n\n# Available capabilities (based on configured API keys; local editing is always available without keys)\n`
     + `✅ Configured: ${on.length ? on.join(', ') : '(no key-gated capabilities)'}.\n`
-    + falModelSuffix('image') + falModelSuffix('video') + doubaoSpeakerSuffix() + stockFirecrawlSuffix() + '\n'
+    + falModelSuffix('image') + falModelSuffix('video') + doubaoSpeakerSuffix() + xiaomiVoiceSuffix() + stockFirecrawlSuffix() + '\n'
     + `⬜ Not configured — do not promise these in a plan or call them; they return "not configured" and waste a turn:\n`
     + (off.length ? off.map((s) => `  - ${s}`).join('\n') : '  (none)')
     + '\nWhen an unavailable capability is needed, follow its fallback above or tell the user that the capability is not configured'

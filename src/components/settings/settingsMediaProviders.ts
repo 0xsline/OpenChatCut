@@ -108,6 +108,7 @@ export const VOICE_SETTINGS_GROUP: SettingsGroup = {
     { value: 'inworld', label: 'Inworld' },
     { value: 'fishaudio', label: 'Fish Audio' },
     { value: 'speechify', label: 'Speechify' },
+    { value: 'xiaomi', label: '小米 MiMo' },
     { value: 'openai', label: 'OpenAI' },
     { value: 'gemini', label: 'Google Gemini' },
     { value: 'mistral', label: 'Mistral Voxtral' },
@@ -162,6 +163,17 @@ export const VOICE_SETTINGS_GROUP: SettingsGroup = {
         text('SPEECHIFY_TTS_BASE_URL', 'Base URL', '默认 https://api.sws.speechify.com'),
         modelPicker('SPEECHIFY_TTS_MODEL', '配音模型', 'simba-multilingual',
           ['simba-multilingual', 'simba-english', 'simba-3.2']),
+      ],
+    },
+    {
+      key: 'voice/xiaomi', vendor: 'xiaomi', title: '小米 MiMo TTS', fields: [
+        secret('XIAOMI_TTS_API_KEY', 'API Key'),
+        text('XIAOMI_TTS_BASE_URL', 'Base URL', '默认 https://api.xiaomimimo.com/v1',
+          'Token Plan（tp- 开头）Key 请填 https://token-plan-cn.xiaomimimo.com/v1。'),
+        modelPicker('XIAOMI_TTS_MODEL', '配音模型', 'mimo-v2.5-tts',
+          ['mimo-v2.5-tts', 'mimo-v2.5-tts-voicedesign', 'mimo-v2.5-tts-voiceclone']),
+        modelText('XIAOMI_TTS_VOICE_ID', '默认音色', 'mimo_default',
+          '内置音色：mimo_default、冰糖、茉莉、苏打、白桦、Mia、Chloe、Milo、Dean。voicedesign 模型用 instructions 描述音色；voiceclone 模型需在 voiceId 传入音频 data URL（data:audio/mpeg;base64,... 或 data:audio/wav;base64,...）。'),
       ],
     },
     {
@@ -255,6 +267,7 @@ export const ROUTE_NEEDS: Record<string, readonly (readonly string[])[]> = {
   ofox: [['LLM_OFOX_API_KEY']],
   elevenlabs: [['ELEVENLABS_API_KEY']],
   doubao: [['DOUBAO_TTS_API_KEY']],
+  xiaomi: [['XIAOMI_TTS_API_KEY']],
   minimax: [['MINIMAX_API_KEY']],
   openai: [['OPENAI_API_KEY']],
   gemini: [['GEMINI_API_KEY']],
