@@ -312,6 +312,13 @@ export const PROBES: Record<string, ProbeDef> = {
     },
     postCheck: doubaoPostCheck,
   },
+  // Xiaomi MiMo TTS: OpenAI-compatible Listen Models endpoint, zero-cost auth probe.
+  'voice/xiaomi': {
+    needs: [['XIAOMI_TTS_API_KEY']],
+    run: (get) => fetch(`${base(get, 'XIAOMI_TTS_BASE_URL', 'https://api.xiaomimimo.com/v1')}/models`, {
+      signal: t(), headers: bearer(get('XIAOMI_TTS_API_KEY')),
+    }),
+  },
   'voice/minimax': minimaxProbe,
   'voice/inworld': {
     needs: [['INWORLD_TTS_API_KEY']],
@@ -422,7 +429,7 @@ export const PROBES: Record<string, ProbeDef> = {
       signal: t(), headers: bearer(get('FIRECRAWL_API_KEY')),
     }),
   },
-  // Keenable needs no account; see key-probes-keenable.ts.
+  'web/contextdev': { ...jevProbe, needs: [['CONTEXT_DEV_API_KEY']] },
   'web/keenable': keenableProbe,
   // Read-only account endpoint; a fake key is a stable 401. Upload-Post keys
   // use the `Apikey` scheme, not `Bearer`.

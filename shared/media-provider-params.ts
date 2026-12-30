@@ -8,3 +8,13 @@ export const MINIMAX_LANGUAGE_BOOSTS = [
 ] as const;
 
 export type MinimaxLanguageBoost = typeof MINIMAX_LANGUAGE_BOOSTS[number];
+
+// MiMo overloads voiceId with a full audio sample for a single clone request.
+// Only short preset identifiers may be saved or copied into agent-visible metadata.
+export function isXiaomiVoiceId(value: string): boolean {
+  return /^[\p{L}\p{N}_-]{1,64}$/u.test(value);
+}
+
+export const XIAOMI_TTS_DEFAULT_MODEL = 'mimo-v2.5-tts';
+export const XIAOMI_TTS_VOICECLONE_MODEL = 'mimo-v2.5-tts-voiceclone';
+export const XIAOMI_CLONE_MAX_BASE64 = 10_000_000;
