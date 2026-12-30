@@ -17,7 +17,15 @@ try {
   function Preview() {
     const player = useRef<PlayerRef>(null);
     useEffect(() => {
-      win.__productionPreview = { play: () => player.current?.play(), frame: () => player.current?.getCurrentFrame() };
+      win.__productionPreview = {
+        play: () => player.current?.play(),
+        frame: () => player.current?.getCurrentFrame(),
+        async checkTransition(src: string) {
+          player.current?.pause();
+          const { checkTransition } = await import('./transition-preview-probe');
+          return checkTransition(src);
+        },
+      };
     }, []);
     return <Player ref={player} component={TimelineComposition} inputProps={{ state }}
       durationInFrames={Math.max(60, ...state.items.map((item) => item.startFrame + item.durationInFrames))}

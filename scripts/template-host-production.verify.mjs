@@ -1,5 +1,7 @@
 // Production split-chunk regression: template hook initialization and audio playback.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import ffmpeg from 'ffmpeg-static';
 import { createServer } from 'node:http';
 import { readFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -79,6 +81,15 @@ try {
   assert.ok(after.frame > before.frame, JSON.stringify(after));
   assert.ok(after.audio.some((a) => a.ready >= 2 && a.time > 0 && !a.paused && !a.muted && a.volume > 0), JSON.stringify(after));
   console.log('PASS: production template globals, visible composition, advancing playback and unmuted audio decoder.', JSON.stringify(after));
+  // Use a local, seekable clip so the drift check doesn't depend on network timing.
+  const video = path.join(out, 'transition.webm');
+  execFileSync(ffmpeg, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=96x54:rate=30:duration=8',
+    '-c:v', 'libvpx', '-g', '10', '-threads', '2', video]);
+  const src = 'data:video/webm;base64,' + (await readFile(video)).toString('base64');
+  const result = await page.evaluate((url) => window.__productionPreview.checkTransition(url), src);
+  assert.equal(result.pauses, 0, 'correcting a late transition must not pause the Player');
+  assert.ok(result.drift.every((seconds) => seconds < 0.15), JSON.stringify(result));
+  console.log('PASS: both late transition inputs caught up during playback.', JSON.stringify(result));
 } finally {
   if (browser) await browser.close({ silent: true });
   if (server) await new Promise((resolve) => server.close(resolve));
