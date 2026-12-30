@@ -265,6 +265,18 @@ interface XiaomiBody {
       provider: 'xiaomi', text: '克隆声音', voiceId: 'not-a-data-url', modelId: 'mimo-v2.5-tts-voiceclone',
     });
     await assert.rejects(() => xiaomiVoice(xiaomiOptions, badClone), /voice clone requires voiceId to be an audio data URL/);
+    for (const payload of ['', '!!!!', 'abcd=', 'A'.repeat(10_000_004)]) {
+      await assert.rejects(() => xiaomiVoice(xiaomiOptions, {
+        ...clone, voiceId: 'data:audio/wav;base64,' + payload,
+      }), /base64/i);
+    }
+    await assert.rejects(() => xiaomiVoice({ ...xiaomiOptions, xiaomiVoiceId: clone.voiceId },
+      { ...clone, voiceId: '' }), /voice clone requires/);
+    await assert.rejects(() => xiaomiVoice(xiaomiOptions, { ...preset, voiceId: clone.voiceId }), /built-in voice/);
+    assert.equal(requests.length, 5, 'bad samples never reach the provider');
+    globalThis.fetch = async () => Response.json({ error: { message: clone.voiceId } }, { status: 400 });
+    await assert.rejects(() => xiaomiVoice(xiaomiOptions, clone),
+      (error: Error) => error.message.includes('400') && !error.message.includes(clone.voiceId));
     await assert.rejects(() => xiaomiVoice({ ...xiaomiOptions, xiaomiApiKey: '' }, validateVoiceRequest({ provider: 'xiaomi', text: 'x' })),
       /Xiaomi MiMo TTS is not configured/);
   } finally {

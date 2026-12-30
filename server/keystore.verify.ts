@@ -231,6 +231,14 @@ assert.deepStrictEqual(
   'NON_SECRET_NAMES = explicit routing/config names plus per-vendor Base URL/model only',
 );
 
+const cloneSample = 'data:audio/wav;base64,UklGRg==';
+seedKeystore({ ...isolatedSeed, XIAOMI_TTS_VOICE_ID: cloneSample });
+assert.equal(getKey('XIAOMI_TTS_VOICE_ID'), '', 'ignore audio in the default voice slot on startup');
+assert.ok(!JSON.stringify(keyStatus()).includes(cloneSample), 'keep voice samples out of settings responses');
+await assert.rejects(setKeys({ XIAOMI_TTS_VOICE_ID: cloneSample }), /built-in voice/);
+seedKeystore({ ...isolatedSeed, XIAOMI_TTS_VOICE_ID: '冰糖' });
+assert.equal(keyStatus().models.XIAOMI_TTS_VOICE_ID, '冰糖');
+
 // seed one SECRET + one non-secret on top of the state above (seeds accumulate in-process)
 seedKeystore({ ...isolatedSeed, LLM_API_KEY: 'sec-x', MINIMAX_TTS_MODEL: 'speech-2.8-hd', WEB_SEARCH_PROVIDER: 'disabled' } as Record<string, string>);
 const st2 = keyStatus();

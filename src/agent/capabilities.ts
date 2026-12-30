@@ -1,5 +1,6 @@
 import { DECISIONS, decisionModel, decisionService } from '../../shared/decision';
 import { FAL_MODELS } from '../../shared/fal-models';
+import { isXiaomiVoiceId, XIAOMI_TTS_DEFAULT_MODEL } from '../../shared/media-provider-params';
 // Which key-gated capabilities are actually configured. The booleans are computed
 // SERVER-SIDE in config/vite.config.ts (from .env.local) and injected via `define` as
 // __CONFIGURED_CAPS__ — BOOLEANS ONLY, never any key value reaches the browser.
@@ -195,8 +196,10 @@ function doubaoSpeakerSuffix(): string {
 
 function xiaomiVoiceSuffix(): string {
   if (!liveKeys?.XIAOMI_TTS_API_KEY?.configured) return '';
+  const model = liveModels?.XIAOMI_TTS_MODEL;
+  if (model && model !== XIAOMI_TTS_DEFAULT_MODEL) return '';
   const voice = (liveModels?.XIAOMI_TTS_VOICE_ID ?? '').trim();
-  return voice
+  return isXiaomiVoiceId(voice)
     ? `\nXiaomi MiMo default voice ID: ${voice}. For provider=xiaomi pass it verbatim as voiceId unless the user explicitly names another voice.`
     : '';
 }

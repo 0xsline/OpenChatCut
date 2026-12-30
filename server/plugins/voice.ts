@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
+import { XIAOMI_CLONE_MAX_BASE64, XIAOMI_TTS_VOICECLONE_MODEL } from '../../shared/media-provider-params.ts';
 
 import { generateAiVoice, isAiVoiceProvider } from './voice-ai-sdk.ts';
 import { saveVoiceAudio, saveVoiceSubtitle } from './voice-media.ts';
@@ -9,17 +10,23 @@ import { validateVoiceRequest } from './voice-validation.ts';
 
 export { validateVoiceRequest };
 
-async function readJson(req: IncomingMessage): Promise<VoiceRequest> {
+const VOICE_BODY_LIMIT = 1_000_000;
+
+async function readJson(req: IncomingMessage, xiaomiModel: string): Promise<VoiceRequest> {
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of req) {
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += bytes.length;
-    // Xiaomi MiMo voice clone accepts an audio data URL in voiceId (base64 ≤ 10MB).
-    if (total > 12_000_000) throw new Error('request body too large');
+    if (total > VOICE_BODY_LIMIT + XIAOMI_CLONE_MAX_BASE64) throw new Error('request body too large');
     chunks.push(bytes);
   }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8')) as VoiceRequest;
+  const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as VoiceRequest;
+  // Only a MiMo clone sample can use the extra space. Keep other requests at 1 MB.
+  const sampleBytes = body.provider === 'xiaomi' && (body.modelId || xiaomiModel) === XIAOMI_TTS_VOICECLONE_MODEL
+    && typeof body.voiceId === 'string' ? Buffer.byteLength(body.voiceId) : 0;
+  if (total - sampleBytes > VOICE_BODY_LIMIT) throw new Error('request body too large');
+  return body;
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -45,7 +52,7 @@ export function voiceGenerationPlugin(options: VoiceOptions): Plugin {
       server.middlewares.use('/generate/voice', async (req, res) => {
         if (req.method !== 'POST') { sendJson(res, 405, { error: 'method not allowed — use POST' }); return; }
         try {
-          const input = validateVoiceRequest(await readJson(req));
+          const input = validateVoiceRequest(await readJson(req, options.xiaomiModel));
           if (isAiVoiceProvider(input.provider)) {
             const audio = await generateAiVoice(options, input);
             const saved = await saveVoiceAudio(audio.bytes, audio.codec, audio.sampleRate);

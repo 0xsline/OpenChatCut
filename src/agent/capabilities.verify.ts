@@ -134,6 +134,10 @@ applyLiveModels({ XIAOMI_TTS_VOICE_ID: '冰糖' });
 const xiaomi = capabilitiesPrompt({ ...ALL_OFF, voice: true });
 assert.ok(xiaomi.includes('Xiaomi MiMo(provider=xiaomi)'), 'configured Xiaomi MiMo is selectable');
 assert.ok(xiaomi.includes('Xiaomi MiMo default voice ID: 冰糖'), 'saved default voice reaches the agent');
+applyLiveModels({ XIAOMI_TTS_VOICE_ID: 'data:audio/wav;base64,UklGRg==' });
+assert.ok(!capabilitiesPrompt().includes('data:audio'), 'never include voice samples in agent instructions');
+applyLiveModels({ XIAOMI_TTS_MODEL: 'mimo-v2.5-tts-voiceclone', XIAOMI_TTS_VOICE_ID: '冰糖' });
+assert.ok(!capabilitiesPrompt().includes('default voice ID: 冰糖'), 'cloning ignores the saved preset');
 applyLiveKeyStatus({});
 applyLiveModels({});
 

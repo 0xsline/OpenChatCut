@@ -1,5 +1,5 @@
 import type { MediaAsset, TimelineState } from '../editor/types';
-import type { MinimaxLanguageBoost } from '../../shared/media-provider-params';
+import { isXiaomiVoiceId, type MinimaxLanguageBoost } from '../../shared/media-provider-params';
 
 export type VoiceProvider =
   | 'elevenlabs'
@@ -87,6 +87,11 @@ function probeAudio(src: string, fps: number): Promise<number> {
   });
 }
 
+export function displayVoiceId(args: SubmitVoiceArgs): string {
+  const id = args.voiceId.trim();
+  return args.provider === 'xiaomi' && !isXiaomiVoiceId(id) ? '' : id;
+}
+
 export async function submitVoice(args: SubmitVoiceArgs, state: TimelineState): Promise<MediaAsset> {
   const text = args.text.trim();
   const voiceId = args.voiceId.trim();
@@ -108,7 +113,7 @@ export async function submitVoice(args: SubmitVoiceArgs, state: TimelineState): 
   const props = result.subtitlePath ? { minimaxSubtitlePath: result.subtitlePath, minimaxSubtitleType: args.subtitleType ?? 'sentence' } : undefined;
   return {
     id: newId(),
-    name: args.name?.trim() || `Voice · ${voiceId || args.provider}`,
+    name: args.name?.trim() || `Voice · ${displayVoiceId(args) || args.provider}`,
     kind: 'audio',
     src: result.path,
     durationInFrames,
