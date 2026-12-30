@@ -12,7 +12,7 @@ import { EN } from '../i18n/dict/en';
 import { IT } from '../i18n/dict/it';
 import { RU } from '../i18n/dict/ru';
 import { editorAccess } from './editorAccess';
-import { EditorErrorBoundary, SecureContextRequiredView } from './EditorGuards';
+import { EditorErrorBoundary, leaveFailedEditor, SecureContextRequiredView } from './EditorGuards';
 
 type Params = Record<string, string | number>;
 const LAN_ORIGIN = 'http://192.168.1.20:5199';
@@ -65,6 +65,22 @@ try {
   console.error = consoleError;
 }
 assert.ok(reported.some((args) => args.includes(failure)), 'the boundary must still report the error');
+
+// React.lazy remembers a failed import, so leaving after a chunk that never arrived must also
+// load the page again, on the project list. A crash inside a loaded editor must not reload.
+const leave = (message: string) => {
+  const steps: string[] = [];
+  leaveFailedEditor(new Error(message), () => steps.push('home'), () => steps.push('reload'));
+  return steps;
+};
+for (const message of [
+  'Failed to fetch dynamically imported module: http://localhost:5199/src/Editor.tsx',
+  'error loading dynamically imported module: http://localhost:5199/src/Editor.tsx',
+  'Importing a module script failed.',
+]) {
+  assert.deepEqual(leave(message), ['home', 'reload'], `${message} must go home, then reload`);
+}
+assert.deepEqual(leave(failure.message), ['home'], 'an error raised by loaded code must not reload the page');
 
 // Every string both screens render is translated in each non-Chinese locale.
 for (const [locale, dict] of [['en', EN], ['it', IT], ['ru', RU]] as const) {
