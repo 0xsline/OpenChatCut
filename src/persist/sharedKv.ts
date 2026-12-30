@@ -63,17 +63,25 @@ async function fetchRemoteEntry(key: string): Promise<void> {
     else if (remoteCache) remoteCache = { ...remoteCache, [key]: local };
     return;
   }
+  await cacheConfirmedEntry(key, entry);
+}
+/** The shared database is authoritative; IndexedDB is a disposable read cache
+ * once the server has confirmed a value. Cache quota/transaction failures must
+ * never turn a committed project save into a failed Agent landing. */
+async function cacheConfirmedEntry(key: string, entry: EntryResponse): Promise<void> {
   cacheEntry(key, entry);
-  if (entry.found) {
-    await localSet(key, entry.value);
-  } else {
-    await localDel(key);
+  try {
+    if (entry.found) await localSet(key, entry.value);
+    else await localDel(key);
+  } catch (error) {
+    // Do not leave the older cached document available to offline reads or a
+    // later migration when its replacement could not be cached.
+    await localDel(key).catch(() => undefined);
+    console.warn('[project-store] Server value confirmed; browser cache update failed:', error);
   }
 }
 async function cacheMutation(key: string, result: ProjectStoreMutationResponse): Promise<void> {
-  cacheEntry(key, result);
-  if (result.found) await localSet(key, result.value);
-  else await localDel(key);
+  await cacheConfirmedEntry(key, result);
 }
 export async function kvWriteAgentRuntime(
   request: AgentRuntimeWriteRequest,
@@ -154,12 +162,17 @@ async function bootstrap(): Promise<void> {
   remoteKnown.clear();
   cacheEntry('projects', projects);
   if (projectMigrationPending) {
-    await localDel(MIGRATION_KEY);
+    await localDel(MIGRATION_KEY).catch(() => undefined);
     return;
   }
-  if (projects.found) await localSet('projects', projects.value);
-  else await localDel('projects');
-  await localSet(MIGRATION_KEY, true);
+  await cacheConfirmedEntry('projects', projects);
+  try {
+    await localSet(MIGRATION_KEY, true);
+  } catch (error) {
+    // Failing to cache a completed migration must not permanently reject the
+    // shared readiness promise while the server library remains available.
+    console.warn('[project-store] Unable to cache migration completion:', error);
+  }
 }
 
 async function ready(): Promise<void> {
@@ -288,8 +301,9 @@ async function setProjectDocument(key: string, value: unknown): Promise<void> {
   }
   const projectId = key.slice('project:'.length);
   let ownership = browserProjectOwnership(projectId);
-  const local = await localGet<unknown>(key);
-  if (!ownership && local !== undefined) {
+  // A project read from the server still exists if its browser cache write
+  // failed. It must wait for registration instead of trying a create request.
+  if (!ownership && (Object.hasOwn(remoteCache, key) || await localGet<unknown>(key) !== undefined)) {
     ownership = await waitForBrowserProjectOwnership(projectId);
     if (!ownership) throw new Error('工程编辑权尚未注册，工程未保存');
   }
@@ -307,7 +321,11 @@ async function setProjectDocument(key: string, value: unknown): Promise<void> {
   try {
     result = await requestProjectDocumentMutation(request);
   } catch (error) {
-    await disableRemote();
+    // A validation/authentication rejection does not mean the server is down.
+    // Keeping remote mode makes retries face the same authoritative checks;
+    // otherwise the next retry could falsely succeed as a local-only write.
+    const status = error && typeof error === 'object' && 'status' in error ? error.status : undefined;
+    if (typeof status !== 'number' || status < 400 || status >= 500) await disableRemote();
     throw error;
   }
   if (!result.accepted) {
@@ -324,7 +342,14 @@ async function setProjectDocument(key: string, value: unknown): Promise<void> {
     advanceBrowserProjectOwnership(ownership, result.currentRevision);
   }
   await cacheMutation(key, result);
-  await clearPendingKey(key);
+  try {
+    await clearPendingKey(key);
+  } catch (error) {
+    // Pending-marker housekeeping follows the authoritative commit. A local
+    // cache failure cannot invalidate that commit or prevent its application.
+    await localDel(key).catch(() => undefined);
+    console.warn('[project-store] Saved project; unable to clear browser pending marker:', error);
+  }
 }
 
 export async function kvSet(key: string, value: unknown): Promise<void> {

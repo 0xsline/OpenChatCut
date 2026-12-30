@@ -1,3 +1,5 @@
+import { revisionOf } from '../../shared/project-revision';
+export { revisionOf } from '../../shared/project-revision';
 import type { AgentContext } from './context';
 import { buildOperation, buildProposal, type Operation, type Proposal } from './proposal';
 import { makeDraft, replayActions, type DraftEngine } from '../editor/store';
@@ -56,24 +58,6 @@ export class ExternalEditSessionOutcomeError extends Error {
     this.name = 'ExternalEditSessionOutcomeError';
     this.outcome = outcome;
   }
-}
-
-function canonicalProjectJson(doc: ProjectDoc): string {
-  return JSON.stringify(doc, (_key, value: unknown) => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
-    const record = value as Record<string, unknown>;
-    return Object.fromEntries(Object.keys(record).sort().map((key) => [key, record[key]]));
-  });
-}
-
-export function revisionOf(doc: ProjectDoc): string {
-  const input = canonicalProjectJson(doc);
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < input.length; index += 1) {
-    hash ^= input.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return `v${doc.version}-${(hash >>> 0).toString(16).padStart(8, '0')}`;
 }
 
 function normalizedClientName(value: unknown): string {

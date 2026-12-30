@@ -7,11 +7,11 @@ Use tags as selection filters. Use descriptions as practical hints. Age,
 accent, pronunciation, and exact duration are not stable controls unless the
 TTS provider exposes explicit parameters for them.
 
-This curated snapshot covers Doubao, ElevenLabs, and MiniMax only. Inworld,
-Fish Audio, Speechify, OpenAI, Gemini, Mistral, and Cartesia have no bundled
-OpenChatCut preset/sample catalog. For those providers, require a concrete
-provider-specific `voiceId` from the user or their provider account; never
-invent a preset or `/voice-samples/...` URL.
+This curated snapshot covers Doubao, ElevenLabs, MiniMax, and Xiaomi MiMo.
+Inworld, Fish Audio, Speechify, OpenAI, Gemini, Mistral, and Cartesia have no
+bundled OpenChatCut preset/sample catalog. For those providers, require a
+concrete provider-specific `voiceId` from the user or their provider account;
+never invent a preset or `/voice-samples/...` URL.
 
 ## Doubao Chinese Voices
 
@@ -135,6 +135,33 @@ See [minimax-tts.md](minimax-tts.md) for tool knobs (`speed`, `emotion`).
   fearful, disgusted, surprised, calm, fluent, whisper.
 - Do **not** pass Doubao-only fields (`speedRatio`, `loudnessRatio`, …) or
   ElevenLabs-only fields (`modelId`, `stability`).
+
+## Xiaomi MiMo Voices
+
+Xiaomi MiMo TTS (`provider: "xiaomi"`) ships built-in voices on the default
+`mimo-v2.5-tts` model. There are no bundled OpenChatCut sample URLs for these
+voices: confirm the exact ID with the user before calling `submit_voice`. The
+model also accepts an optional `instructions` string (natural-language delivery
+direction) and outputs WAV.
+
+| Voice ID       | Notes |
+| -------------- | ----- |
+| `mimo_default` | Default built-in voice |
+| `冰糖`         | Built-in Chinese voice |
+| `茉莉`         | Built-in Chinese voice |
+| `苏打`         | Built-in Chinese voice |
+| `白桦`         | Built-in Chinese voice |
+| `Mia`          | Built-in multilingual voice (case-sensitive) |
+| `Chloe`        | Built-in multilingual voice (case-sensitive) |
+| `Milo`         | Built-in multilingual voice (case-sensitive) |
+| `Dean`         | Built-in multilingual voice (case-sensitive) |
+
+Other Xiaomi MiMo models:
+
+- `mimo-v2.5-tts-voicedesign`: generated from a natural-language voice
+  description in `instructions` (required); do not pass `voiceId`.
+- `mimo-v2.5-tts-voiceclone`: pass an audio sample as a data URL in `voiceId`
+  (`data:audio/mpeg;base64,...` or `data:audio/wav;base64,...`, base64 ≤ 10MB).
 
 ## Audition Samples
 

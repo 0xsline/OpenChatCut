@@ -99,6 +99,19 @@ function validateMinimalProvider(input: VoiceRequest, label: string): void {
     input.subtitleEnable, input.subtitleType],
   `${label} only accepts text, voiceId, and modelId`);
 }
+/** Xiaomi MiMo TTS takes text, voiceId, optional modelId, and optional instructions only. */
+function validateXiaomi(input: VoiceRequest): void {
+  reject([input.stability, input.speed, input.similarityBoost, input.style, input.useSpeakerBoost, input.languageCode,
+    input.seed, input.outputFormat, input.optimizeStreamingLatency, input.enableLogging, input.applyTextNormalization,
+    input.applyLanguageTextNormalization, input.pronunciationDictionaryLocators, input.previousText, input.nextText,
+    input.previousRequestIds, input.nextRequestIds, input.speedRatio, input.emotion, input.loudnessRatio,
+    input.pitch, input.volume, input.sampleRate, input.bitrate,
+    input.audioFormat, input.channel, input.forceCbr, input.stream, input.excludeAggregatedAudio, input.languageBoost,
+    input.textNormalization, input.latexRead, input.pronunciations, input.timbreWeights, input.voiceModify,
+    input.subtitleEnable, input.subtitleType],
+  'Xiaomi MiMo TTS only accepts text, voiceId, modelId, and instructions');
+}
+
 function isAiProvider(provider: string | undefined): provider is 'openai' | 'gemini' | 'mistral' | 'cartesia' {
   return provider === 'openai' || provider === 'gemini' || provider === 'mistral' || provider === 'cartesia';
 }
@@ -128,15 +141,22 @@ function validateAiProvider(input: VoiceRequest, provider: 'openai' | 'gemini' |
 export function validateVoiceRequest(input: VoiceRequest): ValidVoiceRequest {
   const provider = input.provider;
   if (provider !== 'elevenlabs' && provider !== 'doubao' && provider !== 'minimax'
-    && provider !== 'inworld' && provider !== 'fishaudio' && provider !== 'speechify' && !isAiProvider(provider)) {
+    && provider !== 'inworld' && provider !== 'fishaudio' && provider !== 'speechify' && provider !== 'xiaomi'
+    && !isAiProvider(provider)) {
     throw new Error('unsupported voice provider');
   }
   const text = String(input.text ?? '').trim();
   const requestedVoiceId = String(input.voiceId ?? '').trim();
   const voiceId = requestedVoiceId || (provider === 'minimax' && !input.timbreWeights?.length ? 'female-yujie' : '');
   if (!text) throw new Error('text is required');
-  if (!voiceId && !(provider === 'minimax' && input.timbreWeights?.length) && provider !== 'doubao') {
+  if (!voiceId && !(provider === 'minimax' && input.timbreWeights?.length) && provider !== 'doubao' && provider !== 'xiaomi') {
     throw new Error('voiceId is required');
+  }
+  if (provider === 'xiaomi') {
+    // voiceId may be omitted: the provider resolves the configured default voice,
+    // or voicedesign needs only instructions; voiceclone checks its data URL there.
+    validateXiaomi(input);
+    return { ...input, provider, text, voiceId, outputFormat: 'wav', sampleRate: 24_000, audioFormat: 'wav', channel: 1 };
   }
   if (provider === 'elevenlabs') validateEleven(input);
   else if (provider === 'doubao') validateDoubao(input);

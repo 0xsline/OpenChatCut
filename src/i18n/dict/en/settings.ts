@@ -57,6 +57,10 @@ export default {
   'Firecrawl（需 Key）': 'Firecrawl (key required)',
   'Parallel（免 Key）': 'Parallel (no key needed)',
   'Keenable（免 Key）': 'Keenable (no key needed)',
+  'Context.dev（仅搜索，需 Key）': 'Context.dev (search only, key required)',
+  '来源域名（可选，逗号分隔）': 'Source domains (optional, comma-separated)',
+  '选择 Context.dev 后，web_search 将查询、数量和可选的来源域名发送至 Context.dev，返回标题、链接、摘要和可用的发布日期。最多 100 个域名，包含子域名，留空不限。网页阅读需显式选择 Firecrawl。':
+    'When selected, web_search sends the query, result limit and optional domains to Context.dev and returns titles, links, snippets and available publication dates. Enter up to 100 domains, including subdomains, or leave unset for unrestricted search. Select Firecrawl explicitly for page reads.',
   '停用网页搜索': 'Disable web search',
   '同一个 Key 也给「在线图库」兜底：官方图库没搜到的图片由 Firecrawl 补上，未配置 Pixabay 时也会补视频。它不是图库的 provider / platforms 值，搜图时不用填写。':
     'The same key also backs Stock Media: Firecrawl fills image searches the official stock platforms did not return, and supplies video when Pixabay is not configured. It is not a stock provider/platforms value, so leave it out of stock searches.',
@@ -740,4 +744,10 @@ export default {
   "工程库或迁移任务正在使用中，请完成当前操作后重试。": "The project store or relocation task is busy. Finish the current operation and retry.",
   "目录切换尚未恢复。请保留原目录与迁移记录，检查恢复状态后重试。": "Directory-switch recovery is incomplete. Keep the original folder and relocation records, then check recovery before retrying.",
   "存储迁移失败，原目录已保留。请检查目标目录和应用日志。": "Storage relocation failed; the original folder is retained. Check the destination folder and application logs.",
+  "小米 MiMo": "Xiaomi MiMo",
+  "小米 MiMo TTS": "Xiaomi MiMo TTS",
+  "默认 https://api.xiaomimimo.com/v1": "Default https://api.xiaomimimo.com/v1",
+  "Token Plan（tp- 开头）Key 请填 https://token-plan-cn.xiaomimimo.com/v1。": "Token Plan keys (starting with tp-) use https://token-plan-cn.xiaomimimo.com/v1 as the Base URL.",
+  "默认音色": "Default voice",
+  "内置音色：mimo_default、冰糖、茉莉、苏打、白桦、Mia、Chloe、Milo、Dean。voicedesign 模型用 instructions 描述音色；voiceclone 模型需在 voiceId 传入音频 data URL（data:audio/mpeg;base64,... 或 data:audio/wav;base64,...）。": "Built-in voices: mimo_default, 冰糖, 茉莉, 苏打, 白桦, Mia, Chloe, Milo, Dean. The voicedesign model describes the voice in instructions; the voiceclone model needs an audio data URL in voiceId (data:audio/mpeg;base64,... or data:audio/wav;base64,...).",
 } as Record<string, string>;

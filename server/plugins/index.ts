@@ -239,6 +239,18 @@ export function serverPlugins(options: { projectStoreHttp?: boolean; confirmSkil
       get speechifyModel() {
         return getKey("SPEECHIFY_TTS_MODEL") || "simba-multilingual";
       },
+      get xiaomiBaseUrl() {
+        return getKey("XIAOMI_TTS_BASE_URL") || "https://api.xiaomimimo.com/v1";
+      },
+      get xiaomiApiKey() {
+        return getKey("XIAOMI_TTS_API_KEY");
+      },
+      get xiaomiModel() {
+        return getKey("XIAOMI_TTS_MODEL") || "mimo-v2.5-tts";
+      },
+      get xiaomiVoiceId() {
+        return getKey("XIAOMI_TTS_VOICE_ID");
+      },
       ai: aiVoiceOptions(),
     }),
     soundGenerationPlugin({
@@ -400,6 +412,8 @@ export function serverPlugins(options: { projectStoreHttp?: boolean; confirmSkil
       get keenableApiKey() {
         return getKey("KEENABLE_API_KEY");
       },
+      get contextDevApiKey() { return getKey("CONTEXT_DEV_API_KEY"); },
+      get contextDevDomains() { return getKey("CONTEXT_DEV_DOMAINS"); },
     }),
     e2bPlugin({
       get apiKey() {

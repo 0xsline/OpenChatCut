@@ -30,7 +30,7 @@ const EXPECTED_PAGES = [
   'image/fal', 'video/fal', 'video/gemini-omni', 'transcription/local',
   'sound/elevenlabs', 'sound/sonilo',
   'voice/elevenlabs', 'voice/openai', 'voice/gemini', 'voice/mistral', 'voice/cartesia',
-  'voice/doubao', 'voice/minimax', 'voice/inworld', 'voice/fishaudio', 'voice/speechify',
+  'voice/doubao', 'voice/minimax', 'voice/inworld', 'voice/fishaudio', 'voice/speechify', 'voice/xiaomi',
   'video/seedance', 'video/kling', 'video/hailuo', 'video/byteplus', 'video/xai', 'video/ofox', 'video/agnes',
   'music/mureka', 'music/minimax', 'music/atlas', 'music/sonilo',
   'stock/pexels', 'stock/pixabay', 'stock/unsplash', 'stock/freesound',
@@ -39,6 +39,7 @@ const EXPECTED_PAGES = [
   'sandbox/e2b',
   'web/firecrawl',
   'web/keenable',
+  'web/contextdev',
   'publish/upload-post',
   'storage/r2', 'storage/local',
 ];
@@ -262,6 +263,21 @@ assert.match(networkMessage(Object.assign(new Error('The operation was aborted d
     assert.deepEqual(calls, [
       { url: 'https://api.runcrate.ai/v1/models', auth: 'Bearer rc-test' },
     ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+{
+  const originalFetch = globalThis.fetch;
+  let requests = 0;
+  globalThis.fetch = async () => { requests++; throw new Error('unexpected network request'); };
+  try {
+    assert.equal((await runProbe('web/contextdev', { CONTEXT_DEV_API_KEY: '' })).ok, false);
+    const local = await runProbe('web/contextdev', { CONTEXT_DEV_API_KEY: 'test-only-key' });
+    assert.equal(local.ok, true);
+    assert.match(local.message, /未验证鉴权/);
+    assert.equal(requests, 0);
   } finally {
     globalThis.fetch = originalFetch;
   }
