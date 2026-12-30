@@ -694,10 +694,17 @@ Markdown 摘要，网页阅读返回 Markdown 正文；Parallel 搜索返回来�
 服务商报错时不会自动切换到其他服务商。可选填 `KEENABLE_API_KEY` 仅用于提升 Keenable 的匿名限流，
 不填也能使用。
 
+如需为视频脚本查找指定发布者的资料，可在网页搜索设置中选择 **Context.dev**，或设置
+`WEB_SEARCH_PROVIDER=contextdev` 和独立的 `CONTEXT_DEV_API_KEY`。可选设置
+`CONTEXT_DEV_DOMAINS=example.org,example.com`，将结果限定在[最多 100 个域名](https://docs.context.dev/search/filters.md)
+及其子域名内。仅在搜索时向 Context.dev 发送查询（最多 500 字符）、数量和可选域名列表。
+返回标题、链接、摘要和可用的发布日期，不包含全文。本地配置检查只确认是否已填写密钥。
+工具不能覆盖此搜索选择。阅读网页需显式使用 `provider: "firecrawl"` 和它自己的密钥。
+
 `WEB_SEARCH_PROVIDER` 留空或设为 `firecrawl` 时使用 Firecrawl，设为 `disabled` 会关闭基础搜索与网页阅读。
 工具调用可以显式选择 `provider: "firecrawl"`；只有启用对应服务商后才能选择 `"parallel"` / `"keenable"`。
 搜索地区/语言/时间过滤、截图、浏览器动作、结构化提取、完整页面格式、站点映射、爬取和批量抓取
-始终需要 Firecrawl Key。相关搜索与网页阅读共用不透明的会话 ID；清空聊天后生成新 ID，
+始终需要 Firecrawl Key。Parallel 和 Keenable 的相关搜索与网页阅读共用不透明的会话 ID；清空聊天后生成新 ID，
 不会使用工程 ID 或聊天文本作为会话 ID。
 
 ## 贡献

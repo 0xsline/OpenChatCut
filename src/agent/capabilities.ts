@@ -80,6 +80,9 @@ export function decisionEnabled(flag: string): boolean {
 }
 
 let liveModels: Record<string, string> | null = null;
+export function contextDevSelected(): boolean {
+  return liveModels?.WEB_SEARCH_PROVIDER === 'contextdev';
+}
 export function applyLiveModels(models: Record<string, string>): void {
   liveModels = models;
   decisionListeners.forEach(listener => listener());
@@ -252,7 +255,9 @@ export function capabilitiesPrompt(
   const on: string[] = [];
   const off: string[] = [];
   for (const r of CAP_ROWS) {
-    if (caps[r.key]) on.push(`${r.label}(${r.tool}${providerSuffix(r.key, mode)})`);
+    const searchOnly = r.key === 'web' && contextDevSelected();
+    if (searchOnly ? liveKeys?.FIRECRAWL_API_KEY?.configured : caps[r.key]) on.push(`${r.label}(${r.tool}${providerSuffix(r.key, mode)})`);
+    else if (searchOnly) off.push(`${r.label} (${r.tool}) — ask the user to paste the page content`);
     else off.push(`${r.label} (${r.tool}) — ${r.fallback}`);
   }
   return `\n\n# Available capabilities (based on configured API keys; local editing is always available without keys)\n`
@@ -264,6 +269,11 @@ export function capabilitiesPrompt(
     + ' (guide them to Settings → the matching capability page to add a provider).'
     + (liveModels?.WEB_SEARCH_PROVIDER === 'disabled'
       ? '\nBasic web_search and web_browser page reading are disabled by the server. Do not call them.'
+      : contextDevSelected()
+        ? (liveKeys?.CONTEXT_DEV_API_KEY?.configured
+          ? '\nUse Context.dev for web_search. Source domains are optional and managed in Settings. Omit provider and filters. Do not switch after an error.'
+          : '\nContext.dev search is selected but needs CONTEXT_DEV_API_KEY. Ask the user to configure it in Settings. Do not switch search providers.')
+          + ' Page reads require explicit provider="firecrawl" and FIRECRAWL_API_KEY.'
       : liveModels?.WEB_SEARCH_PROVIDER === 'firecrawl'
         ? '\nBasic web_search and web_browser explicitly use Firecrawl and require FIRECRAWL_API_KEY. Do not switch providers after an error.'
         : liveModels?.WEB_SEARCH_PROVIDER === 'parallel'

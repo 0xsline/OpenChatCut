@@ -422,7 +422,7 @@ export const PROBES: Record<string, ProbeDef> = {
       signal: t(), headers: bearer(get('FIRECRAWL_API_KEY')),
     }),
   },
-  // Keenable needs no account; see key-probes-keenable.ts.
+  'web/contextdev': { ...jevProbe, needs: [['CONTEXT_DEV_API_KEY']] },
   'web/keenable': keenableProbe,
   // Read-only account endpoint; a fake key is a stable 401. Upload-Post keys
   // use the `Apikey` scheme, not `Bearer`.

@@ -5,7 +5,7 @@
 // so the system prompt can tell the agent what to substitute and what is
 // missing — instead of blindly following a foreign workflow.
 import type { CapabilityKey } from '../capabilities';
-import { currentCaps } from '../capabilities';
+import { contextDevSelected, currentCaps } from '../capabilities';
 import type { SkillDefinition } from './skill-types';
 
 export type SkillDependencyKind = CapabilityKey | 'runtime' | 'ffmpeg';
@@ -152,6 +152,10 @@ export function skillDependencyPrompt(
         + '(editor tools for timeline/media, run_skill_script for the skill\'s own scripts/… locally, run_code sandbox for generic code). '
         + 'Do not pretend an external agent exists; adapt paths like ~/.codex/skills/… to the skill\'s installed location.',
       );
+      continue;
+    }
+    if (dep.kind === 'web' && contextDevSelected()) {
+      lines.push(`- ${dep.service}: follow the available-capabilities list above. Context.dev is search-only; page reads require explicit Firecrawl.`);
       continue;
     }
     if (dep.kind === 'stock') {

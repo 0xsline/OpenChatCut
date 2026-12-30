@@ -14,6 +14,19 @@ import { parseEnvText } from '../desktop/env-file.ts';
 
 const isolatedSeed = Object.fromEntries(KEY_NAMES.map((name) => [name, '']));
 
+seedKeystore({ ...isolatedSeed, CONTEXT_DEV_API_KEY: 'test-only-key', CONTEXT_DEV_DOMAINS: 'example.org' });
+const contextStatus = keyStatus();
+assert.equal(contextStatus.keys.CONTEXT_DEV_API_KEY.configured, true);
+assert.equal(contextStatus.keys.CONTEXT_DEV_DOMAINS.configured, true);
+assert.equal(contextStatus.models.WEB_SEARCH_PROVIDER, '');
+assert.doesNotMatch(JSON.stringify(contextStatus), /test-only-key|example\.org/);
+assert.equal(getKey('CONTEXT_DEV_DOMAINS'), 'example.org');
+assert.equal(contextStatus.caps.web, false, 'a saved key alone does not select Context.dev');
+seedKeystore({ ...isolatedSeed, WEB_SEARCH_PROVIDER: 'contextdev', FIRECRAWL_API_KEY: 'fc-test-key' });
+assert.equal(keyStatus().caps.web, false, 'Firecrawl cannot enable Context.dev search');
+seedKeystore({ ...isolatedSeed, WEB_SEARCH_PROVIDER: 'contextdev', CONTEXT_DEV_API_KEY: 'test-only-key' });
+assert.equal(keyStatus().caps.web, true);
+
 // xAI Grok Imagine: subscription session or API key must enable image and video only.
 for (const name of ['LLM_XAI_OAUTH_API_KEY', 'LLM_XAI_API_KEY'] as const) {
   seedKeystore({ ...isolatedSeed, [name]: 'xai-test-key' } as Record<string, string>);

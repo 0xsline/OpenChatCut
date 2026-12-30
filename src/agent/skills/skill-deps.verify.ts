@@ -4,7 +4,7 @@
 // the detection rules and the prompt output under configured/missing caps.
 import { strict as assert } from 'node:assert';
 import { detectSkillDependencies, skillDependencyPrompt } from './skill-deps';
-import type { CapabilityKey } from '../capabilities';
+import { applyLiveModels, type CapabilityKey } from '../capabilities';
 
 const SAMPLE = `---
 name: paper-collage-ad
@@ -58,6 +58,11 @@ const custom = {
   summary: 'x', scenarios: [], body: SAMPLE, files: [], source: 'custom' as const,
 };
 const onPrompt = skillDependencyPrompt(custom, `${custom.description}\n${custom.body}`, capsAllOn());
+applyLiveModels({ WEB_SEARCH_PROVIDER: 'contextdev' });
+const webPrompt = skillDependencyPrompt(custom, 'Use web search', capsAllOn());
+assert.match(webPrompt, /Context.dev is search-only/);
+assert.doesNotMatch(webPrompt, /web extraction \(web_browser\) configured/);
+applyLiveModels({});
 assert.ok(onPrompt.includes('<selected_skill_adaptation>'), 'adaptation block must be present');
 assert.ok(onPrompt.includes('use the local tool instead'), 'configured image must say local substitute');
 assert.ok(onPrompt.includes('available here'), 'ffmpeg must be available');

@@ -197,9 +197,10 @@ export function computeCaps(): Caps {
     sandbox: has("E2B_API_KEY"),
     // Basic web research needs a provider, not only a Firecrawl key: Parallel is
     // compiled in and keyless, and "disabled" turns the tools off even with a key.
-    web:
-      getKey("WEB_SEARCH_PROVIDER") !== "disabled" &&
-      (has("FIRECRAWL_API_KEY") || getKey("WEB_SEARCH_PROVIDER") === "parallel"),
+    web: getKey("WEB_SEARCH_PROVIDER") === "contextdev"
+      ? has("CONTEXT_DEV_API_KEY")
+      : getKey("WEB_SEARCH_PROVIDER") !== "disabled" &&
+        (has("FIRECRAWL_API_KEY") || getKey("WEB_SEARCH_PROVIDER") === "parallel"),
     storage:
       !isIsolatedDevProfile() &&
       has("R2_ACCOUNT_ID") &&
