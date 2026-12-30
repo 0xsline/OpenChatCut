@@ -35,3 +35,10 @@ assert.match(errors.at(-1) ?? '', /boom/, 'a genuine non-409 error still surface
 assert.equal(reloadCalls, before, 'generic error does not reload');
 
 console.log('external-bridge-attempt-error.verify: OK (409 retried silently, others surfaced)');
+
+const conflictMessages: string[] = [];
+handleExternalBridgeAttemptError(new EditorBridgeRequestError('registration', 409, true), noopSignal,
+  (message) => { if (message) conflictMessages.push(message); });
+assert.ok(conflictMessages.some((message) => message.includes('编辑连接未能注册')),
+  'a persistent saved-document mismatch must be visible instead of swallowed forever');
+assert.equal(reloadCalls, 0, 'conflicts never reload away unsaved work automatically');

@@ -1,3 +1,5 @@
+import { revisionOf } from '../../shared/project-revision';
+import { recordBrowserSavedRevision } from './projectStoreTransport';
 export { loadProjectThumb, saveProjectThumb } from './projectThumbStore';
 export { flushChatWrites } from './chat-persist';
 import { flushChatWrites, resetChatWriteQueues, serializeChatWrite } from './chat-persist';
@@ -47,11 +49,9 @@ async function persistProjectSnapshot(
   id: string,
   doc: ProjectDoc,
 ): Promise<{ saved: boolean; indexUpdated: boolean }> {
-  try {
-    await idbSet(projectKey(id), doc);
-  } catch {
-    return { saved: false, indexUpdated: false };
-  }
+  // SaveCoordinator retains the original error for the caller. Do not reduce
+  // transport, ownership and IndexedDB failures to an indistinguishable false.
+  await idbSet(projectKey(id), doc);
   try {
     const indexUpdated = await mutateProjectIndex((index) => {
       if (!index.some((meta) => meta.id === id)) return { next: null, value: false };
@@ -321,6 +321,7 @@ export async function loadProjectForEditing(
   }
   if (raw === undefined || raw === null) return { status: 'missing' };
   const doc = migrateProjectDoc(raw, options);
+  if (doc) recordBrowserSavedRevision(id, revisionOf(doc));
   return doc ? { status: 'ok', doc } : { status: 'unreadable' };
 }
 

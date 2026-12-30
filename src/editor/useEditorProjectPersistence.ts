@@ -46,7 +46,9 @@ function usePendingSaveQueue(): {
   const observeSave = useCallback((result: ProjectSaveResult): void => {
     if (result.status === 'failed') {
       if (!saveFailureShownRef.current) {
-        showAppToast(t('工程保存失败。请重试；在保存成功前不会关闭或切换工程。'), { error: true });
+        const detail = result.error instanceof Error ? result.error.message : '';
+        const message = t('工程保存失败。请重试；在保存成功前不会关闭或切换工程。');
+        showAppToast(detail ? `${message} ${detail}` : message, { error: true });
         saveFailureShownRef.current = true;
       }
       return;

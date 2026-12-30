@@ -15,6 +15,7 @@ import { loadExternalProposal } from '../persist/externalProposalStore';
 import {
   clearBrowserProjectOwnership,
   browserProjectOwnership,
+  browserRegistrationRevision,
   installBrowserProjectOwnership,
   projectStoreRemoteAvailable,
   type BrowserProjectOwnership,
@@ -233,7 +234,7 @@ async function pollRegisteredBridge(
   ]);
 }
 
-async function runBridgeAttempt(
+export async function runBridgeAttempt(
   projectId: string, editorInstanceId: string,
   runtime: ExternalBridgeRuntime, signal: AbortSignal,
   onError: (message: string | null) => void,
@@ -246,7 +247,7 @@ async function runBridgeAttempt(
   else signal.addEventListener('abort', cancel, { once: true });
   try {
     ownership = await registerEditorBridge(
-      projectId, editorInstanceId, runtime.binding().baseRevision,
+      projectId, editorInstanceId, browserRegistrationRevision(projectId, runtime.binding().baseRevision),
       controller.signal,
       browserProjectOwnership(projectId)?.registrationCapability,
     );
