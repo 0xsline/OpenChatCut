@@ -9,6 +9,7 @@ import { AI_SDK_BASE_URL_FORMAT, resolveLlmBaseUrl } from "./llm-config.ts";
 import { decodePersistedEnvValue, mergeEnvText } from "./env-text.ts";
 export { mergeEnvText } from "./env-text.ts";
 import { isIsolatedDevProfile, runtimeProfile } from "./runtime-profile.ts";
+import { isXiaomiVoiceId } from "../shared/media-provider-params.ts";
 import {
   LLM_PROVIDER_PRESETS,
   llmProviderConfigNames,
@@ -35,6 +36,9 @@ const envSeeded = new Set<string>(); // which keys came from .env.local / proces
 
 function normalizeStoredValue(name: string, raw: unknown, loading = false): string {
   const value = String(raw ?? "").trim();
+  if (name === "XIAOMI_TTS_VOICE_ID" && value && !isXiaomiVoiceId(value)) {
+    throw new Error("Xiaomi MiMo default voice must be a built-in voice ID. Supply clone audio only with the voice request.");
+  }
   return name === MODEL_CAPABILITY_OVERRIDES_KEY && value
     ? serializeModelCapabilityOverrides(parseModelCapabilityOverrides(decodePersistedEnvValue(value), {
       ignoreUnavailableProviders: loading,
@@ -166,6 +170,7 @@ export function computeCaps(): Caps {
       has("INWORLD_TTS_API_KEY") ||
       has("FISHAUDIO_TTS_API_KEY") ||
       has("SPEECHIFY_TTS_API_KEY") ||
+      has("XIAOMI_TTS_API_KEY") ||
       (getKey("PREFERRED_VOICE_VENDOR") === "openai" && has("OPENAI_API_KEY")) ||
       (getKey("PREFERRED_VOICE_VENDOR") === "gemini" && has("GEMINI_API_KEY")) ||
       (getKey("PREFERRED_VOICE_VENDOR") === "mistral" && has("LLM_MISTRAL_API_KEY")) ||
@@ -197,9 +202,10 @@ export function computeCaps(): Caps {
     sandbox: has("E2B_API_KEY"),
     // Basic web research needs a provider, not only a Firecrawl key: Parallel is
     // compiled in and keyless, and "disabled" turns the tools off even with a key.
-    web:
-      getKey("WEB_SEARCH_PROVIDER") !== "disabled" &&
-      (has("FIRECRAWL_API_KEY") || getKey("WEB_SEARCH_PROVIDER") === "parallel"),
+    web: getKey("WEB_SEARCH_PROVIDER") === "contextdev"
+      ? has("CONTEXT_DEV_API_KEY")
+      : getKey("WEB_SEARCH_PROVIDER") !== "disabled" &&
+        (has("FIRECRAWL_API_KEY") || getKey("WEB_SEARCH_PROVIDER") === "parallel"),
     storage:
       !isIsolatedDevProfile() &&
       has("R2_ACCOUNT_ID") &&

@@ -84,6 +84,10 @@ const doubaoVoice = (args: GenerateArgs): SubmitVoiceArgs => ({
   loudnessRatio: num(args.loudnessRatio), pitch: num(args.pitch),
 });
 
+const xiaomiVoice = (args: GenerateArgs): SubmitVoiceArgs => ({
+  ...voiceBase(args, 'xiaomi'), modelId: str(args.modelId), instructions: str(args.instructions),
+});
+
 function minimaxVoice(args: GenerateArgs): SubmitVoiceArgs {
   const stream = bool(args.stream);
   const audioFormat = args.audioFormat as SubmitVoiceArgs['audioFormat'];
@@ -133,6 +137,7 @@ const VOICE_STRATEGIES = {
   inworld: minimalVoice('inworld'),
   fishaudio: minimalVoice('fishaudio'),
   speechify: minimalVoice('speechify'),
+  xiaomi: xiaomiVoice,
   openai: (args) => genericVoice(args, 'openai'),
   gemini: (args) => genericVoice(args, 'gemini'),
   mistral: (args) => genericVoice(args, 'mistral'),

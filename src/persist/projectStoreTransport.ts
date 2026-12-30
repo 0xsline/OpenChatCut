@@ -4,6 +4,7 @@ import type {
 } from '../../shared/project-store-transport';
 
 const API_PATH = '/api/project-store';
+const browserSavedRevisions = new Map<string, string>();
 const browserOwnerships = new Map<string, BrowserProjectOwnership>();
 const PROJECT_OWNERSHIP_READY_TIMEOUT_MS = 15_000;
 const browserOwnershipWaiters = new Map<string, Set<BrowserProjectOwnershipWaiter>>();
@@ -38,8 +39,18 @@ function resolveBrowserProjectOwnershipWaiters(
   }
 }
 
+/** Last confirmed saved baseline, independent of the live unsaved editor draft. */
+export function recordBrowserSavedRevision(projectId: string, revision: string): void {
+  browserSavedRevisions.set(projectId, revision);
+}
+
+export function browserRegistrationRevision(projectId: string, fallback: string): string {
+  return browserSavedRevisions.get(projectId) ?? fallback;
+}
+
 export function installBrowserProjectOwnership(ownership: BrowserProjectOwnership): void {
   browserOwnerships.set(ownership.projectId, ownership);
+  recordBrowserSavedRevision(ownership.projectId, ownership.baseRevision);
   resolveBrowserProjectOwnershipWaiters(ownership.projectId, ownership);
 }
 
@@ -75,6 +86,7 @@ export function advanceBrowserProjectOwnership(
   if (current?.ownerId !== ownership.ownerId || current.epoch !== ownership.epoch) return undefined;
   const advanced = { ...current, baseRevision };
   browserOwnerships.set(ownership.projectId, advanced);
+  recordBrowserSavedRevision(ownership.projectId, baseRevision);
   return advanced;
 }
 
@@ -223,6 +235,7 @@ export function fetchWithEditorSession(
 
 export function resetProjectStoreTransport(): void {
   browserOwnerships.clear();
+  browserSavedRevisions.clear();
   for (const projectId of browserOwnershipWaiters.keys()) {
     resolveBrowserProjectOwnershipWaiters(projectId, undefined);
   }

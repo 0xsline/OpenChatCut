@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import type { AgentContext } from '../context';
+import { executeGenerateCommand } from './generate-tool-handlers';
 import { buildSubmitImageArgs, buildSubmitMusicArgs, buildSubmitSoundArgs, buildSubmitVideoArgs, buildSubmitVoiceArgs, shouldAddImageToTimeline } from './generate-tool-input';
 
 assert.equal(shouldAddImageToTimeline({}), true);
@@ -223,6 +225,50 @@ const speechifyVoice = buildSubmitVoiceArgs({
 });
 assert.equal(speechifyVoice.modelId, 'simba-english');
 assert.equal(speechifyVoice.volume, undefined, 'Speechify must not receive MiniMax controls');
+
+const xiaomiVoice = buildSubmitVoiceArgs({
+  provider: 'xiaomi', text: '你好', voiceId: '冰糖', modelId: 'mimo-v2.5-tts',
+  instructions: '温柔一点', speed: 1, stability: 0.5, subtitleEnable: true,
+});
+assert.equal(xiaomiVoice.provider, 'xiaomi');
+assert.equal(xiaomiVoice.voiceId, '冰糖');
+assert.equal(xiaomiVoice.modelId, 'mimo-v2.5-tts');
+assert.equal(xiaomiVoice.instructions, '温柔一点');
+assert.equal(xiaomiVoice.speed, undefined, 'Xiaomi MiMo must not receive MiniMax/OpenAI controls');
+assert.equal(xiaomiVoice.stability, undefined, 'Xiaomi MiMo must not receive ElevenLabs controls');
+assert.equal(xiaomiVoice.subtitleEnable, undefined, 'Xiaomi MiMo must not receive MiniMax subtitle controls');
+const xiaomiVoiceDesign = buildSubmitVoiceArgs({
+  provider: 'xiaomi', text: '欢迎回来', modelId: 'mimo-v2.5-tts-voicedesign', instructions: '低沉男声',
+});
+assert.equal(xiaomiVoiceDesign.voiceId, '');
+
+// Exercise the complete submission, including the generated asset and the tool result.
+{
+  const originalFetch = globalThis.fetch;
+  const sample = 'data:audio/wav;base64,' + 'UklG'.repeat(16_000);
+  const assets: unknown[] = [];
+  const ctx = {
+    getState: () => ({ fps: 30 }),
+    commands: { addAsset: (asset: unknown) => assets.push(asset) },
+  } as unknown as AgentContext;
+  try {
+    globalThis.fetch = async (url, init) => {
+      assert.equal(url, '/generate/voice');
+      assert.equal(JSON.parse(String(init?.body)).voiceId, sample);
+      return Response.json({ path: '/test/voice.wav', durationSeconds: 1 });
+    };
+    const result = await executeGenerateCommand('submit_voice', {
+      provider: 'xiaomi', text: 'Hello', modelId: 'mimo-v2.5-tts-voiceclone', voiceId: sample,
+    }, ctx) as { ok: boolean; name: string };
+    assert.equal(result.ok, true);
+    assert.equal(assets.length, 1);
+    assert.ok(result.name.length < 64);
+    assert.ok(!JSON.stringify([result, assets]).includes('data:audio'), 'sample must stay out of labels and tool results');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+assert.equal(xiaomiVoiceDesign.instructions, '低沉男声');
 
 const genericVoiceInput = {
   text: 'Configured provider voice',

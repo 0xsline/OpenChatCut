@@ -1,5 +1,8 @@
 import { proxyDispatcher } from '../outbound-proxy.ts';
 import { randomUUID } from 'node:crypto';
+import {
+  isXiaomiVoiceId, XIAOMI_CLONE_MAX_BASE64, XIAOMI_TTS_DEFAULT_MODEL, XIAOMI_TTS_VOICECLONE_MODEL,
+} from '../../shared/media-provider-params.ts';
 
 import type { ValidVoiceRequest, VoiceOptions } from './voice-types.ts';
 // Proxy-aware fetch: attaches the configured outbound proxy (keystore
@@ -26,6 +29,24 @@ export function resolveDoubaoSpeaker(voiceId: string): string {
   const id = voiceId.trim();
   return DOUBAO_VOICES[id] ?? id;
 }
+
+// Xiaomi MiMo TTS built-in preset voices (official IDs are case-sensitive for the
+// Latin names), plus a few convenience aliases.
+const XIAOMI_VOICES: Record<string, string> = {
+  default: 'mimo_default', mimo_default: 'mimo_default',
+  bingtang: '冰糖', moli: '茉莉', suda: '苏打', baihua: '白桦',
+  mia: 'Mia', chloe: 'Chloe', milo: 'Milo', dean: 'Dean',
+};
+
+export function resolveXiaomiVoice(voiceId: string): string {
+  const id = voiceId.trim();
+  const key = id.toLowerCase();
+  return Object.hasOwn(XIAOMI_VOICES, key) ? XIAOMI_VOICES[key]! : id;
+}
+
+export const XIAOMI_TTS_DEFAULT_VOICE = 'mimo_default';
+export const XIAOMI_TTS_VOICEDESIGN_MODEL = 'mimo-v2.5-tts-voicedesign';
+const XIAOMI_VOICE_CLONE_DATA_URL = /^data:audio\/(?:mpeg|mp3|wav);base64,/i;
 
 async function providerError(response: Response): Promise<string> {
   const text = await response.text();
@@ -227,6 +248,70 @@ export async function speechifyVoice(options: VoiceOptions, input: ValidVoiceReq
   const result = await response.json() as { audio_data?: string };
   if (!result.audio_data) throw new Error('Speechify returned no audio');
   return Buffer.from(result.audio_data, 'base64');
+}
+
+interface XiaomiTtsResponse {
+  choices?: Array<{ message?: { audio?: { data?: string } } }>;
+}
+
+/**
+ * Xiaomi MiMo TTS — OpenAI-compatible chat-completions endpoint.
+ * The text to speak goes in an `assistant` message; an optional `user` message
+ * carries delivery instructions (required as the voice description for
+ * voicedesign). Audio comes back base64-encoded in `choices[0].message.audio.data`.
+ */
+export async function xiaomiVoice(options: VoiceOptions, input: ValidVoiceRequest): Promise<Buffer> {
+  if (!options.xiaomiApiKey) throw new Error('Xiaomi MiMo TTS is not configured. Set XIAOMI_TTS_API_KEY in .env.local or 设置面板.');
+  const model = (input.modelId || options.xiaomiModel || XIAOMI_TTS_DEFAULT_MODEL).trim();
+  const instructions = (input.instructions ?? '').trim();
+  const messages: Array<{ role: 'user' | 'assistant'; content: string }> = [];
+  const audio: Record<string, unknown> = { format: 'wav' };
+  if (model === XIAOMI_TTS_VOICEDESIGN_MODEL) {
+    if (!instructions) {
+      throw new Error('Xiaomi MiMo voice design requires instructions: describe the desired voice in natural language.');
+    }
+    messages.push({ role: 'user', content: instructions });
+  } else if (model === XIAOMI_TTS_VOICECLONE_MODEL) {
+    const sample = input.voiceId.trim();
+    const prefix = XIAOMI_VOICE_CLONE_DATA_URL.exec(sample);
+    if (!prefix) {
+      throw new Error('Xiaomi MiMo voice clone requires voiceId to be an audio data URL (data:audio/mpeg;base64,... or data:audio/wav;base64,...).');
+    }
+    const encoded = sample.slice(prefix[0].length);
+    if (!encoded || encoded.length > XIAOMI_CLONE_MAX_BASE64 || encoded.length % 4 !== 0 ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
+      throw new Error('Xiaomi MiMo voice clone requires valid base64 audio up to 10 MB encoded.');
+    }
+    audio.voice = sample;
+    if (instructions) messages.push({ role: 'user', content: instructions });
+  } else {
+    const voice = resolveXiaomiVoice(input.voiceId || options.xiaomiVoiceId || XIAOMI_TTS_DEFAULT_VOICE);
+    if (!isXiaomiVoiceId(voice)) throw new Error('Xiaomi MiMo preset synthesis requires a built-in voice ID.');
+    audio.voice = voice;
+    if (instructions) messages.push({ role: 'user', content: instructions });
+  }
+  messages.push({ role: 'assistant', content: input.text });
+  const root = (options.xiaomiBaseUrl || 'https://api.xiaomimimo.com/v1').trim().replace(/\/+$/, '');
+  const response = await fetchWithProxy(`${root}/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${options.xiaomiApiKey}` },
+    body: JSON.stringify({ model, messages, audio, stream: false }),
+    redirect: 'error',
+  });
+  // Upstream errors can echo the input, including the audio sample. The route logs errors.
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`Xiaomi MiMo TTS failed (HTTP ${response.status})`);
+  }
+  let data: XiaomiTtsResponse;
+  try {
+    data = await response.json() as XiaomiTtsResponse;
+  } catch {
+    throw new Error('Xiaomi MiMo TTS returned an invalid response');
+  }
+  const encoded = data.choices?.[0]?.message?.audio?.data;
+  if (!encoded || typeof encoded !== 'string') throw new Error('Xiaomi MiMo TTS returned no audio');
+  return Buffer.from(encoded, 'base64');
 }
 
 export async function minimaxVoice(options: VoiceOptions, input: ValidVoiceRequest): Promise<MinimaxVoiceResult> {

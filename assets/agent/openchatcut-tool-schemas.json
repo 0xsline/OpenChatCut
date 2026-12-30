@@ -1459,7 +1459,7 @@
     },
     {
       "name": "submit_voice",
-      "description": "Generate one TTS audio asset with ElevenLabs, Doubao, MiniMax, Inworld, Fish Audio, Speechify, OpenAI, Gemini, Mistral, or Cartesia. Creates a media-pool asset only; it does not place or replace timeline items. Confirm a configured provider and concrete provider-specific voice; MiniMax timbreWeights may mix voices with an empty voiceId.",
+      "description": "Generate one TTS audio asset with ElevenLabs, Doubao, MiniMax, Inworld, Fish Audio, Speechify, Xiaomi MiMo, OpenAI, Gemini, Mistral, or Cartesia. Creates a media-pool asset only; it does not place or replace timeline items. Confirm a configured provider and concrete provider-specific voice; MiniMax timbreWeights may mix voices with an empty voiceId.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -1472,6 +1472,7 @@
               "inworld",
               "fishaudio",
               "speechify",
+              "xiaomi",
               "openai",
               "gemini",
               "mistral",
@@ -1486,11 +1487,11 @@
           },
           "voiceId": {
             "type": "string",
-            "description": "Concrete provider-specific voice ID confirmed by the user. Required except MiniMax timbreWeights mixing and Doubao when a default speaker ID is saved in Settings. For Doubao, pass the exact Volcengine speaker ID verbatim (for example S_5wulnA7i2 or zh_female_vv_uranus_bigtts); it is sent unchanged as references[].speaker. Do not invent a preset or reuse an ID from another provider."
+            "description": "Concrete provider-specific voice ID confirmed by the user. Required except MiniMax timbreWeights mixing, Doubao when a default speaker ID is saved in Settings, and Xiaomi MiMo (saved default voice; voicedesign uses instructions only; voiceclone takes an audio data URL such as data:audio/mpeg;base64,...). For Doubao, pass the exact Volcengine speaker ID verbatim (for example S_5wulnA7i2 or zh_female_vv_uranus_bigtts); it is sent unchanged as references[].speaker. Do not invent a preset or reuse an ID from another provider."
           },
           "modelId": {
             "type": "string",
-            "description": "ElevenLabs, Inworld, Fish Audio, Speechify, OpenAI, Gemini, Mistral, or Cartesia only. Omit to use the configured model."
+            "description": "ElevenLabs, Inworld, Fish Audio, Speechify, Xiaomi MiMo, OpenAI, Gemini, Mistral, or Cartesia only. Omit to use the configured model."
           },
           "stability": {
             "type": "number",
@@ -1536,7 +1537,7 @@
           },
           "instructions": {
             "type": "string",
-            "description": "OpenAI or Gemini only. Optional natural-language delivery instructions; send only when requested and supported by the configured model."
+            "description": "OpenAI, Gemini, or Xiaomi MiMo only. Optional natural-language delivery instructions; for Xiaomi MiMo voicedesign this is the required voice description (user message), and for the preset model it is an optional style instruction. Send only when requested and supported by the configured model."
           },
           "optimizeStreamingLatency": {
             "type": "integer",
@@ -4042,7 +4043,7 @@
     },
     {
       "name": "web_browser",
-      "description": "Read a web page through Firecrawl (requires its key), or as markdown when the user enabled a keyless provider (WEB_SEARCH_PROVIDER=parallel or keenable). Keenable and Parallel return page markdown/excerpts and an optional query; advanced formats/actions require provider=firecrawl. formats: markdown (default), html, rawHtml, images, links, branding, summary, screenshot, videos. branding = native brand kit (colors/fonts/logo); summary = native page summary. screenshot is auto-saved to media pool as screenshotAssetId when possible. For many known URLs use web_batch_scrape; site discovery use web_map; multi-page crawl use web_crawl; search use web_search.",
+      "description": "Read a web page through Firecrawl (requires its key), or as markdown when the user enabled a keyless provider (WEB_SEARCH_PROVIDER=parallel or keenable). Keenable and Parallel return page markdown/excerpts and an optional query; advanced formats/actions require provider=firecrawl. When Context.dev search is selected, all page reads require explicit provider=firecrawl. formats: markdown (default), html, rawHtml, images, links, branding, summary, screenshot, videos. branding = native brand kit (colors/fonts/logo); summary = native page summary. screenshot is auto-saved to media pool as screenshotAssetId when possible. For many known URLs use web_batch_scrape; site discovery use web_map; multi-page crawl use web_crawl; search use web_search.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -4121,7 +4122,7 @@
     },
     {
       "name": "web_search",
-      "description": "Search the web through Firecrawl (requires its key), or a keyless provider when the user enabled it (WEB_SEARCH_PROVIDER=parallel or keenable). Returns titles, URLs and descriptions; Firecrawl can also scrape markdown per hit, the keyless providers return source excerpts. Use provider to override; country/lang/tbs filters require Firecrawl. Use site: / filetype: operators in query when helpful. Prefer this to inventing URLs. Then web_browser a specific URL for deep scrape/screenshot.",
+      "description": "Search with the configured provider: Firecrawl by default, Context.dev with optional source domains, or keyless Parallel or Keenable. Returns titles, URLs and descriptions; Firecrawl can also scrape markdown per hit, the keyless providers return source excerpts. Omit provider when Context.dev is selected; it returns descriptions and available publication dates. Country/lang/tbs filters require Firecrawl. Use site: / filetype: operators in query when helpful. Prefer this to inventing URLs. Then web_browser a specific URL for deep scrape/screenshot.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -4130,9 +4131,10 @@
             "enum": [
               "parallel",
               "keenable",
+              "contextdev",
               "firecrawl"
             ],
-            "description": "Optional. \"parallel\"/\"keenable\" work only when the user enabled that WEB_SEARCH_PROVIDER; \"firecrawl\" requires a configured key."
+            "description": "Optional. Non-default providers must match WEB_SEARCH_PROVIDER. Context.dev searches cannot be overridden."
           },
           "query": {
             "type": "string",
