@@ -66,6 +66,19 @@ interface EditorErrorBoundaryState {
   error: Error | null;
 }
 
+/** The browser reports a chunk it could not fetch with an engine-specific message. */
+const CHUNK_LOAD_FAILURE = /dynamically imported module|importing a module script/i;
+
+/**
+ * React.lazy keeps a failed editor import for the lifetime of the page, so going back to the
+ * project list is not enough: every project opened next would show the same error. Load the
+ * page again on the project list so the next project requests the editor afresh.
+ */
+export function leaveFailedEditor(error: Error, onHome: () => void, reload: () => void): void {
+  onHome();
+  if (CHUNK_LOAD_FAILURE.test(error.message)) reload();
+}
+
 /**
  * Keeps an editor chunk that fails to fetch or evaluate, or a render crash inside the
  * editor, from unmounting the whole app into a blank page.
@@ -93,7 +106,11 @@ export class EditorErrorBoundary extends Component<EditorErrorBoundaryProps, Edi
             <button type="button" onClick={() => window.location.reload()} style={buttonStyle(true)}>
               {translate('重新加载')}
             </button>
-            <button type="button" onClick={onHome} style={buttonStyle(false)}>
+            <button
+              type="button"
+              onClick={() => leaveFailedEditor(error, onHome, () => window.location.reload())}
+              style={buttonStyle(false)}
+            >
               {translate('返回工程列表')}
             </button>
           </>
