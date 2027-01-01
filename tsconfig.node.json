@@ -8,6 +8,7 @@
 
     /* Bundler mode */
     "module": "esnext",
+    "jsx": "react-jsx",
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,

@@ -26,6 +26,8 @@ export interface LocalCjkFont {
   importName: string;
   /** Chinese alias. */
   aliasZh: string[];
+  /** Retired family names that may still occur in saved CSS or title styles. */
+  legacyFamilies?: readonly string[];
   /** weight → same-origin URL (/fonts/… ← assets/fonts product static). */
   files?: Record<number, string>;
   /** Same-origin stylesheet for unicode-range variable-font shards. */
@@ -44,28 +46,30 @@ export const LOCAL_CJK_FONTS: readonly LocalCjkFont[] = [
   // Deyihei — SIL Open Font License 1.1(github.com/atelier-anchor/smiley-sans, v2.0.1)
   { family: 'Smiley Sans', importName: 'SmileySans', aliasZh: ['得意黑'],
     files: { 400: '/fonts/smiley-sans/SmileySans-Oblique.woff2' } },
-  // Easy Handwriting 1 — Free for commercial use (Easy Handwriting Series; subject to the original publisher’s authorization page)
+  // JasonHandwriting1 — SIL Open Font License 1.1
   { family: 'Qingsong Shouxie Ti Yi', importName: 'QingsongShouxieTiYi', aliasZh: ['轻松手写体一', '轻松手写体'],
     files: { 400: '/fonts/qingsong-shouxieti-yi/QingsongShouxietiYi-Regular.woff2' } },
-  // Easy handwriting three - free for commercial use (same as the above series; subject to the original publisher’s authorization page)
+  // JasonHandwriting3p — SIL Open Font License 1.1
   { family: 'Qingsong Shouxie Ti San P', importName: 'QingsongShouxieTiSanP', aliasZh: ['轻松手写体三', '轻松手写体'],
     files: { 400: '/fonts/qingsong-shouxieti-san-p/QingsongShouxietiSanP-Regular.woff2' } },
-  // Pangmen Zhengdao title style — Pangmen Zhengdao free commercial license
-  { family: 'Pangmen Zhengdao Biaoti Ti', importName: 'PangmenZhengdaoBiaotiTi', aliasZh: ['庞门正道标题体', '庞门正道'],
-    files: { 400: '/fonts/pangmen-zhengdao-biaotiti/PangmenZhengdaoBiaotiti-Regular.woff2' } },
-  // Pangmen Zhengdao Relaxation Body - Pangmen Zhengdao free commercial license
-  { family: 'Pangmen Zhengdao Qingsong Ti', importName: 'PangmenZhengdaoQingsongTi', aliasZh: ['庞门正道轻松体'],
-    files: { 400: '/fonts/pangmen-zhengdao-qingsongti/PangmenZhengdaoQingsongti-Regular.woff2' } },
-  // Hu Xiaobo Male God Body — Hu Xiaobo font free commercial license
-  { family: 'Huxiaobo Nanshen Ti', importName: 'HuxiaoboNanshenTi', aliasZh: ['胡晓波男神体'],
-    files: { 400: '/fonts/huxiaobo-nanshenti/HuxiaoboNanshenti-Regular.woff2' } },
-  // Hu Xiaobo's Sao Bao Body - Hu Xiaobo Font Free Commercial License
-  { family: 'Huxiaobo Saobao Ti', importName: 'HuxiaoboSaobaoTi', aliasZh: ['胡晓波骚包体'],
-    files: { 400: '/fonts/huxiaobo-saobaoti/HuxiaoboSaobaoti-Regular.woff2' } },
-  // Hu Xiaobo is really handsome — Hu Xiaobo font is licensed for free commercial use
-  { family: 'Huxiaobo Zhenshuai Ti', importName: 'HuxiaoboZhenshuaiTi', aliasZh: ['胡晓波真帅体'],
-    files: { 400: '/fonts/huxiaobo-zhenshuaiti/HuxiaoboZhenshuaiti-Regular.woff2' } },
-  // Douyin Beauty — Douyin Beauty Authorization (ByteDance, free for commercial use); charge 400+700 for the same Bold file
+  // The actual family is shown in the picker. Pre-existing names are lookup
+  // and CSS aliases only. See assets/fonts/LICENSES.md for source and mapping.
+  { family: 'ZCOOL QingKe HuangYou', importName: 'ZCOOLQingKeHuangYou', aliasZh: ['站酷庆科黄油体'],
+    legacyFamilies: ['Pangmen Zhengdao Biaoti Ti', 'PangmenZhengdaoBiaotiTi', '庞门正道标题体', '庞门正道', 'PangMenZhengDao'],
+    files: { 400: '/fonts/zcoolqingkehuangyou/ZCOOLQingKeHuangYou-Regular.woff2' } },
+  { family: 'Ma Shan Zheng', importName: 'MaShanZheng', aliasZh: ['马善政毛笔楷书'],
+    legacyFamilies: ['Pangmen Zhengdao Qingsong Ti', 'PangmenZhengdaoQingsongTi', '庞门正道轻松体'],
+    files: { 400: '/fonts/mashanzheng/MaShanZheng-Regular.woff2' } },
+  { family: 'ZCOOL XiaoWei', importName: 'ZCOOLXiaoWei', aliasZh: ['站酷小薇体'],
+    legacyFamilies: ['Huxiaobo Nanshen Ti', 'HuxiaoboNanshenTi', '胡晓波男神体', 'HuXiaoBo-NanShen'],
+    files: { 400: '/fonts/zcoolxiaowei/ZCOOLXiaoWei-Regular.woff2' } },
+  { family: 'ZCOOL KuaiLe', importName: 'ZCOOLKuaiLe', aliasZh: ['站酷快乐体'],
+    legacyFamilies: ['Huxiaobo Saobao Ti', 'HuxiaoboSaobaoTi', '胡晓波骚包体', 'HuXiaoBao-SaoBao'],
+    files: { 400: '/fonts/zcoolkuaile/ZCOOLKuaiLe-Regular.woff2' } },
+  { family: 'Zhi Mang Xing', importName: 'ZhiMangXing', aliasZh: ['志莽行书'],
+    legacyFamilies: ['Huxiaobo Zhenshuai Ti', 'HuxiaoboZhenshuaiTi', '胡晓波真帅体', 'HuXiaoBo-ZhenShuai'],
+    files: { 400: '/fonts/zhimangxing/ZhiMangXing-Regular.woff2' } },
+  // DouyinSans — SIL Open Font License 1.1. Map both weights to Bold.
   { family: 'Douyin Meihao Ti', importName: 'DouyinMeihaoTi', aliasZh: ['抖音美好体'],
     files: { 400: '/fonts/douyin-meihaoti/DouyinMeihaoti-Bold.woff2',
              700: '/fonts/douyin-meihaoti/DouyinMeihaoti-Bold.woff2' } },
@@ -79,7 +83,8 @@ export function findLocalFont(name: string): LocalCjkFont | undefined {
     (f) =>
       normalizeFontKey(f.family) === key ||
       normalizeFontKey(f.importName) === key ||
-      f.aliasZh.some((a) => normalizeFontKey(a) === key),
+      f.aliasZh.some((a) => normalizeFontKey(a) === key) ||
+      f.legacyFamilies?.some((a) => normalizeFontKey(a) === key),
   );
 }
 
@@ -91,13 +96,18 @@ const registeredFaces = new Map<string, FontFace[]>();
 function facesOf(font: LocalCjkFont): FontFace[] {
   let faces = registeredFaces.get(font.family);
   if (!faces) {
-    faces = Object.entries(font.files ?? {}).map(
-      ([weight, url]) =>
-        new FontFace(font.family, `url(${url}) format('woff2')`, {
+    // A saved template can use a raw CSS family string without going
+    // through findLocalFont. Prefer an installed original for such projects.
+    const legacy = font.legacyFamilies ?? [];
+    const local = legacy.map((name) => `local("${name}"), `).join('');
+    faces = [font.family, ...legacy].flatMap((family) =>
+      Object.entries(font.files ?? {}).map(([weight, url]) =>
+        new FontFace(family, `${family === font.family ? '' : local}url(${url}) format('woff2')`, {
           weight,
           style: 'normal',
           display: 'swap',
         }),
+      ),
     );
     for (const face of faces) document.fonts.add(face);
     registeredFaces.set(font.family, faces);

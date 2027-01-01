@@ -1,18 +1,48 @@
-# Agent Skills Attribution / Agent Skills 来源说明
+# ChatCut Agent Plugin · 技能来源与修改记录
 
-The bundled Agent Skills in this directory are adapted from the official
-[ChatCut-Inc/agent-plugin](https://github.com/ChatCut-Inc/agent-plugin) project.
-OpenChatCut modifies the skill structure, instructions, tool mappings, storage flow,
-MCP integration, and editor workflow for its local-first architecture.
+OpenChatCut includes adaptations of ChatCut's Agent Plugin instructions and
+support files. The upstream author is ChatCut (ChatCut-Inc).
+https://github.com/ChatCut-Inc/agent-plugin
 
-The upstream plugin identifies its license as `GPL-3.0-only`. This notice applies to
-the adapted Agent Skills and their supporting files in this directory. Other parts of
-OpenChatCut and third-party dependencies remain subject to their own terms.
+GPL-3.0-only applies to the adapted material. No warranty is provided.
+See legal/COPYING.GPL-3.0.txt in the application or assets/legal in the
+repository. OpenChatCut's other code and third-party packages retain their
+own licenses.
 
-本目录内置的 Agent Skills 基于官方
-[ChatCut-Inc/agent-plugin](https://github.com/ChatCut-Inc/agent-plugin) 项目进行改造。
-OpenChatCut 针对本地优先架构调整了技能结构、操作说明、工具映射、素材存储流程、
-MCP 接入方式和编辑器工作流。
+The following directories contain the workflows from the original import,
+including later local edits and supporting material. The source delivered
+with this build follows this notice in legal/agent-skills.txt.
 
-原插件声明的许可证为 `GPL-3.0-only`。本说明适用于本目录中经过适配的 Agent Skills
-及其配套文件；OpenChatCut 的其他部分和第三方依赖分别遵循各自的许可条款。
+- asset-import
+- openchatcut-plugin-basics (formerly chatcut-plugin-basics)
+- create-motion-graphics
+- export
+- image-gen
+- known-errors
+- music
+- product-help
+- shader-gen
+- talking-head-guide
+- transcription
+- verification
+- video-gen
+- voice
+- widget-forms
+
+OpenChatCut contributors modified the skill structure, tool mappings,
+editor workflow, local storage, model selection and MCP integration.
+The initial adaptations were imported on 2026-07-15 (ed2c6eb8). An explicit
+GPL attribution was added on 2026-07-20 (79e164db). On 2027-01-01 we updated
+the voice and widget instructions for opt-in previews and expanded this notice.
+For individual revision dates, see the file histories in
+https://github.com/0xsline/OpenChatCut/tree/main/src/agent/skills
+
+The original import did not record a precise upstream commit. The historical
+GPL declaration can be checked in the 1.10.15 upstream manifest below.
+It is a license reference, not a claim that this was the imported revision.
+https://github.com/ChatCut-Inc/agent-plugin/blob/2513d1065e49b99534a297ea4c12cd48ea180dfb/codex/.codex-plugin/plugin.json
+
+上述目录含有根据 ChatCut Agent Plugin 改写的操作说明及配套文件，改编部分沿用
+GPL-3.0-only。OpenChatCut 自 2026 年 7 月 15 日起调整了工具映射、素材存储、
+编辑流程及 MCP 接入，2027 年 1 月 1 日更新了配音试听说明及来源记录。原始导入
+未记录准确的上游提交，故保留原许可及署名。独立开发的功能和其他依赖各自适用相应许可。

@@ -1,3 +1,4 @@
+import { canonicalTemplateId } from '../../editor/legacy-builtins.js';
 export { MG_VIDEO_TOOL_SCHEMAS, MG_VIDEO_TOOL_NAMES } from './schemas/mg-video-tools';
 import type { AgentContext } from '../context';
 import {
@@ -101,7 +102,7 @@ function resolveMgSource(ctx: AgentContext, q: string): { id: string; name: stri
   const assets = ctx.getDoc().assets ?? state.assets ?? [];
   const asset = assets.find((a) => a.id === q) ?? assets.find((a) => a.id.startsWith(q));
   if (asset) return { id: asset.id, name: asset.name, durationInFrames: asset.durationInFrames };
-  const tpl = ctx.templates.find((t) => t.id === q) ?? ctx.templates.find((t) => t.id.startsWith(q));
+  const tpl = ctx.templates.find((t) => t.id === canonicalTemplateId(q)) ?? ctx.templates.find((t) => t.id.startsWith(q));
   if (tpl) return { id: tpl.id, name: tpl.name, durationInFrames: tpl.durationInFrames };
   const item = state.items.find((it) => it.templateId === q || it.id === q)
     ?? state.items.find((it) => it.id.startsWith(q));
@@ -245,7 +246,7 @@ export function resolveMotionGraphicExportTargets(
     if (!item) continue;
     const source = item.templateId
       ? findByIdPrefix(assets.filter((entry) => entry.kind === 'motion-graphic'), item.templateId)
-        ?? findByIdPrefix(templates, item.templateId)
+        ?? findByIdPrefix(templates, canonicalTemplateId(item.templateId))
       : undefined;
     push({
       item,
@@ -258,7 +259,7 @@ export function resolveMotionGraphicExportTargets(
   const preferTimelineInstance = args.preferTimelineInstance !== false;
   for (const query of [...strs(args.assetId), ...strs(args.assetIds)]) {
     const asset = findByIdPrefix(assets.filter((entry) => entry.kind === 'motion-graphic'), query);
-    const template = asset ? undefined : findByIdPrefix(templates, query);
+    const template = asset ? undefined : findByIdPrefix(templates, canonicalTemplateId(query));
     const canonicalId = asset?.id ?? template?.id ?? query;
     const instance = state.items.find((item) => item.kind === 'motion-graphic' && item.templateId === canonicalId)
       ?? state.items.find((item) => item.kind === 'motion-graphic' && (item.templateId === query || item.templateId?.startsWith(query)));

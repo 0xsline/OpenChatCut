@@ -1,69 +1,20 @@
 ---
 name: video-thumbnail-generator
-description: Create platform-ready thumbnails from real video frames. Use when the user wants a thumbnail, cover image, YouTube cover, Shorts cover, Bilibili cover, Xiaohongshu cover, or other video poster image.
+description: Select an honest cover frame and design a readable thumbnail for the requested aspect ratio using approved assets.
 ---
 
-# Video Thumbnail Generator
+# Make a cover that works at small size
 
-Use this skill to create a high-clarity thumbnail or cover image from the actual video content.
+Confirm the target surface and aspect ratio. Inspect the title, the main visual event and available artwork. For a video use view_asset_frames or view_timeline_frames to compare several moments before, during and after the event. Prefer clear eyes, a readable silhouette or a recognizable product state. Reject blink frames, accidental motion blur and half-built titles.
 
-## Non-Negotiables
+## Choose the composition
 
-1. Use the real video as visual evidence.
-   - If the thumbnail shows a person, product, UI, frame, or scene from the video, extract or inspect real frames.
-   - Never invent a generic software interface, fake product screen, or unrelated person.
+Crop the strongest frame around a single focal point. Reserve a quiet area for a short headline when needed. Protect the subject from the crop edges and keep important information away from time badges. Match the project's type and palette. The image and wording must describe something the video actually contains.
 
-2. Read style references before recommending styles.
-   - Use `references/thumbnail-styles.md` and `references/thumbnail-style-recipes.md`.
-   - Only offer style directions supported by those references or by the user's explicit instruction.
+## Produce the requested output
 
-3. Keep text short and readable.
-   - Usually 2-5 words.
-   - Avoid thin type, low contrast, small labels, and clutter.
+For a concept request provide the source time, crop and exact proposed copy. For an image request work on a separate still or sequence so the primary edit keeps its duration. Use existing assets first and only invoke a configured generation service when authorized. Keep a clean text-free version if a localized cover is needed.
 
-## Workflow
+## Inspect
 
-1. Confirm platform and aspect ratio if missing.
-   - YouTube / Bilibili: usually 16:9.
-   - Shorts / TikTok / Douyin: usually 9:16.
-   - Xiaohongshu / WeChat Channels: usually 3:4.
-   - Correct ambiguous ratio language gently, especially 4:3 vs 3:4.
-2. Read project state, transcript, and available media context.
-3. Inspect candidate frames:
-   - expressive face
-   - product or UI clearly visible
-   - dramatic action moment
-   - clean composition
-   - strong lighting or clear subject separation
-4. Classify the thumbnail job:
-   - talking-head / opinion / tutorial
-   - product / software / demo
-   - cinematic / documentary / art
-   - entertainment / challenge / reaction
-   - education / business / concept
-5. Propose concise title text options.
-6. Offer 3-6 clearly different style directions.
-   - Each option should name the composition, not only a channel/style label.
-   - Exclude weak options.
-   - Wait for user choice when the direction is not obvious.
-7. Generate thumbnail options using selected real frames and the selected style.
-8. Check mobile readability, subject fidelity, product/UI truthfulness, and visual contrast.
-9. Present results and offer targeted adjustments.
-
-## Prompt Shape
-
-```text
-[Platform] thumbnail, [aspect ratio / dimensions], [style name].
-
-COMPOSITION: [subject position, scale, background, graphic balance]
-REAL REFERENCE: [describe selected frame zone by zone]
-TEXT: "[short title]" in [high-contrast style]
-STYLE: [one-line style recipe from references]
-CONSTRAINTS: readable at mobile size, no fake UI, no watermark, no play button.
-```
-
-## References
-
-- `references/thumbnail-styles.md`: style library from real thumbnail analysis.
-- `references/thumbnail-style-recipes.md`: quick style recipes and prompt patterns.
-- `references/field-testing-notes.md`: known failure modes.
+Check both full resolution and a thumbnail about 160 pixels wide. Inspect face and hand details, spelling, contrast and title overlap. Verify that any exported file opens and has the promised dimensions before reporting its path. Distinguish an editable draft from an exported image. Do not upload a cover as part of local creation.

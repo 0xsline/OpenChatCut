@@ -1,40 +1,20 @@
 ---
 name: ai-cinematic-short-film
-description: Plan AI short films with story, shots, prompts, and continuity.
+description: Develop and assemble a short narrative from approved story material, reference images and locally available or generated shots.
 ---
 
-# AI Cinematic Short Film
+# Direct a short scene
 
-Use this workflow when the user wants OpenChatCut to create a cinematic AI-generated short film or story-led visual sequence.
+Reduce the brief to a character, a choice and a visible consequence. Confirm which references the user supplied, which files already exist, and which new footage would require an external provider. A request for a treatment ends with the written plan.
 
-This is a OpenChatCut-native workflow. If a source workflow depends on external image/video generation or manual assembly, replace that step with OpenChatCut's equivalent capability when available. Do not add unrelated OpenChatCut features just because they exist.
+## Establish continuity
 
-## When to Use
+Keep a compact scene ledger covering wardrobe, direction of travel, time of day, light source, lens distance and persistent objects. Assign a stable shot number to each change in viewpoint. Use [the shot handoff](references/cinematic-ai-workflow.md) to carry end states from one shot to the next.
 
-- The user starts from an idea, product, script, reference image, mood, or story premise.
-- The work needs shot planning, prompt craft, visual continuity, and cinematic pacing.
-- The user wants AI-generated clips assembled into a finished short.
+## Test the hardest cut
 
-## Workflow
+Block the story with available stills or existing clips on a working timeline. Estimate screen time from the action and spoken delivery. Locate the two shots most likely to disagree and preview that cut before committing to a batch. For approved generation use the configured provider and allowed inputs. Request one observable action per shot and inspect the returned asset. Never present a prompt, queued request or failed job as footage.
 
-1. Define the creative brief: premise, emotion, audience, platform, aspect ratio, duration, and ending.
-2. Create a compact story structure: hook image, setup, escalation, reveal or payoff, final beat.
-3. Build a style bible using [references/cinematic-ai-workflow.md](references/cinematic-ai-workflow.md): world, character, color, lens/camera language, motion, lighting, and continuity rules.
-4. Draft a shot list. Each shot should have a purpose, duration, visual action, camera move, prompt notes, and continuity note.
-5. Use existing or generated reference frames only when continuity would otherwise break, especially for characters, products, locations, or costumes.
-6. Write prompts per shot with subject, action, environment, camera, lighting, mood, and negative constraints. Keep prompts specific but not brittle.
-7. Generate clips, review continuity, and regenerate only shots that break story clarity or visual consistency.
-8. Assemble the selected shots in the timeline. Add audio or text only when the brief or source workflow explicitly calls for it.
-9. Final QA: story clarity, shot order, continuity, visual artifacts, and export readiness.
+## Finish the sequence
 
-## Rules
-
-- Story clarity beats visual novelty. Do not overproduce beautiful shots that do not serve the film.
-- Keep a shared style bible so shots feel like one film.
-- Do not silently change characters, products, claims, or key user references.
-- Ask for confirmation when the premise, ending, product representation, or visual identity is ambiguous enough to change the result.
-- Replace external generation or assembly steps with equivalent OpenChatCut capabilities when they exist. Do not introduce unrelated OpenChatCut features just because they are available.
-
-## Output
-
-When planning, show a concise brief and shot list. When executing, report generated clips, timeline structure, and any shots that need user review.
+Use visual matches for movement and room tone for changes of angle. Place dialogue before trimming reaction shots. If a shot cannot be obtained, offer a cutaway or an explicit placeholder. Preserve the established geography and object state at the next cut. Inspect first, middle and last frames, measure the edited duration and report outstanding placeholders separately from finished material.

@@ -8,98 +8,37 @@ uniform float u_aspect;
 uniform float u_blurStrength;
 uniform float u_chromaticAberration;
 uniform float u_contrastLoss;
-
 in vec2 v_texCoord;
-out vec4 fragColor;
+out vec4 pixel;
+
+// Circular aperture sampled on a sunflower disk. Defocus increases away
+// from the edges of the edit. Lateral color grows with image height.
+vec4 aperture(sampler2D frame, float amount) {
+  vec2 stepSize = vec2(1.0/max(0.01, u_aspect), 1.0) * amount;
+  vec2 unit = vec2(1.0, 0.0);
+  vec4 sum = vec4(0.0);
+  for (int i = 0; i < 17; i++) {
+    float h = sqrt((float(i) + 0.5) / 17.0);
+    sum += texture(frame, v_texCoord + unit*h*stepSize);
+    unit = mat2(-0.73737, 0.67549, -0.67549, -0.73737) * unit;
+  }
+  vec4 result = sum / 17.0;
+  vec2 shift = (v_texCoord - 0.5) * amount * u_chromaticAberration;
+  result.r = mix(result.r, texture(frame, v_texCoord + shift).r, 0.075);
+  result.b = mix(result.b, texture(frame, v_texCoord - shift).b, 0.075);
+  return result;
+}
 
 void main() {
-    float p = u_progress;
-
-    // Asymmetric blur curve: defocus is faster than refocus
-    float peak = 0.45;
-    float x = (p < peak) ? (p / peak) : ((1.0 - p) / (1.0 - peak));
-    float blurAmt = smoothstep(0.0, 1.0, x);
-
-    // Crossfade smoothly during the period of highest blur
-    float mixV = smoothstep(0.35, 0.55, p);
-
-    float maxRadius = u_blurStrength * 0.08;
-    float radius = blurAmt * maxRadius;
-
-    vec2 dir = v_texCoord - 0.5;
-
-    // Chromatic aberration shifts (red out, blue in)
-    vec2 caR = dir * u_chromaticAberration * 0.05 * blurAmt;
-    vec2 caB = -dir * u_chromaticAberration * 0.05 * blurAmt;
-
-    vec3 col = vec3(0.0);
-    float tot = 0.0;
-
-    if (mixV <= 0.0) {
-        for (int i = 0; i < 48; i++) {
-            float r = sqrt(float(i) + 0.5) / 6.928203;
-            float theta = float(i) * 2.39996323;
-            vec2 offset = vec2(cos(theta), sin(theta)) * r * radius;
-            offset.y *= u_aspect;
-            vec2 uvR = v_texCoord + offset + caR;
-            vec2 uvG = v_texCoord + offset;
-            vec2 uvB = v_texCoord + offset + caB;
-            float valR = texture(u_outgoing, uvR).r;
-            float valG = texture(u_outgoing, uvG).g;
-            float valB = texture(u_outgoing, uvB).b;
-            float weight = 1.0 + r * r * 0.5;
-            col += vec3(valR, valG, valB) * weight;
-            tot += weight;
-        }
-    } else if (mixV >= 1.0) {
-        for (int i = 0; i < 48; i++) {
-            float r = sqrt(float(i) + 0.5) / 6.928203;
-            float theta = float(i) * 2.39996323;
-            vec2 offset = vec2(cos(theta), sin(theta)) * r * radius;
-            offset.y *= u_aspect;
-            vec2 uvR = v_texCoord + offset + caR;
-            vec2 uvG = v_texCoord + offset;
-            vec2 uvB = v_texCoord + offset + caB;
-            float valR = texture(u_incoming, uvR).r;
-            float valG = texture(u_incoming, uvG).g;
-            float valB = texture(u_incoming, uvB).b;
-            float weight = 1.0 + r * r * 0.5;
-            col += vec3(valR, valG, valB) * weight;
-            tot += weight;
-        }
-    } else {
-        for (int i = 0; i < 48; i++) {
-            float r = sqrt(float(i) + 0.5) / 6.928203;
-            float theta = float(i) * 2.39996323;
-            vec2 offset = vec2(cos(theta), sin(theta)) * r * radius;
-            offset.y *= u_aspect;
-            vec2 uvR = v_texCoord + offset + caR;
-            vec2 uvG = v_texCoord + offset;
-            vec2 uvB = v_texCoord + offset + caB;
-            float valR = mix(texture(u_outgoing, uvR).r, texture(u_incoming, uvR).r, mixV);
-            float valG = mix(texture(u_outgoing, uvG).g, texture(u_incoming, uvG).g, mixV);
-            float valB = mix(texture(u_outgoing, uvB).b, texture(u_incoming, uvB).b, mixV);
-            float weight = 1.0 + r * r * 0.5;
-            col += vec3(valR, valG, valB) * weight;
-            tot += weight;
-        }
-    }
-
-    col /= tot;
-
-    // Veiling glare / contrast loss
-    vec3 veilingColor = vec3(0.5, 0.48, 0.45);
-    col = mix(col, veilingColor, u_contrastLoss * blurAmt * 0.6);
-
-    // Optical vignette tightening
-    vec2 physDir = vec2(dir.x, dir.y * u_aspect);
-    float dist = length(physDir);
-    float vignette = 1.0 - (dist * dist) * 1.5 * blurAmt;
-    col *= clamp(vignette, 0.0, 1.0);
-
-    // Slight exposure bump at peak blur
-    col *= 1.0 + blurAmt * 0.2;
-
-    float sourceAlpha = mix(texture(u_outgoing, v_texCoord).a, texture(u_incoming, v_texCoord).a, mixV);
-    fragColor = vec4(col, sourceAlpha);
+  float t = clamp(u_progress, 0.0, 1.0);
+  float open = 4.0*t*(1.0-t);
+  float radius = u_blurStrength * open * open * 0.12 * min(u_aspect, 1.0);
+  float phase = smoothstep(0.32, 0.58, t);
+  vec4 src = aperture(u_outgoing, radius);
+  vec4 dst = aperture(u_incoming, radius);
+  vec4 lens = mix(src, dst, phase);
+  vec2 offset = 2.0 * v_texCoord - 1.0;
+  float shade = smoothstep(0.15, 1.5, dot(offset,offset)) * 0.82 * open*open;
+  float haze = u_contrastLoss * open * 0.55;
+  pixel = vec4(mix(lens.rgb, vec3(0.24), haze) * (1.0-shade), lens.a);
 }

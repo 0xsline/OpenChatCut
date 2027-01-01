@@ -12,7 +12,7 @@ interface CreativeSkillMetadata {
 
 export const CREATIVE_SKILL_METADATA: CreativeSkillMetadata[] = [
   {
-    id: '11111111-1240-4000-8000-000000000015',
+    id: 'creative-livestream-to-clips',
     slug: 'livestream-to-clips',
     name: 'Livestream to Clips',
     nameZh: '直播智能切片',
@@ -27,7 +27,7 @@ export const CREATIVE_SKILL_METADATA: CreativeSkillMetadata[] = [
     ]
   },
   {
-    id: '11111111-1240-4000-8000-000000000004',
+    id: 'creative-long-video-to-shorts',
     slug: 'long-video-to-shorts',
     name: 'Long Video to Shorts',
     nameZh: '长视频转短视频',
@@ -42,7 +42,7 @@ export const CREATIVE_SKILL_METADATA: CreativeSkillMetadata[] = [
     ]
   },
   {
-    id: '11111111-1240-4000-8000-000000000012',
+    id: 'creative-multi-clips-to-reels',
     slug: 'multi-clips-to-reels',
     name: 'Multi Clips to Reels',
     nameZh: '多素材剪 Reels',
@@ -57,7 +57,7 @@ export const CREATIVE_SKILL_METADATA: CreativeSkillMetadata[] = [
     ]
   },
   {
-    id: '11111111-1240-4000-8000-000000000005',
+    id: 'creative-ai-cinematic-short-film',
     slug: 'ai-cinematic-short-film',
     name: 'AI Cinematic Short Film',
     nameZh: 'AI 电影感短片',
@@ -72,7 +72,7 @@ export const CREATIVE_SKILL_METADATA: CreativeSkillMetadata[] = [
     ]
   },
   {
-    id: '11111111-1240-4000-8000-000000000006',
+    id: 'creative-product-ad-video-script',
     slug: 'product-ad-video-script',
     name: 'Product Ad Video Script',
     nameZh: '产品广告脚本',
@@ -87,7 +87,7 @@ export const CREATIVE_SKILL_METADATA: CreativeSkillMetadata[] = [
     ]
   },
   {
-    id: '11111111-1240-4000-8000-000000000011',
+    id: 'creative-explainer-video',
     slug: 'explainer-video',
     name: 'Explainer Video',
     nameZh: '解说视频制作',
@@ -102,7 +102,7 @@ export const CREATIVE_SKILL_METADATA: CreativeSkillMetadata[] = [
     ]
   },
   {
-    id: '11111111-1240-4000-8000-000000000008',
+    id: 'creative-motion-graphic-placement',
     slug: 'motion-graphic-placement',
     name: 'Motion Graphic Placement',
     nameZh: '动效点缀指南',
@@ -117,7 +117,7 @@ export const CREATIVE_SKILL_METADATA: CreativeSkillMetadata[] = [
     ]
   },
   {
-    id: '11111111-1240-4000-8000-000000000009',
+    id: 'creative-storyboard-shot-breakdown',
     slug: 'storyboard-shot-breakdown',
     name: 'Storyboard Shot Breakdown',
     nameZh: '拉片分镜图',
@@ -132,7 +132,7 @@ export const CREATIVE_SKILL_METADATA: CreativeSkillMetadata[] = [
     ]
   },
   {
-    id: '11111111-1240-4000-8000-000000000010',
+    id: 'creative-video-thumbnail-generator',
     slug: 'video-thumbnail-generator',
     name: 'Video Thumbnail Generator',
     nameZh: '视频封面生成',
@@ -147,7 +147,7 @@ export const CREATIVE_SKILL_METADATA: CreativeSkillMetadata[] = [
     ]
   },
   {
-    id: '11111111-1240-4000-8000-000000000014',
+    id: 'creative-news-rough-cut',
     slug: 'news-rough-cut',
     name: 'News Rough Cut',
     nameZh: '新闻智能粗剪',
@@ -162,7 +162,7 @@ export const CREATIVE_SKILL_METADATA: CreativeSkillMetadata[] = [
     ]
   },
   {
-    id: '11111111-1240-4000-8000-000000000013',
+    id: 'creative-skill-creator',
     slug: 'skill-creator',
     name: 'Skill Creator',
     nameZh: '技能创作器',
@@ -179,7 +179,7 @@ export const CREATIVE_SKILL_METADATA: CreativeSkillMetadata[] = [
     ]
   },
   {
-    id: '11111111-1240-4000-8000-000000000016',
+    id: 'creative-cut-review',
     slug: 'cut-review',
     name: 'Cut Review',
     nameZh: 'AI 审片',
@@ -225,5 +225,29 @@ export function allCreativeSkills(): SkillDefinition[] {
   return [...CREATIVE_SKILLS, ...customSkills];
 }
 
-export const findSkill = (id: string | null | undefined): SkillDefinition | undefined =>
-  id ? (CREATIVE_SKILLS.find((skill) => skill.id === id) ?? customSkills.find((skill) => skill.id === id)) : undefined;
+// Old project preferences stored the workflow number in the UUID tail.
+const retiredWorkflows: Record<number, string> = {
+  15: 'creative-livestream-to-clips',
+  4: 'creative-long-video-to-shorts',
+  12: 'creative-multi-clips-to-reels',
+  5: 'creative-ai-cinematic-short-film',
+  6: 'creative-product-ad-video-script',
+  11: 'creative-explainer-video',
+  8: 'creative-motion-graphic-placement',
+  9: 'creative-storyboard-shot-breakdown',
+  10: 'creative-video-thumbnail-generator',
+  14: 'creative-news-rough-cut',
+  13: 'creative-skill-creator',
+  16: 'creative-cut-review',
+};
+
+export function canonicalSkillId(id: string): string {
+  const match = /^11111111-1240-4000-8000-(\d{12})$/.exec(id);
+  return match ? retiredWorkflows[Number(match[1])] ?? id : id;
+}
+
+export function findSkill(id: string | null | undefined): SkillDefinition | undefined {
+  if (!id) return undefined;
+  const active = canonicalSkillId(id);
+  return CREATIVE_SKILLS.find((skill) => skill.id === active) ?? customSkills.find((skill) => skill.id === id);
+}

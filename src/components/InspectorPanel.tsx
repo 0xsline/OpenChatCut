@@ -1,3 +1,4 @@
+import { canonicalTemplateId } from '../editor/legacy-builtins.js';
 import { useEffect, useState, type RefObject } from 'react';
 import type { PlayerRef } from '@remotion/player';
 import { useT } from '../i18n/locale';
@@ -65,7 +66,7 @@ export function InspectorPanel(panel: InspectorPanelProps) {
   const [activeTab, setActiveTab] = useState<InspectorTab>('basic');
   const playhead = useInspectorPlayhead(panel.getPlayhead, panel.playerRef);
   const item = panel.selectedItem;
-  const schema = item ? panel.templates.find((template) => template.id === item.templateId)?.propSchema ?? [] : [];
+  const schema = item ? panel.templates.find((template) => template.id === canonicalTemplateId(item.templateId ?? ''))?.propSchema ?? [] : [];
   const rawLocalFrame = item ? Math.round(playhead) - item.startFrame : 0;
   const playheadLocal = {
     localFrame: item ? Math.max(0, Math.min(item.durationInFrames - 1, rawLocalFrame)) : 0,

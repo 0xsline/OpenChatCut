@@ -1,6 +1,12 @@
 // EN dictionary (field fragmentation, key = Chinese original text). Data files are exempt from the upper limit of row count.
 // Override: components/chat/*. The chat message content ontology (LLM generated text) is not entered into the dictionary, but can only be translated into Chrome.
 export default {
+  '试听音色': 'Preview voice',
+  '正在生成试听…': 'Generating preview…',
+  '确认生成试听': 'Confirm and generate',
+  '将使用你的配音服务生成这句试听，服务商可能扣费。': 'Your voice provider will generate this sample and may charge your account.',
+  '请先在设置中配置对应的配音服务。': 'Set up this voice provider in Settings first.',
+  '试听暂不可用，请检查音色和服务设置。': 'Preview unavailable. Check the voice and provider settings.',
   '原片画面': 'Source frames',
   '原始声音': 'Source audio',
   '多 Agent 协作方案': 'Multi-agent edit plan',

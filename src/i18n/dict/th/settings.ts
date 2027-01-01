@@ -1,5 +1,8 @@
 // TH dictionary (field fragmentation, key = Chinese original text). Data files are exempt from the upper limit of row count.
 export default {
+  '许可与署名': 'ใบอนุญาตและเครดิต',
+  '技能源码与修改记录': 'ซอร์สโค้ดและประวัติการแก้ไขทักษะ',
+  '无法读取本地许可文件': 'อ่านไฟล์ใบอนุญาตในเครื่องไม่ได้',
   '当前版本号：{version}': 'เวอร์ชันปัจจุบัน: {version}',
   '检查更新': 'ตรวจหาอัปเดต',
   '检查中…': 'กำลังตรวจ…',

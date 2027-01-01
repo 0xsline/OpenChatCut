@@ -1,6 +1,6 @@
 export { SKILL_TOOL_SCHEMAS, SKILL_TOOL_NAMES } from './schemas/skill-tools';
 import type { AgentContext } from '../context';
-import { CREATIVE_SKILLS, findSkill, setCustomSkills } from '../skills/skills-catalog';
+import { CREATIVE_SKILLS, canonicalSkillId, findSkill, setCustomSkills } from '../skills/skills-catalog';
 import { parseSkillFrontmatter } from '../skills/skill-frontmatter';
 import type { SkillDefinition } from '../skills/skill-types';
 import { listCustomSkills, saveCustomSkill, deleteCustomSkill, type CustomSkill } from '../../persist/skillStore';
@@ -13,7 +13,7 @@ type Args = Record<string, unknown>;
 const strArg = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 const strArr = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').map((x) => x.trim()).filter(Boolean) : [];
-const isBuiltin = (id: string): boolean => CREATIVE_SKILLS.some((s) => s.id === id);
+const isBuiltin = (id: string): boolean => CREATIVE_SKILLS.some((s) => s.id === canonicalSkillId(id));
 const brief = (skill: SkillDefinition) => ({
   id: skill.id,
   slug: skill.slug,
@@ -56,7 +56,7 @@ async function doActivate(args: Args, ctx: AgentContext): Promise<unknown> {
   await refresh().catch(() => []);
   const s = findSkill(id);
   if (!s) return { error: `no skill "${id}"; use list to see available ids` };
-  ctx.setCreativeMode(id);
+  ctx.setCreativeMode(s.id);
   return { ok: true, active: { ...brief(s), builtin: isBuiltin(id) }, note: '已切换;下一条消息会先按需加载该技能正文。' };
 }
 

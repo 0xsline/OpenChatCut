@@ -1,3 +1,4 @@
+import { canonicalTemplateId } from '../../editor/legacy-builtins.js';
 import type { AgentContext } from '../context';
 import type {
   ClipEffect,
@@ -292,7 +293,7 @@ function validateMgAdd(ctx: AgentContext, entry: Entry): OpResult {
   const match = /^library:motion-graphic:(.+)$/.exec(assetId);
   if (!match) return { error: 'motion-graphic add expects library:motion-graphic:<id>', got: assetId };
   const id = match[1];
-  const template = ctx.templates.find((item) => item.id === id || item.id.startsWith(id) || item.name === id)
+  const template = ctx.templates.find((item) => item.id === canonicalTemplateId(id) || item.id.startsWith(id) || item.name === id)
     ?? ctx.templates.find((item) => item.name.toLowerCase() === id.toLowerCase());
   if (!template) return { error: `unknown motion-graphic ${id}`, hint: 'browse_library category=motion-graphics' };
   const state = ctx.getState();

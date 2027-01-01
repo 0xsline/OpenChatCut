@@ -194,7 +194,7 @@ an account-specific voice ID.
 For Doubao, ElevenLabs, or MiniMax, read
 [references/voices.md](references/voices.md) before recommending, rendering, or
 submitting an option. Use it as the only source for curated preset IDs,
-provider choice, display labels, tags, and bundled sample URLs. Do not create
+provider choice, display labels, tags, and widget audition IDs. Do not create
 voice options from memory, translated names, or broad user descriptions.
 
 Xiaomi MiMo built-in voices are listed in [references/voices.md](references/voices.md)
@@ -235,7 +235,9 @@ For a curated provider:
    and offer the closest supported presets with a clear caveat.
 3. Pick 2-4 matching curated presets.
 4. Load `widget-forms`, then call `ask_followup_questions` with voice options
-   and real bundled audio samples.
+   and matching audition IDs for supported Doubao and ElevenLabs presets.
+   The user can choose a voice without generating a preview. Only the user
+   can confirm a paid preview in the widget. Do not synthesize it yourself.
 5. Wait for the user to choose.
 6. Call `submit_voice` with the selected preset ID as `voiceId`.
 
@@ -246,8 +248,8 @@ before calling `submit_voice`.
 
 For each curated audition option, keep `value`, display label, `media`, and
 `summary` tied to the same preset row from `references/voices.md`. Use only the
-sample URLs recorded there. Keep `value` as the preset ID and `media` as its
-matching sample URL. Write `name` and `summary` in the user's conversation
+audition IDs documented there. Keep `value` as the preset ID and `media` as its
+matching widget ID when supported. Write `name` and `summary` in the user's conversation
 language. The target narration language only decides the provider/voice
 catalog. After submission, map the display name back to the preset ID from the
 same candidate list.
@@ -411,7 +413,7 @@ submit_sound({
 
 Use the `submit_voice` `voiceId` guide and
 [references/voices.md](references/voices.md) for the current curated preset
-list, display labels, tags, and sample URLs.
+list, display labels, tags, and audition IDs.
 
 ### Voice IDs are provider-specific — do NOT mix them
 

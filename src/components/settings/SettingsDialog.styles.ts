@@ -80,6 +80,7 @@ export const revealLabel: CSSProperties = {
   color: theme.textDim, cursor: 'pointer', userSelect: 'none',
 };
 export const licenseLink: CSSProperties = {
+  border: 'none', background: 'none', cursor: 'pointer', padding: 0,
   color: theme.textDim, fontSize: 11.5, textDecoration: 'underline', textUnderlineOffset: 2,
 };
 export const iconBtn: CSSProperties = {

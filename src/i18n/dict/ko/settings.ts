@@ -1,5 +1,8 @@
 // KO dictionary (field fragmentation mirroring dict/en, key = Chinese original text).
 export default {
+  '许可与署名': '라이선스 및 출처',
+  '技能源码与修改记录': '스킬 소스 및 변경 내역',
+  '无法读取本地许可文件': '로컬 라이선스 파일을 읽을 수 없습니다',
   '当前版本号：{version}': '현재 버전: {version}',
   '检查更新': '업데이트 확인',
   '检查中…': '확인 중…',

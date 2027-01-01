@@ -1411,6 +1411,16 @@ button, input, select { font: inherit; }
   border:0.5px solid var(--cc-border);
 }
 .cc-widget-media-audio { width:100%; height:32px; margin-top:6px; }
+.cc-widget-audition {
+  display:flex; flex-direction:column; gap:4px; margin:0 8px 6px 30px;
+  font-size:11px; line-height:1.5; color:var(--cc-text-dim);
+}
+.cc-widget-audition button {
+  align-self:flex-start; padding:3px 7px; margin-right:6px; border:1px solid var(--cc-border);
+  background:var(--cc-inset); color:var(--cc-text); font-size:11px; border-radius:4px; cursor:pointer;
+}
+.cc-widget-audition button:hover:not(:disabled) { border-color:var(--cc-accent); }
+.cc-widget-audition button:disabled { cursor:progress; opacity:.65; }
 .cc-widget-scenario .cc-widget-visual-name::before { content:"→ "; color:var(--cc-accent); }
 .cc-widget-foot {
   display:flex; align-items:center; gap:10px;
@@ -2140,4 +2150,19 @@ button, input, select { font: inherit; }
 }
 .cc-preview-text-edit-draft textarea:focus {
   border-color:color-mix(in srgb, var(--cc-accent) 50%, var(--cc-border));
+}
+
+.cc-legal {
+  width:min(720px, 88vw); padding:0; border-radius:12px;
+  color:var(--cc-text); background:var(--cc-panel); border:1px solid var(--cc-border-light);
+}
+.cc-legal::backdrop { background:rgba(var(--cc-shadow-rgb),.45); }
+.cc-legal header { display:flex; justify-content:space-between; padding:12px 16px; gap:12px; }
+.cc-legal select {
+  max-width:76%; padding:6px 9px; border:1px solid var(--cc-border-light); border-radius:6px;
+  color:var(--cc-text); background:var(--cc-panel-alt); font:inherit;
+}
+.cc-legal pre {
+  margin:0; height:min(62vh,560px); padding:16px 20px; border-top:1px solid var(--cc-border-light);
+  overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; font:13px/1.65 monospace;
 }

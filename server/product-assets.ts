@@ -1,18 +1,19 @@
 // Product-bundled static files live under repo `assets/` (fonts, SFX, thumbs, …).
 // User/runtime media stays under `public/media/uploads/` (or MEDIA_DIR).
 // URL paths stay root-absolute (`/fonts/...`, `/thumbnails/...`) — only the disk layout changed.
-import { cpSync, createReadStream, existsSync, mkdirSync, statSync } from 'node:fs';
+import { cpSync, createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolve, sep } from 'node:path';
 import type { Plugin } from 'vite';
 import { mimeFor } from './media-dir.ts';
+import { bundledSkillSources } from './agent-skill-sources.ts';
 
 export const PRODUCT_ASSETS_DIR = resolve(process.cwd(), 'assets');
 
 // The packaged desktop app runs with process.cwd() in userData, so the checkout-relative
 // root above does not exist there; the same files ship inside resources/dist (copied at
 // build time). The embedded server registers that directory so probe, sandbox and export
-// resolve `/voice-samples/...`-style paths the same way the dev server does.
+// resolve `/fonts/...`-style paths the same way the dev server does.
 const extraRoots: string[] = [];
 
 export function registerProductAssetRoot(dir: string): void {
@@ -50,6 +51,8 @@ const EXTRA_MIME: Record<string, string> = {
   ttf: 'font/ttf',
   otf: 'font/otf',
   cube: 'text/plain; charset=utf-8',
+  md: 'text/plain; charset=utf-8',
+  txt: 'text/plain; charset=utf-8',
 };
 
 function contentType(file: string): string {
@@ -112,8 +115,14 @@ export function copyProductAssetsTo(destRoot: string): void {
  * `public/` only holds user runtime files (`media/uploads`).
  */
 export function productAssetsPlugin(): Plugin {
+  const sourcePath = '/legal/agent-skills.txt';
+  const sources = () => bundledSkillSources(resolve(PRODUCT_ASSETS_DIR, '../src/agent/skills'));
+  let dist = resolve(process.cwd(), 'dist');
   return {
     name: 'openchatcut-product-assets',
+    configResolved(config) {
+      dist = resolve(config.root, config.build.outDir);
+    },
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         try {
@@ -122,6 +131,11 @@ export function productAssetsPlugin(): Plugin {
             return;
           }
           const url = req.url ?? '';
+          if (url === sourcePath) {
+            res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+            res.end(req.method === 'HEAD' ? undefined : sources());
+            return;
+          }
           // Leave Vite internals / API / user uploads alone
           if (
             url.startsWith('/@')
@@ -152,9 +166,9 @@ export function productAssetsPlugin(): Plugin {
       });
     },
     closeBundle() {
-      const dist = resolve(process.cwd(), 'dist');
       if (!existsSync(dist)) return;
       copyProductAssetsTo(dist);
+      writeFileSync(resolve(dist, sourcePath.slice(1)), sources());
     },
   };
 }

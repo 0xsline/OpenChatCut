@@ -1,3 +1,4 @@
+import { upgradeMotionReference } from '../../editor/legacy-builtins.js';
 import { CURRENT_PROJECT_VERSION } from '../../../shared/project-version.js';
 import type { ProjectDoc } from '../../editor/types.js';
 import { fitTimelineItems } from '../../editor/clipFit.js';
@@ -48,10 +49,11 @@ function finalize(value: unknown): ProjectDoc | null {
     asset.folderId && !folderIds.has(asset.folderId) ? { ...asset, folderId: undefined } : asset
   ));
   // Smoothly push back to the legal range: illegal fade/out-of-bounds keyframes can only be repaired here, without waiting for the user to move the clip first.
+  const assetIds = new Set(assets.map((asset) => asset.id));
   const sourceRevisionBySrc = new Map(assets.map((asset) => [asset.src, sourceRevisionOf(asset)]));
   const timelines = value.timelines.map(normalizeTimelineTracks).map(fitTimelineItems).map((timeline) => ({
     ...timeline,
-    items: timeline.items.map((item) => (
+    items: timeline.items.map((item) => upgradeMotionReference(item, assetIds)).map((item) => (
       item.sourceRevision || !item.src || !sourceRevisionBySrc.has(item.src)
         ? item
         : { ...item, sourceRevision: sourceRevisionBySrc.get(item.src) }

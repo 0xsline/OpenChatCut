@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { auditionForPath } from '../../../shared/voice-auditions';
+import { VoiceAuditionControl } from './VoiceAuditionControl';
 import { useT } from '../../i18n/locale';
 import { formatWidgetAnswer, safeWidgetMediaUrl, type WidgetField, type WidgetValues } from './widget-parse';
 
@@ -182,7 +184,9 @@ export function WidgetCard({ fields, title, submitLabel, messagePrefix, persiste
                   const on = f.multiple
                     ? Array.isArray(values[f.id]) && (values[f.id] as string[]).includes(o.value)
                     : values[f.id] === o.value;
-                  return (
+                  const url = safeWidgetMediaUrl(o.media);
+                  const audition = url && /^https?:/.test(url) ? auditionForPath(new URL(url).pathname) : null;
+                  const selectButton = (
                     <button
                       key={o.value}
                       type="button"
@@ -196,9 +200,16 @@ export function WidgetCard({ fields, title, submitLabel, messagePrefix, persiste
                       <span className="cc-widget-visual-body">
                         <span className="cc-widget-visual-name">{o.name}</span>
                         {o.description ? <span className="cc-widget-visual-summary">{o.description}</span> : null}
-                        <MediaPreview media={o.media} aspectRatio={o.aspectRatio} forceAudio={f.kind === 'voice'} label={o.name} />
+                        {!audition && <MediaPreview media={o.media} aspectRatio={o.aspectRatio} forceAudio={f.kind === 'voice'} label={o.name} />}
                       </span>
                     </button>
+                  );
+                  if (!audition) return selectButton;
+                  return (
+                    <div key={o.value}>
+                      {selectButton}
+                      <VoiceAuditionControl key={audition.path} preset={audition} />
+                    </div>
                   );
                 })}
                 {!f.multiple && f.allowOther && (

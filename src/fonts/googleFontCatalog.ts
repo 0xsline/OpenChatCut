@@ -45,14 +45,13 @@ export const GOOGLE_FONT_CATALOG: readonly GoogleFontCatalogEntry[] = [
   { family: 'Special Elite', aliases: [], loadable: true, source: 'google' },
   { family: 'Unbounded', aliases: [], loadable: true, source: 'google' },
   { family: 'VT323', aliases: [], loadable: true, source: 'google' },
-  { family: 'ZCOOL QingKe HuangYou', aliases: ['站酷庆科黄油体'], loadable: true, source: 'google' },
 ];
 
 export const FONT_CATALOG: readonly FontCatalogEntry[] = [
   ...GOOGLE_FONT_CATALOG,
   ...LOCAL_CJK_FONTS.map((font) => ({
     family: font.family,
-    aliases: [...font.aliasZh, font.importName],
+    aliases: [...font.aliasZh, font.importName, ...(font.legacyFamilies ?? [])],
     loadable: true as const,
     source: 'bundled' as const,
   })),

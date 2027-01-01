@@ -1,3 +1,4 @@
+import { canonicalTemplateId } from '../editor/legacy-builtins.js';
 import {
   clearTimelineViewStates,
   loadTimelineViewState,
@@ -141,7 +142,7 @@ export function loadRecentTemplateIds(): string[] {
     const raw = readRaw(RECENT_TEMPLATES_KEY);
     if (!raw) return [];
     const arr = JSON.parse(raw) as unknown;
-    return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === 'string') : [];
+    return Array.isArray(arr) ? [...new Set(arr.filter((x): x is string => typeof x === 'string').map(canonicalTemplateId))] : [];
   } catch {
     return [];
   }

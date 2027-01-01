@@ -1,3 +1,7 @@
 # Shell scripts run inside Linux containers; keep LF even on Windows checkouts.
 *.sh text eol=lf
 Dockerfile text eol=lf
+
+# Keep upstream OFL texts byte-identical to their recorded SHA-256 digests.
+# The upstream license template contains a trailing space on line 21.
+assets/fonts/*/OFL.txt -text whitespace=-blank-at-eol

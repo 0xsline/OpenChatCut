@@ -1,5 +1,5 @@
 import { localizedCatalogText, useT } from '../../i18n/locale';
-import { CREATIVE_SKILLS, allCreativeSkills } from '../../agent/skills/skills-catalog';
+import { CREATIVE_SKILLS, allCreativeSkills, canonicalSkillId } from '../../agent/skills/skills-catalog';
 import { Icon } from '../icons';
 
 interface WorkflowPickerContentProps {
@@ -16,6 +16,7 @@ export function WorkflowPickerContent({
   onClose,
 }: WorkflowPickerContentProps) {
   const t = useT();
+  const activeId = creativeMode ? canonicalSkillId(creativeMode) : null;
   const builtinIds = new Set(CREATIVE_SKILLS.map((skill) => skill.id));
   const skillName = (skill: { name: string; nameZh: string }) => (
     localizedCatalogText(skill.name, skill.nameZh)
@@ -58,8 +59,8 @@ export function WorkflowPickerContent({
               onClose();
             }}
             className="cc-creative-mode-row cc-creative-mode-card"
-            data-active={creativeMode === skill.id}
-            aria-pressed={creativeMode === skill.id}
+            data-active={activeId === skill.id}
+            aria-pressed={activeId === skill.id}
             title={t(skill.summary)}
           >
             <span className="cc-creative-mode-icon"><Icon name="wand" size={15} /></span>
@@ -70,7 +71,7 @@ export function WorkflowPickerContent({
               </span>
               <small>{t(skill.summary)}</small>
             </span>
-            {creativeMode === skill.id && <span className="cc-creative-mode-check"><Icon name="check" size={13} strokeWidth={2.4} /></span>}
+            {activeId === skill.id && <span className="cc-creative-mode-check"><Icon name="check" size={13} strokeWidth={2.4} /></span>}
           </button>
         ))}
       </div>

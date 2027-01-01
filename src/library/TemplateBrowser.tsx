@@ -1,3 +1,4 @@
+import { canonicalTemplateId } from '../editor/legacy-builtins.js';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { theme, themeAlpha } from '../theme';
@@ -71,16 +72,16 @@ export const TemplateBrowser = memo(function TemplateBrowser({ templates, onAdd,
   const chipScrollRef = useRef<HTMLDivElement | null>(null);
   const chipDragRef = useRef<ReturnType<typeof createHorizontalTabDrag> | null>(null);
   const suppressChipClickRef = useRef(false);
-  const favSet = useMemo(() => new Set(favs), [favs]);
-  const hiddenSet = useMemo(() => new Set(hidden), [hidden]);
+  const favSet = useMemo(() => new Set(favs.map(canonicalTemplateId)), [favs]);
+  const hiddenSet = useMemo(() => new Set(hidden.map(canonicalTemplateId)), [hidden]);
   const toggleFav = useCallback((id: string) => {
-    setFavs((current) => current.includes(id)
-      ? current.filter((candidate) => candidate !== id)
+    setFavs((current) => current.some((candidate) => canonicalTemplateId(candidate) === id)
+      ? current.filter((candidate) => canonicalTemplateId(candidate) !== id)
       : [...current, id]);
   }, [setFavs]);
   const hideTemplate = useCallback((id: string) => {
-    setHidden((current) => current.includes(id) ? current : [...current, id]);
-    setFavs((current) => current.filter((candidate) => candidate !== id));
+    setHidden((current) => current.some((candidate) => canonicalTemplateId(candidate) === id) ? current : [...current, id]);
+    setFavs((current) => current.filter((candidate) => canonicalTemplateId(candidate) !== id));
   }, [setFavs, setHidden]);
   const remember = useCallback((tpl: Tpl) => {
     const current = recentsRef.current;

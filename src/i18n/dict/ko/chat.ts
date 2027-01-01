@@ -1,5 +1,11 @@
 // KO dictionary (field fragmentation mirroring dict/en, key = Chinese original text).
 export default {
+  '试听音色': '음성 미리 듣기',
+  '正在生成试听…': '미리 듣기 생성 중…',
+  '确认生成试听': '확인 후 생성',
+  '将使用你的配音服务生成这句试听，服务商可能扣费。': '설정한 음성 서비스에서 이 문장으로 미리 듣기를 생성하며 비용이 청구될 수 있습니다.',
+  '请先在设置中配置对应的配音服务。': '설정에서 해당 음성 서비스를 먼저 구성하세요.',
+  '试听暂不可用，请检查音色和服务设置。': '미리 듣기를 사용할 수 없습니다. 음성과 서비스 설정을 확인하세요.',
   '请按“{name}”工作流处理当前工程：{summary}。先检查素材和时间线，再执行并检查成片。': '현재 프로젝트에 ‘{name}’ 워크플로를 적용하세요: {summary}. 먼저 미디어와 타임라인을 검토한 다음 실행하고 결과를 확인하세요.',
   '展开 OpenChatCut Agent': 'OpenChatCut Agent 펼치기',
   '收起 OpenChatCut Agent': 'OpenChatCut Agent 접기',

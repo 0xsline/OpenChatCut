@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
+import { auditionForPath } from '../../shared/voice-auditions.ts';
 import { XIAOMI_CLONE_MAX_BASE64, XIAOMI_TTS_VOICECLONE_MODEL } from '../../shared/media-provider-params.ts';
 
 import { generateAiVoice, isAiVoiceProvider } from './voice-ai-sdk.ts';
@@ -12,7 +13,7 @@ export { validateVoiceRequest };
 
 const VOICE_BODY_LIMIT = 1_000_000;
 
-async function readJson(req: IncomingMessage, xiaomiModel: string): Promise<VoiceRequest> {
+async function readJson(req: IncomingMessage, xiaomiModel: string): Promise<VoiceRequest & { audition?: unknown; confirmed?: unknown }> {
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of req) {
@@ -52,7 +53,34 @@ export function voiceGenerationPlugin(options: VoiceOptions): Plugin {
       server.middlewares.use('/generate/voice', async (req, res) => {
         if (req.method !== 'POST') { sendJson(res, 405, { error: 'method not allowed — use POST' }); return; }
         try {
-          const input = validateVoiceRequest(await readJson(req, options.xiaomiModel));
+          const body = await readJson(req, options.xiaomiModel);
+          if (body.audition !== undefined) {
+            // Ignore agent/user text and model options. Only a short, fixed phrase
+            // and one of the curated voices may be sent for an audition.
+            const preset = auditionForPath(body.audition);
+            res.setHeader('Cache-Control', 'private, no-store');
+            if (!preset || body.confirmed !== true) {
+              sendJson(res, 400, { error: 'invalid_audition' });
+              return;
+            }
+            const { provider, voiceId, text } = preset;
+            if (!(provider === 'doubao' ? options.doubaoApiKey : options.elevenApiKey)) {
+              sendJson(res, 409, { error: 'voice_provider_not_configured' });
+              return;
+            }
+            const input = validateVoiceRequest({ provider, voiceId, text });
+            try {
+              const synthesize = provider === 'doubao' ? doubaoVoice : elevenLabsVoice;
+              const sample = await synthesize(options, input);
+              if (!sample.length) throw new Error('Empty audition');
+              res.setHeader('Content-Type', 'audio/mpeg');
+              res.end(sample);
+            } catch {
+              sendJson(res, 502, { error: 'audition_failed' });
+            }
+            return;
+          }
+          const input = validateVoiceRequest(body);
           if (isAiVoiceProvider(input.provider)) {
             const audio = await generateAiVoice(options, input);
             const saved = await saveVoiceAudio(audio.bytes, audio.codec, audio.sampleRate);

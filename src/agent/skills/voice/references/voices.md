@@ -165,7 +165,12 @@ Other Xiaomi MiMo models:
 
 ## Audition Samples
 
-Each curated preset has a local editor sample under:
+In the OpenChatCut editor, use these widget media IDs for the curated Doubao
+and ElevenLabs voices. They are identifiers, not downloadable files. The user
+can audition a short fixed phrase through their configured provider after a
+separate confirmation. Charges may apply. The user can also skip the preview.
+Never send preview requests yourself or treat playback as approval to create
+the final voice-over.
 
 ```text
 /voice-samples/<provider>-<preset>.mp3
@@ -178,7 +183,6 @@ Examples:
 - `/voice-samples/elevenlabs-peter.mp3`
 - `/voice-samples/elevenlabs-sully.mp3`
 
-Prefer these real samples when rendering a curated voice audition widget before
-calling `submit_voice`. MiniMax system voices may not ship local samples; offer
+MiniMax and Xiaomi MiMo have no such preview IDs. Offer
 only cataloged names/tags and confirm the exact ID before `submit_voice`. Never
 derive a sample path for a provider or voice absent from this file.

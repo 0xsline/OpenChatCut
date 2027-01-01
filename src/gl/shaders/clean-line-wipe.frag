@@ -1,31 +1,25 @@
 #version 300 es
 precision highp float;
+
 uniform sampler2D u_outgoing;
 uniform sampler2D u_incoming;
 uniform float u_progress;
 uniform float u_lineWidth;
 uniform vec3 u_lineColor;
 in vec2 v_texCoord;
-out vec4 fragColor;
-// Custom bezier-like easing: slow start, fast middle, slow end with overshoot feel
-float customEase(float t) {
-    // Approximate cubic-bezier(0.7, 0, 0.3, 1) - fast in the middle
-    float t2 = t * t;
-    float t3 = t2 * t;
-    // Hermite interpolation with strong acceleration in center
-    return t3 * (10.0 - 15.0 * t + 6.0 * t2);
-}
+out vec4 pixel;
+
+// An editorial wipe with a constant-velocity middle and eased handles.
 void main() {
-    float p = customEase(u_progress);
-    // Line position sweeps across the screen
-    float pos = p * (1.0 + u_lineWidth * 2.0) - u_lineWidth;
-    vec4 cOut = texture(u_outgoing, v_texCoord);
-    vec4 cIn  = texture(u_incoming, v_texCoord);
-    // Clean wipe split
-    vec4 baseColor = mix(cIn, cOut, step(pos, v_texCoord.x));
-    // Thin white line at the wipe edge
-    float dist = abs(v_texCoord.x - pos);
-    float line = smoothstep(u_lineWidth, u_lineWidth * 0.3, dist);
-    vec3 finalColor = mix(baseColor.rgb, u_lineColor, line);
-    fragColor = vec4(finalColor, baseColor.a);
+  float t = clamp(u_progress, 0.0, 1.0);
+  float travel = t*t*t * (10.0 + t*(6.0*t - 15.0));
+  float width = max(0.0, u_lineWidth) * 0.8;
+  float feather = max(0.5 * fwidth(v_texCoord.x), 0.00001);
+  float margin = width + feather;
+  float distanceToCut = v_texCoord.x - mix(-margin, 1.0+margin, travel);
+  float wipe = smoothstep(-feather, feather, distanceToCut);
+  vec4 before = texture(u_outgoing, v_texCoord);
+  vec4 after = texture(u_incoming, v_texCoord);
+  float bar = 1.0 - smoothstep(width-feather, width+feather, abs(distanceToCut));
+  pixel = mix(mix(after, before, wipe), vec4(u_lineColor, 1.0), bar * min(2.0*width/feather, 1.0));
 }

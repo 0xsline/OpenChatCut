@@ -1,0 +1,52 @@
+[
+  {
+    "family": "ZCOOL QingKe HuangYou",
+    "legacyFamily": "Pangmen Zhengdao Biaoti Ti",
+    "source": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zcoolqingkehuangyou/ZCOOLQingKeHuangYou-Regular.ttf",
+    "sourceSha256": "54f0c0df4308cd74cd0f2fd3494ae054dbc4a1fd6fa7d71f4807eb4cdd8b4136",
+    "woff2": "zcoolqingkehuangyou/ZCOOLQingKeHuangYou-Regular.woff2",
+    "woff2Sha256": "557bd1871606d41f19c0976f9fe99992e16fa597be8cc83275abde7181139a39",
+    "license": "zcoolqingkehuangyou/OFL.txt",
+    "licenseSha256": "f1bce31b817dee01c1e4ef8bc45d8ecb95f01f4abbf0a985007cb3cd0fd8123d"
+  },
+  {
+    "family": "Ma Shan Zheng",
+    "legacyFamily": "Pangmen Zhengdao Qingsong Ti",
+    "source": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/mashanzheng/MaShanZheng-Regular.ttf",
+    "sourceSha256": "6d2546bb189c732a8ca29af9e22457b152387d158aa459e4ac2ce1e51788b7fb",
+    "woff2": "mashanzheng/MaShanZheng-Regular.woff2",
+    "woff2Sha256": "31563e1b1d107037b3ba46890fd4af7d0bb06d12dc87ab87a53c9757f7cb024a",
+    "license": "mashanzheng/OFL.txt",
+    "licenseSha256": "d7bdb1cee215b689e23c2f95672a6084c790542170648267a55114103d756a08"
+  },
+  {
+    "family": "ZCOOL XiaoWei",
+    "legacyFamily": "Huxiaobo Nanshen Ti",
+    "source": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zcoolxiaowei/ZCOOLXiaoWei-Regular.ttf",
+    "sourceSha256": "a42b620140f493db42f741351dfbf343c0936d58588ee8004b8b2a218d997ff1",
+    "woff2": "zcoolxiaowei/ZCOOLXiaoWei-Regular.woff2",
+    "woff2Sha256": "abd8c7f92e0d6f909df4a0624aced7a5fe01d36298b509c65e51065bc14b5913",
+    "license": "zcoolxiaowei/OFL.txt",
+    "licenseSha256": "a094514ca57cf8f9c5e8d8d1adab5d8cd3a377297ff016f9df2c05b3ecd77f0a"
+  },
+  {
+    "family": "ZCOOL KuaiLe",
+    "legacyFamily": "Huxiaobo Saobao Ti",
+    "source": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zcoolkuaile/ZCOOLKuaiLe-Regular.ttf",
+    "sourceSha256": "812a6fc1fe54b6d73a419245c32dfeba8aa33104d5be90d1cf6af082007cb71d",
+    "woff2": "zcoolkuaile/ZCOOLKuaiLe-Regular.woff2",
+    "woff2Sha256": "c6fc388b486afb363e00420540b56079561e4b46eba4c0d09a65b999bd0235e0",
+    "license": "zcoolkuaile/OFL.txt",
+    "licenseSha256": "538078469839b4a2e7ad22bef4ebe41681a4e53749bb2a072144024f1d6d703d"
+  },
+  {
+    "family": "Zhi Mang Xing",
+    "legacyFamily": "Huxiaobo Zhenshuai Ti",
+    "source": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zhimangxing/ZhiMangXing-Regular.ttf",
+    "sourceSha256": "644e0cae9b40f0b10ab729a01bd32032e3973bac22be3dccae01bf6ae7fde969",
+    "woff2": "zhimangxing/ZhiMangXing-Regular.woff2",
+    "woff2Sha256": "900fa771d3824e82e730345ca3d456bdaf8aa7c768b82eb9fe38fb8d7ed338c4",
+    "license": "zhimangxing/OFL.txt",
+    "licenseSha256": "10947328199e369a3e6b4a67e8e5507ed99d5bbb264a1f156415aa9b665e4d15"
+  }
+]

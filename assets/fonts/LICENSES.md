@@ -10,10 +10,30 @@ SIL Open Font License 1.1 text is in `OFL-1.1.txt`.
 | `douyin-meihaoti/` | DouyinSans / 抖音美好体 | Copyright © 2023 Beijing Zitiao Network Technology Co., Ltd. <https://github.com/bytedance/fonts> |
 | `qingsong-shouxieti-yi/` | JasonHandwriting1 / 清松手写体一 | Copyright © 2020 Jason (Yu Ching Sung). <http://www.writes.com.tw> |
 | `qingsong-shouxieti-san-p/` | JasonHandwriting3p / 清松手写体三P | Copyright © 2020 Jason (Yu Ching Sung). <http://www.writes.com.tw> |
+| `zcoolqingkehuangyou/` | ZCOOL QingKe HuangYou / 站酷庆科黄油体 | [Original font](https://github.com/google/fonts/blob/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zcoolqingkehuangyou/ZCOOLQingKeHuangYou-Regular.ttf) · [Copyright and OFL 1.1](zcoolqingkehuangyou/OFL.txt) |
+| `mashanzheng/` | Ma Shan Zheng / 马善政毛笔楷书 | [Original font](https://github.com/google/fonts/blob/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/mashanzheng/MaShanZheng-Regular.ttf) · [Copyright and OFL 1.1](mashanzheng/OFL.txt) |
+| `zcoolxiaowei/` | ZCOOL XiaoWei / 站酷小薇体 | [Original font](https://github.com/google/fonts/blob/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zcoolxiaowei/ZCOOLXiaoWei-Regular.ttf) · [Copyright and OFL 1.1](zcoolxiaowei/OFL.txt) |
+| `zcoolkuaile/` | ZCOOL KuaiLe / 站酷快乐体 | [Original font](https://github.com/google/fonts/blob/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zcoolkuaile/ZCOOLKuaiLe-Regular.ttf) · [Copyright and OFL 1.1](zcoolkuaile/OFL.txt) |
+| `zhimangxing/` | Zhi Mang Xing / 志莽行书 | [Original font](https://github.com/google/fonts/blob/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zhimangxing/ZhiMangXing-Regular.ttf) · [Copyright and OFL 1.1](zhimangxing/OFL.txt) |
 
-The bundled WOFF2 files remain licensed under the SIL Open Font License 1.1.
+## Opening older projects
 
-The other bundled fonts use their publishers' free-commercial-use terms and
-are not open-source fonts: Huxiaobo Nanshen Ti, Huxiaobo Saobao Ti,
-Huxiaobo Zhenshuai Ti, Pangmen Zhengdao Biaoti Ti and Pangmen Zhengdao
-Qingsong Ti.
+Five formerly bundled display fonts did not have documented permission for
+redistribution inside a software package. Their names remain valid in saved
+projects. Styles that request a historical CSS family try a matching installed
+font first. Otherwise the editor loads a bundled alternative, so line breaks
+and glyph shapes may change. New font choices show the actual family names.
+
+| Previous family | Offline fallback |
+|---|---|
+| Pangmen Zhengdao Biaoti Ti | ZCOOL QingKe HuangYou |
+| Pangmen Zhengdao Qingsong Ti | Ma Shan Zheng |
+| Huxiaobo Nanshen Ti | ZCOOL XiaoWei |
+| Huxiaobo Saobao Ti | ZCOOL KuaiLe |
+| Huxiaobo Zhenshuai Ti | Zhi Mang Xing |
+
+The five replacement files were compressed from the pinned Google Fonts TTF
+sources with fontTools 4.68.0 and Brotli 1.2.1. The complete glyph order,
+Unicode mapping and horizontal metrics were checked against the source.
+No glyphs were removed. See [display-sources.json](display-sources.json)
+for source, license and bundled file digests.

@@ -1,3 +1,4 @@
+import { canonicalTemplateId } from '../../editor/legacy-builtins.js';
 // Library asset drag and drop application (translated verbatim from Timeline.tsx): fx/lut/zoom/transition drop into clip,
 // sound/template falls to the track (the track of the right type is automatically selected). Reasons for rejection must be given (notice) - before
 // Silent return false, the user only sees "No response after dragging".
@@ -152,7 +153,7 @@ export function applyLibraryToTrack(
   }
   if (payload.kind === 'template') {
     // The plugin template is not in TEMPLATES: Tpl goes with payload.data (the sandbox keeps the secret as usual)
-    const tpl = TEMPLATES.find((t) => t.id === payload.id) ?? (payload.data ? asPluginTpl(payload.data) : null);
+    const tpl = TEMPLATES.find((t) => t.id === canonicalTemplateId(payload.id)) ?? (payload.data ? asPluginTpl(payload.data) : null);
     if (!tpl) return false;
     // prefer video track under cursor
     let t = trackId;

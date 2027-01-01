@@ -22,6 +22,7 @@ import {
   spring, Easing, random, Img as RemotionImg, Video, Audio, Sequence, AbsoluteFill, staticFile,
 } from 'remotion';
 import { Scene3D } from './mg/Scene3D';
+import { StudioMotion } from './mg/studio/StudioMotion';
 
 export type MgItem = { props: Record<string, unknown>; width: number; height: number };
 export type MgComponent = React.FC<{ item: MgItem }>;
@@ -83,7 +84,7 @@ const HostReact = new Proxy(React, {
 function templateGlobals(): Record<string, unknown> {
   return {
     React: HostReact, useCurrentFrame, useVideoConfig, interpolate, interpolateColors,
-    spring, Easing, random, Img, Video, Audio, Sequence, AbsoluteFill, staticFile, Scene3D,
+    spring, Easing, random, Img, Video, Audio, Sequence, AbsoluteFill, staticFile, Scene3D, StudioMotion,
   };
 }
 

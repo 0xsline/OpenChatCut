@@ -2,6 +2,7 @@ import { useModelDirectory } from './useModelDirectory';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { theme } from '../../theme';
 import { t, useT } from '../../i18n/locale';
+import { ThirdPartyNotices } from './ThirdPartyNotices';
 import { storageErrorMessage } from './storageErrorMessage';
 import { Icon } from '../icons';
 import { VendorIcon } from './vendorIcons';
@@ -43,7 +44,7 @@ import {
 } from './settingsSchema';
 import {
   bodyRow, btnGhost, btnPrimary, catRow, chevronBox, code, dot, foot, footMsg,
-  head, iconBtn, licenseLink, navLabel, navRowStyle, overlay, panel, revealLabel,
+  head, iconBtn, navLabel, navRowStyle, overlay, panel, revealLabel,
   routeBox, sidebar, sidebarNote, treeScroll, vendorCol,
 } from './SettingsDialog.styles';
 
@@ -486,9 +487,7 @@ function FooterBar({ reveal, onReveal, message, dirty, saving, onClose, onSave }
         <input type="checkbox" checked={reveal} onChange={(e) => onReveal(e.target.checked)} />
         {t('显示明文')}
       </label>
-      <a href="/fonts/LICENSES.md" target="_blank" rel="noopener noreferrer" style={licenseLink}>
-        {t('第三方字体许可')}
-      </a>
+      <ThirdPartyNotices />
       <div style={{ ...footMsg, color: message?.color ?? ON }}>{message?.text ?? ''}</div>
       <button type="button" onClick={onClose} style={btnGhost}>{t('关闭')}</button>
       <button type="button" onClick={onSave} disabled={disabled}

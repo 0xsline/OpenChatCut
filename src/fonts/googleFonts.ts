@@ -54,7 +54,6 @@ async function loadGoogleFace(family: string): Promise<FontLoadResult> {
     case 'Special Elite': return (await import('@remotion/google-fonts/SpecialElite')).loadFont();
     case 'Unbounded': return (await import('@remotion/google-fonts/Unbounded')).loadFont();
     case 'VT323': return (await import('@remotion/google-fonts/VT323')).loadFont();
-    case 'ZCOOL QingKe HuangYou': return (await import('@remotion/google-fonts/ZCOOLQingKeHuangYou')).loadFont();
     default:
       throw new Error(`font loader unavailable: ${family}`);
   }

@@ -19,6 +19,8 @@
 // - macOS uses a pre-generated standard icns to avoid corrupt 48 px layers during conversion.
 //   Windows continues deriving its ico from the web PNG.
 
+import { verifyPackagedMedia } from './desktop-ffmpeg.mjs';
+
 // Package names follow @remotion/renderer optionalDependencies: win32 uses -msvc and Linux includes a libc suffix.
 const COMPOSITORS = [
   'darwin-arm64', 'darwin-x64', 'win32-x64-msvc',
@@ -66,6 +68,7 @@ const updateChannel = target.includes('arm64') ? 'latest-arm64' : 'latest-x64';
 const hasMacSigningCertificate = Boolean(process.env.CSC_LINK || process.env.CSC_NAME);
 
 export default {
+  afterPack: verifyPackagedMedia,
   appId: 'dev.openchatcut.app',
   productName: 'OpenChatCut',
   artifactName: '${productName}-${version}-${arch}.${ext}',

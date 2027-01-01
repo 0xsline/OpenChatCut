@@ -1,3 +1,4 @@
+import { canonicalSkillId } from '../agent/skills/skills-catalog';
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import type { PlayerRef } from '@remotion/player';
 import type { AgentContext } from '../agent/context';
@@ -37,7 +38,7 @@ function useLiveRef<T>(value: T) {
 function useCreativeMode(projectId: string) {
   const [creativeMode, setCreativeMode] = useState<string | null>(null);
   const creativeModeRef = useLiveRef(creativeMode);
-  useEffect(() => { loadCreativeMode(projectId).then(setCreativeMode); }, [projectId]);
+  useEffect(() => { loadCreativeMode(projectId).then((id) => setCreativeMode(id ? canonicalSkillId(id) : null)); }, [projectId]);
   const changeCreativeMode = useCallback((id: string | null) => {
     setCreativeMode(id);
     saveCreativeMode(projectId, id);

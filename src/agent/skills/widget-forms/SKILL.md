@@ -112,10 +112,11 @@ For visual cards:
 
 For voice cards:
 
-- Use `audioUrl` for the sample file.
-- Prefer the documented sample path such as `/voice-samples/doubao-liuchang.mp3`
-  or a public HTTPS URL. Do not pass localhost sample URLs; MCP host iframes do
-  not reliably resolve editor-local media.
+- In the editor use a documented `media` ID such as
+  `/voice-samples/doubao-liuchang.mp3` for optional provider-generated audio.
+  These IDs require confirmation in the editor and cannot be fetched. In
+  external MCP hosts omit them. Only use `audioUrl` for an authorized HTTPS
+  recording, never for localhost or those editor-only IDs.
 - Keep user-visible descriptions provider-neutral. Describe the voice the same
   way the native OpenChatCut audition UI does: gender / age range / tone / use case,
   such as `Female / young / friendly, general` or `男 / 中年 / 低沉知识解说`.

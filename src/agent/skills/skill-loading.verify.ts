@@ -34,6 +34,7 @@ try {
   };
   const catalog = await vite.ssrLoadModule('/src/agent/skills/skills-catalog.ts') as {
     CREATIVE_SKILLS: SkillDefinition[];
+    findSkill: (id: string) => SkillDefinition | undefined;
     setCustomSkills: (skills: SkillDefinition[]) => void;
   };
   const loader = await vite.ssrLoadModule('/src/agent/tools/plugin-skill-tools.ts') as {
@@ -48,6 +49,13 @@ try {
   };
 
   assert.equal(pluginFiles.PLUGIN_SKILLS.length, 31);
+  const previousWorkflowNumbers = [15, 4, 12, 5, 6, 11, 8, 9, 10, 14, 13, 16];
+  for (const [index, serial] of previousWorkflowNumbers.entries()) {
+    const legacyId = '11111111-1240-4000-8000-' + String(serial).padStart(12, '0');
+    const skill = catalog.findSkill(legacyId);
+    assert.equal(skill?.id, 'creative-' + expectedCreativeSlugs[index]);
+    assert.equal(skill, catalog.findSkill(skill!.id));
+  }
   assert.deepEqual(catalog.CREATIVE_SKILLS.map((skill) => skill.slug), expectedCreativeSlugs);
   for (const skill of pluginFiles.PLUGIN_SKILLS) {
     for (const match of skill.body.matchAll(/\]\((?:\.\/)?([^)\s#?]+\.md)(?:[?#][^)]*)?\)/g)) {
