@@ -45,6 +45,16 @@ export function sourceClockOffsetInTimelineFrames(
   timelineRate: TimelineFrameRate,
 ): number {
   const target = rateParts(timelineRate);
+  // Subtract like clocks before division so an exact half-frame stays a tie.
+  const rate = reference.frameRate;
+  if (rate.numerator === follower.frameRate.numerator
+      && rate.denominator === follower.frameRate.denominator) {
+    const offset = sourceClockToTimelineFrame(
+      { ...follower, frameCount: follower.frameCount - reference.frameCount },
+      target,
+    );
+    return offset === 0 ? 0 : offset;
+  }
   const referenceScaled = reference.frameCount * reference.frameRate.denominator
     / reference.frameRate.numerator;
   const followerScaled = follower.frameCount * follower.frameRate.denominator

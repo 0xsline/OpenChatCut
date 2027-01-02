@@ -26,6 +26,16 @@ const clockAtItemIn = (
   frameCount: sourceClockFrameAtItemIn(sourceClock, { srcInFrame }, timelineRate),
 });
 
+{
+  // One 60 fps frame is exactly half a 30 fps frame, regardless of the start time.
+  for (const start of [0, 3, 216_003]) {
+    const reference = { ...clock(60), frameCount: start };
+    const follower = { ...reference, frameCount: start + 1 };
+    assert.equal(sourceClockOffsetInTimelineFrames(reference, follower, 30), 1);
+    assert.equal(sourceClockOffsetInTimelineFrames(follower, reference, 30), 0);
+  }
+}
+
 const clocks = [
   clock(24),
   clock(30),
