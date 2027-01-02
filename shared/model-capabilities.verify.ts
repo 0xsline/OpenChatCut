@@ -12,6 +12,20 @@ const identity = (provider: string, modelId: string): ModelIdentity => ({
   modelId,
 } as unknown as ModelIdentity);
 
+// Infron's default is a vendor-qualified id. Do not budget this model
+// using the much larger generic fallback window.
+const infron = identity('infron', 'openai/gpt-4o-mini');
+const mini = resolveModelCapabilities(infron);
+assert.equal(mini.contextWindowTokens.source, 'catalog');
+assert.equal(mini.contextWindowTokens.value, 128_000);
+assert.equal(mini.maxInputTokens.value, 128_000);
+assert.equal(mini.maxOutputTokens.value, 16_384);
+assert.equal(mini.supportsTools.value, true);
+assert.equal(mini.supportsImages.value, true);
+assert.ok(listVisionModels('infron').includes(infron.modelId));
+assert.equal(resolveModelCapabilities(infron, [{ ...infron, maxOutputTokens: 2048 }]).maxOutputTokens.value, 2048);
+assert.equal(resolveModelCapabilities(identity('infron', 'test/custom')).contextWindowTokens.estimated, true);
+
 // Exact catalog entries resolve with their declared window.
 const exact = resolveModelCapabilities(identity('qwen', 'qwen3.7-plus'));
 assert.equal(exact.contextWindowTokens.value, 1_000_000, 'qwen3.7-plus carries its 1M window');

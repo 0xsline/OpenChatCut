@@ -124,6 +124,13 @@ export const LLM_PROVIDER_PRESETS = [
     defaultModel: 'openrouter/auto',
   },
   {
+    id: 'infron',
+    label: 'Infron',
+    protocol: 'openai-compatible',
+    baseUrl: 'https://llm.onerouter.pro/v1',
+    defaultModel: 'openai/gpt-4o-mini',
+  },
+  {
     id: 'ofox',
     label: 'OFox',
     protocol: 'openai-compatible',

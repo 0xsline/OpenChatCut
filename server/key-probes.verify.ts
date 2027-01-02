@@ -194,6 +194,66 @@ assert.match(networkMessage(Object.assign(new Error('The operation was aborted d
   }
 }
 
+// Infron checks the key on /balance. The public catalog has mixed modalities.
+{
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; auth: string | null }> = [];
+  const creds = { LLM_INFRON_API_KEY: 'infron-test' };
+  const chat = {
+    id: 'openai/gpt-4o-mini', category_type: 'LLM', deprecated: false, is_display_only: false,
+    supported_endpoint_types: ['openai'], input_modalities: ['image', 'Text'], output_modalities: ['Text'],
+  };
+  let status = 200;
+  let valid = true;
+  let offline = false;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    calls.push({ url, auth: new Headers(init?.headers).get('authorization') });
+    assert.equal(init?.redirect, 'error');
+    if (url.endsWith('/balance')) {
+      return Response.json({ account_name: 'private-name', credit_balance: valid ? 0 : null }, { status });
+    }
+    if (url.startsWith('https://proxy.test/')) return Response.json({ data: [{ id: 'local-alias' }] });
+    if (offline) throw new Error('no catalog');
+    return Response.json({ data: [
+      chat, chat, null, { ...chat, id: 'video', category_type: 'Video' },
+      { ...chat, id: 'deprecated', deprecated: true }, { ...chat, id: 'preview', is_display_only: true },
+      { ...chat, id: 'other-api', supported_endpoint_types: [] }, { ...chat, id: 'audio-only', input_modalities: ['audio'] },
+      { ...chat, id: 'image', output_modalities: ['image'] }, { ...chat, id: 'malformed', input_modalities: 'text' },
+    ] });
+  };
+  try {
+    assert.equal((await runProbe('llm/infron', {})).ok, false);
+    assert.equal(calls.length, 0);
+    const ok = await runProbe('llm/infron', creds);
+    assert.equal(ok.ok, true);
+    assert.deepEqual(ok.models, [chat.id]);
+    assert.deepEqual(calls, [
+      { url: 'https://api.onerouter.pro/v1/balance', auth: 'Bearer infron-test' },
+      { url: 'https://llm.onerouter.pro/v1/models', auth: null },
+    ]);
+    assert.doesNotMatch(JSON.stringify(ok), /private-name|credit_balance|infron-test/);
+    offline = true;
+    const missing = await runProbe('llm/infron', creds);
+    assert.equal(missing.ok, true);
+    assert.deepEqual(missing.models, []);
+    valid = false;
+    for (status of [200, 401, 403, 429, 503]) {
+      calls.length = 0;
+      const failure = await runProbe('llm/infron', creds);
+      assert.equal(failure.ok, false);
+      assert.equal(calls.length, 1);
+      assert.doesNotMatch(JSON.stringify(failure), /private-name|credit_balance|infron-test/);
+    }
+    calls.length = 0;
+    const proxy = await runProbe('llm/infron', { ...creds, LLM_INFRON_BASE_URL: 'https://proxy.test/v1' });
+    assert.deepEqual(proxy.models, ['local-alias']);
+    assert.deepEqual(calls, [{ url: 'https://proxy.test/v1/models', auth: 'Bearer infron-test' }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
 // 7c. Cheaper Inference checks the key on /models and lists only the chat (type "text") models.
 {
   const originalFetch = globalThis.fetch;

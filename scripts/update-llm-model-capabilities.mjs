@@ -83,6 +83,20 @@ const BYTEPLUS_MODELS = {
     reasoningEfforts: [],
   },
 };
+// The Infron preset uses the full id and limits published by
+// https://llm.onerouter.pro/v1/models, including the vendor prefix.
+const INFRON_MODELS = {
+  'openai/gpt-4o-mini': {
+    contextWindowTokens: 128000,
+    maxInputTokens: 128000,
+    maxOutputTokens: 16384,
+    input: ['text', 'image', 'audio'],
+    supportsTools: true,
+    reasoning: false,
+    reasoningEfforts: [],
+  },
+};
+
 // Runcrate has no models.dev provider. Hand-vendored from Runcrate's
 // GET /v1/models (context_length, input_modalities, supported_features);
 // model ids are the ones users configure in LLM_RUNCRATE_MODEL. The API
@@ -209,7 +223,12 @@ for (const [localId, upstreamId] of Object.entries(PROVIDERS)) {
 const catalog = {
   version: 1,
   source: SOURCE_URL,
-  providers: { ...providers, byteplus: BYTEPLUS_MODELS, runcrate: RUNCRATE_MODELS },
+  providers: {
+    ...providers,
+    byteplus: BYTEPLUS_MODELS,
+    runcrate: RUNCRATE_MODELS,
+    infron: INFRON_MODELS,
+  },
 };
 await mkdir(dirname(OUTPUT_PATH), { recursive: true });
 await writeFile(OUTPUT_PATH, `${JSON.stringify(catalog, null, 2)}\n`, 'utf8');

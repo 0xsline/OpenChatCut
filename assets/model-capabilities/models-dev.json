@@ -10938,6 +10938,21 @@
         "reasoning": true,
         "reasoningEfforts": []
       }
+    },
+    "infron": {
+      "openai/gpt-4o-mini": {
+        "contextWindowTokens": 128000,
+        "maxInputTokens": 128000,
+        "maxOutputTokens": 16384,
+        "input": [
+          "text",
+          "image",
+          "audio"
+        ],
+        "supportsTools": true,
+        "reasoning": false,
+        "reasoningEfforts": []
+      }
     }
   }
 }
