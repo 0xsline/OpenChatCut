@@ -9,6 +9,7 @@ import { parseChatModels, readModelPages } from './llm-model-directory.ts';
 import { getKey, KEY_NAMES, type KeyName } from './keystore.ts';
 import { r2Probe } from './r2.ts';
 import { mediaDirProbe, mediaDirPostCheck, mediaDirOkText } from './media-dir.ts';
+import { probeInfronCatalog } from './key-probes-infron.ts';
 import { keenableProbe } from './key-probes-keenable.ts';
 import {
   AI_SDK_BASE_URL_FORMAT,
@@ -205,6 +206,17 @@ const requestyProbe: ProbeDef = {
   },
 };
 
+// A custom proxy key belongs only to the configured host.
+const infronLlmProbe = llmProbe('infron');
+const infronProbe: ProbeDef = {
+  ...infronLlmProbe,
+  run: async (get) => {
+    const root = resolveLlmBaseUrl('infron', get('LLM_INFRON_BASE_URL'));
+    if (root !== resolveLlmBaseUrl('infron', '')) return infronLlmProbe.run(get);
+    return probeInfronCatalog(root, bearer(get('LLM_INFRON_API_KEY')), t());
+  },
+};
+
 const cheaperInferenceProbe: ProbeDef = {
   ...llmProbe('cheaperinference'),
   models: parseTextModelCatalog,
@@ -230,6 +242,7 @@ export const PROBES: Record<string, ProbeDef> = {
     llmProbe(preset.id),
   ])),
   'llm/requesty': requestyProbe,
+  'llm/infron': infronProbe,
   'llm/cheaperinference': cheaperInferenceProbe,
   'llm/opper': opperProbe,
   'image/openai': {
@@ -467,6 +480,10 @@ export async function runProbe(page: string, overrides: Record<string, unknown>)
         message: `${okText}${modelText} · ${latencyMs}ms`,
         ...(models ? { models } : {}),
       };
+    }
+    // A throttled Infron balance check does not establish that the key is valid.
+    if (page === 'llm/infron' && response.status === 429) {
+      return { ok: false, status: 429, latencyMs, message: 'Infron 检查限流，无法确认密钥 · 请稍后重试' };
     }
     return { ...classifyStatus(response.status, bodyText), latencyMs };
   } catch (error) {

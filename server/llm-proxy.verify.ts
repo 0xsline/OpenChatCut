@@ -31,6 +31,7 @@ assert.equal(resolveLlmBaseUrl('glm', ''), 'https://open.bigmodel.cn/api/paas/v4
 assert.equal(resolveLlmBaseUrl('deepseek', ''), 'https://api.deepseek.com');
 assert.equal(resolveLlmBaseUrl('minimax', ''), 'https://api.minimaxi.com/v1');
 assert.equal(resolveLlmBaseUrl('orcarouter', ''), 'https://api.orcarouter.ai/v1');
+assert.equal(resolveLlmBaseUrl('infron', ''), 'https://llm.onerouter.pro/v1');
 assert.equal(resolveLlmBaseUrl('requesty', ''), 'https://router.requesty.ai/v1');
 assert.equal(resolveLlmBaseUrl('api-route', ''), 'https://global.api-route.com/v1');
 assert.equal(resolveLlmBaseUrl('requesty', 'https://router.eu.requesty.ai/v1'), 'https://router.eu.requesty.ai/v1');
@@ -41,6 +42,7 @@ assert.equal(resolveLlmBaseUrl('openai', 'https://api.openai.com', ''), 'https:/
 assert.equal(resolveLlmBaseUrl('anthropic', 'https://relay.test/api', ''), 'https://relay.test/api/v1');
 assert.equal(llmOperationPath('kimi'), '/chat/completions');
 assert.equal(llmOperationPath('orcarouter'), '/chat/completions');
+assert.equal(llmOperationPath('infron'), '/chat/completions');
 assert.equal(llmOperationPath('requesty'), '/chat/completions');
 assert.equal(llmOperationPath('api-route'), '/chat/completions');
 assert.equal(llmOperationPath('cheaperinference'), '/chat/completions');
@@ -56,6 +58,7 @@ assert.equal(llmOperationPath('runcrate'), '/chat/completions');// ── llmHea
     LLM_GEMINI_API_KEY: 'gk-1',
     LLM_MINIMAX_API_KEY: 'mk-1',
     LLM_ORCAROUTER_API_KEY: 'ork-1',
+    LLM_INFRON_API_KEY: 'infron-test',
     LLM_REQUESTY_API_KEY: 'rqsty-1',
     LLM_API_ROUTE_API_KEY: 'api-route-1',
     LLM_CHEAPERINFERENCE_API_KEY: 'ci_live_1',
@@ -76,6 +79,7 @@ assert.equal(llmOperationPath('runcrate'), '/chat/completions');// ── llmHea
   assert.deepEqual(llmHeaders(reqFor('minimax')), { authorization: 'Bearer mk-1' }, 'openai-compatible 厂商 Bearer');
   assert.deepEqual(llmHeaders(reqFor('orcarouter')), { authorization: 'Bearer ork-1' },
     'OrcaRouter 使用独立厂商 Key 和 OpenAI-compatible Bearer');
+  assert.deepEqual(llmHeaders(reqFor('infron')), { authorization: 'Bearer infron-test' });
   assert.deepEqual(llmHeaders(reqFor('requesty')), { authorization: 'Bearer rqsty-1' },
     'Requesty uses its own provider key as an OpenAI-compatible Bearer');
   assert.deepEqual(llmHeaders(reqFor('api-route')), { authorization: 'Bearer api-route-1' },

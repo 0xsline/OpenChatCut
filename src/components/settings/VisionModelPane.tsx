@@ -47,6 +47,7 @@ const PROVIDER_LABELS: Record<LlmProvider, string> = {
   openrouter: 'OpenRouter',
   ofox: 'OFox',
   orcarouter: 'OrcaRouter',
+  infron: 'Infron',
   requesty: 'Requesty',
   'api-route': 'API Route',
   cheaperinference: 'Cheaper Inference',
